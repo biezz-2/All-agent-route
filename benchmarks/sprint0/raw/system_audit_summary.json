@@ -1,0 +1,275 @@
+{
+  "hermes_system_prompt_total_tokens": 11218,
+  "hermes_breakdown": {
+    "AGENTS_master_protocol": {
+      "chars": 25606,
+      "tokens_cl100k": 6192
+    },
+    "skills_catalog_in_prompt": {
+      "chars": 8264,
+      "tokens_cl100k": 2009
+    },
+    "memory_personal_notes": {
+      "chars": 2176,
+      "tokens_cl100k": 700
+    },
+    "user_profile": {
+      "chars": 1524,
+      "tokens_cl100k": 449
+    },
+    "composio_langgraph_headers": {
+      "chars": 6532,
+      "tokens_cl100k": 1517
+    },
+    "runtime_env_and_persona": {
+      "chars": 796,
+      "tokens_cl100k": 197
+    }
+  },
+  "copilot_wrapper_total_tokens": 20988,
+  "copilot_breakdown": {
+    "instructions_platform_rules": {
+      "count": 2,
+      "chars": 22384,
+      "tokens_cl100k": 5523
+    },
+    "tool_use_instructions": {
+      "count": 1,
+      "chars": 1539,
+      "tokens_cl100k": 320
+    },
+    "edit_file_instructions": {
+      "count": 1,
+      "chars": 2261,
+      "tokens_cl100k": 490
+    },
+    "notebook_instructions": {
+      "count": 1,
+      "chars": 867,
+      "tokens_cl100k": 186
+    },
+    "output_formatting": {
+      "count": 1,
+      "chars": 538,
+      "tokens_cl100k": 117
+    },
+    "memory_instructions": {
+      "count": 1,
+      "chars": 1888,
+      "tokens_cl100k": 387
+    },
+    "skills_catalog": {
+      "count": 1,
+      "chars": 11114,
+      "tokens_cl100k": 2728
+    },
+    "agents_catalog": {
+      "count": 1,
+      "chars": 8269,
+      "tokens_cl100k": 2124
+    },
+    "attachments": {
+      "count": 1,
+      "chars": 731,
+      "tokens_cl100k": 215
+    }
+  },
+  "disk_skills_total_count": 67,
+  "disk_skills_total_tokens": 156567,
+  "disk_skills_total_chars": 624017,
+  "core_skills_tokens": 22077,
+  "offload_skills_tokens": 134490,
+  "ranked_skills_top20": [
+    {
+      "name": "claude-code",
+      "path": "/home/biezz/hermes-biezz/skills/autonomous-ai-agents/claude-code/SKILL.md",
+      "chars": 35034,
+      "tokens_cl100k": 9141,
+      "classification": "CORE"
+    },
+    {
+      "name": "humanizer",
+      "path": "/home/biezz/hermes-biezz/skills/creative/humanizer/SKILL.md",
+      "chars": 34415,
+      "tokens_cl100k": 7577,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "p5js",
+      "path": "/home/biezz/hermes-biezz/skills/creative/p5js/SKILL.md",
+      "chars": 27369,
+      "tokens_cl100k": 6872,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "claude-design",
+      "path": "/home/biezz/hermes-biezz/skills/creative/claude-design/SKILL.md",
+      "chars": 25010,
+      "tokens_cl100k": 5423,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "llm-wiki",
+      "path": "/home/biezz/hermes-biezz/skills/research/llm-wiki/SKILL.md",
+      "chars": 19895,
+      "tokens_cl100k": 4889,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "computer-use",
+      "path": "/home/biezz/hermes-biezz/skills/autonomous-ai-agents/computer-use/SKILL.md",
+      "chars": 17954,
+      "tokens_cl100k": 4412,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "xurl",
+      "path": "/home/biezz/hermes-biezz/skills/social-media/xurl/SKILL.md",
+      "chars": 16293,
+      "tokens_cl100k": 4394,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "notion",
+      "path": "/home/biezz/hermes-biezz/skills/productivity/notion/SKILL.md",
+      "chars": 14564,
+      "tokens_cl100k": 4167,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "python-debugpy",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/python-debugpy/SKILL.md",
+      "chars": 14964,
+      "tokens_cl100k": 3910,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "google-workspace",
+      "path": "/home/biezz/hermes-biezz/skills/productivity/google-workspace/SKILL.md",
+      "chars": 14167,
+      "tokens_cl100k": 3748,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "hermes-agent-skill-authoring",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/hermes-agent-skill-authoring/SKILL.md",
+      "chars": 14453,
+      "tokens_cl100k": 3611,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "ascii-video",
+      "path": "/home/biezz/hermes-biezz/skills/creative/ascii-video/SKILL.md",
+      "chars": 14891,
+      "tokens_cl100k": 3521,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "simplify-code",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/simplify-code/SKILL.md",
+      "chars": 14604,
+      "tokens_cl100k": 3401,
+      "classification": "CORE"
+    },
+    {
+      "name": "systematic-debugging",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/systematic-debugging/SKILL.md",
+      "chars": 14015,
+      "tokens_cl100k": 3297,
+      "classification": "CORE"
+    },
+    {
+      "name": "hermes-agent",
+      "path": "/home/biezz/hermes-biezz/skills/autonomous-ai-agents/hermes-agent/SKILL.md",
+      "chars": 13104,
+      "tokens_cl100k": 3229,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "airtable",
+      "path": "/home/biezz/hermes-biezz/skills/productivity/airtable/SKILL.md",
+      "chars": 11268,
+      "tokens_cl100k": 3219,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "pdf",
+      "path": "/home/biezz/hermes-biezz/skills/productivity/pdf/SKILL.md",
+      "chars": 12455,
+      "tokens_cl100k": 3140,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "manim-video",
+      "path": "/home/biezz/hermes-biezz/skills/creative/manim-video/SKILL.md",
+      "chars": 12114,
+      "tokens_cl100k": 3089,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "grounded-citations",
+      "path": "/home/biezz/hermes-biezz/skills/research/grounded-citations/SKILL.md",
+      "chars": 12586,
+      "tokens_cl100k": 3041,
+      "classification": "OFFLOAD"
+    },
+    {
+      "name": "node-inspect-debugger",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/node-inspect-debugger/SKILL.md",
+      "chars": 11045,
+      "tokens_cl100k": 2981,
+      "classification": "OFFLOAD"
+    }
+  ],
+  "core_skills_list": [
+    {
+      "name": "claude-code",
+      "path": "/home/biezz/hermes-biezz/skills/autonomous-ai-agents/claude-code/SKILL.md",
+      "chars": 35034,
+      "tokens_cl100k": 9141,
+      "classification": "CORE"
+    },
+    {
+      "name": "simplify-code",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/simplify-code/SKILL.md",
+      "chars": 14604,
+      "tokens_cl100k": 3401,
+      "classification": "CORE"
+    },
+    {
+      "name": "systematic-debugging",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/systematic-debugging/SKILL.md",
+      "chars": 14015,
+      "tokens_cl100k": 3297,
+      "classification": "CORE"
+    },
+    {
+      "name": "test-driven-development",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/test-driven-development/SKILL.md",
+      "chars": 10252,
+      "tokens_cl100k": 2475,
+      "classification": "CORE"
+    },
+    {
+      "name": "requesting-code-review",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/requesting-code-review/SKILL.md",
+      "chars": 8741,
+      "tokens_cl100k": 2194,
+      "classification": "CORE"
+    },
+    {
+      "name": "codebase-inspection",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/codebase-inspection/SKILL.md",
+      "chars": 3584,
+      "tokens_cl100k": 966,
+      "classification": "CORE"
+    },
+    {
+      "name": "github",
+      "path": "/home/biezz/hermes-biezz/skills/software-development/github/SKILL.md",
+      "chars": 2440,
+      "tokens_cl100k": 603,
+      "classification": "CORE"
+    }
+  ]
+}
