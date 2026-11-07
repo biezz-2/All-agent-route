@@ -1,26 +1,26 @@
-# TECH STACK & ARSITEKTUR OMNIGATE (DRAFT v2.1)
+# TECH STACK & ARSITEKTUR OMNIGATE (DRAFT v2.2)
 
 > Dokumen Spesifikasi Teknis & Rencana Arsitektur Implementasi.  
-> Status: **DRAFT v2.1 (Menunggu Hasil Evaluasi Sprint 0 — JANGAN MULAI SPRINT 1 SEBELUM GERBANG LOLOS)**.  
-> Target Host: Linux `/home/biezz` (RAM 9GB, 4 vCPU, 333+ active MCP tools).
+> Status: **DRAFT v2.2 (Hasil Rekonsiliasi Sprint 0 Hari 1 & Hari 2 — JANGAN MULAI SPRINT 1 SEBELUM GERBANG LOLOS)**.  
+> Target Host: Linux `/home/biezz` (RAM 9GB, 4 vCPU, 333 active tools: 314 MCP tools pada 15 server aktif + 19 native tools).
 
 ---
 
-## 1. Executive Summary & Status Audit Awal
+## 1. Executive Summary & Status Audit Awal (Koreksi Empiris Hari 1 & 2)
 
 1. **Inventaris Tools Terindeks:**
-   - Terindeks **515 tools** lintas 20 MCP server dan 52 skills lokal pada cache skema sistem (`mcp_schema_cache.json`).
-   - Pada runtime aktif saat ini, terdapat **333 tools** yang terhubung secara bersamaan (Figma 46, Canva 50, LangGraph 41, Ouroboros 40, GitHub 26, Mirofish 22, Stitch 18, Wisprflow 15, Composio 12, Supabase 11, Jules 10, Coding-agent 10, dll.).
-2. **Rekonsiliasi Angka Token:**
-   - **Terukur secara empiris:** Skema mentah JSON dari 515 tools berukuran ~920 KB, menghasilkan **154.842 token** (dihitung menggunakan tokenizer `cl100k_base`).
-   - **Selisih ke 685K token:** Pada tangkapan layar penggunaan token host tercatat ~685K token untuk tool definitions. Selisih ~530K token ini **belum terjelaskan** secara definitif. Terdapat tiga hipotesis utama:
-     1. Serializer JSON-RPC pada client (Anthropic / OpenAI client adapter) membungkus setiap properti dengan format verbose (nested parameter types, schema annotations, whitespace, dan property definitions berulang).
-     2. Duplikasi registrasi tools di sisi client (terdaftar bersamaan di konfigurasi global, workspace, dan plugins).
-     3. **Estimasi UI salah hitung (UI token counter bug / miscalculation pada client)**.
-   - **Langkah Verifikasi Sprint 0:** Mengaktifkan logging request mentah melalui 9Router (`/v1/chat/completions` proxy dump) untuk membedah payload HTTP sebenarnya yang dikirimkan client ke LLM backend, serta membandingkan angka UI dengan endpoint `count_tokens` resmi dari penyedia model (Anthropic / OpenAI).
-3. **Koreksi Fatal Stack v1.0 (9 Container Compose):**
+   - Terindeks **515 tools** lintas 20 MCP server pada cache skema sistem (`mcp_schema_cache.json`).
+   - Pada runtime aktif saat ini, terdapat **333 tools aktif** (314 MCP tools pada 15 server aktif + 19 native tools).
+2. **Rekonsiliasi Angka Token (Empiris Sprint 0):**
+   - **Token Tool per Turn Nyata:** Terukur **122.310 token** (118.710 token untuk 314 tool MCP aktif + ~3.600 token untuk 19 native tools, dihitung dengan `cl100k_base`). Catatan: Batasan margin estimasi adalah **$\pm 20\%$** karena tokenizer `cl100k_base`/`o200k_base` bukan tokenizer resmi milik model target (Claude/Hermes).
+   - **Asal Angka 154.842 Token:** Itu adalah serialisasi seluruh **515 tools** di cache (termasuk 5 server nonaktif seperti `waha`, `davinci-resolve`, `termul`, `openrig`, dan duplikat `github-osissmaitfi`).
+   - **Asal Angka UI ~685K:** **Dugaan telemetri kumulatif sesi** (field internal client akumulatif per turn), bukan payload wire HTTP satu turn; menunggu verifikasi independen manusia via tes 3-turn.
+   - **System Instructions:** Prompt sistem aktif Hermes **11.218 token** + wrapper client (Copilot) **20.988 token** per turn. Angka 156.567 token adalah total seluruh 67 berkas `SKILL.md` **di disk**, bukan yang dimuat ke turn prompt. Porsi skill di dalam system prompt aktif (nama + deskripsi saja) hanya **1.735 token** (6.904 karakter).
+3. **Pre-Registered Decision Rule (Ambang Batas Keputusan Lengan B vs Gateway):**
+   > *"Jika profil B per kategori tugas menghasilkan token tool $\le 45\text{K}$ dengan success rate setara, arsitektur gateway dinilai **NO-GO** kecuali $\ge 30\%$ tugas nyata membutuhkan interoperabilitas lintas-domain secara simultan."*
+4. **Koreksi Fatal Stack v1.0 (9 Container Compose):**
    - Host hanya memiliki sisa RAM **3.35 GB** (dari total 9.09 GB). Menjalankan Postgres 16, pgvector HNSW, Redis 7, BullMQ, Python FastAPI, TypeScript Fastify, Next.js Dashboard, Langfuse, dan Grafana akan mengonsumsi >3.5 GB RAM dan memicu Out-Of-Memory (OOM) serta swap thrashing.
-4. **Keputusan Arsitektur v2.1:**
+5. **Keputusan Arsitektur v2.2:**
    - Pangkas seluruh stack 9-container menjadi **Single-Process TypeScript Runtime** (Node.js LTS) dengan embedded SQLite (`better-sqlite3`), in-memory lexical search (`minisearch`), in-process ONNX embeddings (`@huggingface/transformers`), dan embedded lightweight admin UI.
    - **Target Terukur (Bukan Klaim):** Target footprint RAM **< 180 MB**, target latensi routing **< 20 ms**. Semua angka ini berstatus target rekayasa yang wajib dibuktikan melalui pengukuran empiris pada Sprint 0.
    - Setiap angka benchmark dalam dokumen ini berstatus klaim awal hingga skrip benchmark dan log output mentahnya di-commit ke folder `benchmarks/`.
@@ -137,11 +137,14 @@
   - Simpan `args_hash` (SHA-256) untuk seluruh pemanggilan tool.
   - Untuk pemanggilan `Tier >= 1 (WRITE / DESTRUCTIVE)`: Simpan `masked_args_json` dengan penyaringan regex otomatis terhadap API keys, password, secret tokens, dan data sensitif PII.
 
-### 2.9 Keputusan Pengelolaan Skill (Native vs Gateway)
-- Sistem instruksi menyumbang ~128K token konteks (48.3%).
+### 2.9 Keputusan Pengelolaan Skill (Native vs Gateway) — [STATUS: DITUNDA MENUNGGU DATA]
+- **Temuan Empiris Sprint 0 Hari 1 & 2:**
+  - Angka "128K/156K token skill" adalah total seluruh 67 file `SKILL.md` **di disk host**, bukan yang dimuat ke system prompt turn.
+  - Yang dimuat ke system prompt aktif per turn HANYA katalog ringkas (`<available_skills>`) berupa nama + deskripsi pendek, menyumbang **1.735 token** (6.904 karakter) dari total 11.218 token system prompt.
+  - Mengalihkan skill ke gateway via `load_skill` hanya akan menghemat maksimal ~1.700 token, tetapi menambah kompleksitas arsitektur dan risiko halusinasi saat agent membutuhkan prosedur kerja.
 - **Keputusan:**
-  - **Core Skills (5–10 skills):** Tetap berada di direktori native host (misal `~/.hermes/skills/`) untuk memelihara *zero-turn prompt triggering* pada protokol penting (seperti `master-agent-protocol`).
-  - **Domain / Long-Tail Skills (40+ skills):** Dikeluarkan dari direktori auto-load native dan didaftarkan ke OmniGate, dimuat secara on-demand menggunakan `load_skill(name)`. Keputusan final ini akan divalidasi dengan data pemotongan token pada Sprint 0.
+  - **Status: DITUNDA.** Meta-tool `load_skill` ditunda dari implementasi aktif hingga evaluasi selesai. Jika profil B menghasilkan token yang sudah ramping, fitur offload skill diusulkan untuk **dihapus permanen dari scope**.
+  - Seluruh skills tetap dikelola secara native oleh host agent.
 
 ---
 

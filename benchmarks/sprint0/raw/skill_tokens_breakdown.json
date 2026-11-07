@@ -1,0 +1,11 @@
+{
+  "system_prompt_total_tokens": 11204,
+  "skills_catalog_xml_only_chars": 6904,
+  "skills_catalog_xml_only_tokens": 1735,
+  "skills_section_with_preamble_chars": 8263,
+  "skills_section_with_preamble_tokens": 2009,
+  "percentage_of_system_prompt": 17.93,
+  "disk_skills_total_count": 67,
+  "disk_skills_total_tokens": 156567,
+  "ratio_prompt_to_disk": 1.28
+}

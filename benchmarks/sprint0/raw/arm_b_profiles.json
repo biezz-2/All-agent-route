@@ -1,0 +1,81 @@
+[
+  {
+    "profile": "Profile B1: Coding & Refactoring",
+    "servers": [
+      "jules",
+      "github-biezz-2",
+      "coding_agent",
+      "langgraph-memory",
+      "searxng"
+    ],
+    "mcp_tool_count": 93,
+    "mcp_tokens": 14082,
+    "total_tokens_with_native": 17682,
+    "status_45k": "MEMENUHI (<=45K)"
+  },
+  {
+    "profile": "Profile B2: DevOps & Cloud Infrastructure",
+    "servers": [
+      "supabase",
+      "composio",
+      "github-biezz-2",
+      "jules",
+      "searxng"
+    ],
+    "mcp_tool_count": 65,
+    "mcp_tokens": 18079,
+    "total_tokens_with_native": 21679,
+    "status_45k": "MEMENUHI (<=45K)"
+  },
+  {
+    "profile": "Profile B3: UI/UX & Visual Design (Figma + Stitch)",
+    "servers": [
+      "figma",
+      "stitch",
+      "pencil",
+      "ui-skills"
+    ],
+    "mcp_tool_count": 71,
+    "mcp_tokens": 42319,
+    "total_tokens_with_native": 45919,
+    "status_45k": "MELEBIHI (>45K)"
+  },
+  {
+    "profile": "Profile B4: Marketing & Canva Creative",
+    "servers": [
+      "canva",
+      "stitch",
+      "pencil",
+      "ui-skills"
+    ],
+    "mcp_tool_count": 75,
+    "mcp_tokens": 41918,
+    "total_tokens_with_native": 45518,
+    "status_45k": "MELEBIHI (>45K)"
+  },
+  {
+    "profile": "Profile B5: Multi-Agent Simulation & Research (Mirofish)",
+    "servers": [
+      "mirofish",
+      "ouroboros",
+      "langgraph-memory",
+      "searxng"
+    ],
+    "mcp_tool_count": 109,
+    "mcp_tokens": 25178,
+    "total_tokens_with_native": 28778,
+    "status_45k": "MEMENUHI (<=45K)"
+  },
+  {
+    "profile": "Profile B6: Messaging & Social Automation (Waha + Wisprflow)",
+    "servers": [
+      "wisprflow",
+      "composio",
+      "waha"
+    ],
+    "mcp_tool_count": 173,
+    "mcp_tokens": 37267,
+    "total_tokens_with_native": 40867,
+    "status_45k": "MEMENUHI (<=45K)"
+  }
+]
