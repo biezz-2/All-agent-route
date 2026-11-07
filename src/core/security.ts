@@ -63,16 +63,25 @@ export function extractCompactDescription(description?: string): string {
 
 /**
  * Masks sensitive parameters in arguments (API keys, passwords, tokens) for Tier >= 1 audit log.
+ * Evaluates both field names and known sensitive value formats (sk-..., ghp_..., sb_...).
  */
 export function maskSensitiveArgs(args: Record<string, unknown>): Record<string, unknown> {
-  const sensitivePattern = /(key|token|secret|password|auth|credential|cert)/i;
+  const sensitiveKeyPattern = /^(.*_)?(token|key|secret|password|passwd|auth|authorization|credential|cert|api_key|access_token|private_key)(_.*)?$/i;
+  const sensitiveValuePattern = /^(sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{30,}|sbp_[a-zA-Z0-9]{30,}|Bearer\s+[a-zA-Z0-9._-]{20,})/i;
+
   const result: Record<string, unknown> = {};
 
   for (const [k, v] of Object.entries(args)) {
-    if (sensitivePattern.test(k)) {
+    if (sensitiveKeyPattern.test(k)) {
       result[k] = '***REDACTED***';
+    } else if (typeof v === 'string' && sensitiveValuePattern.test(v)) {
+      result[k] = '***REDACTED_BY_VALUE***';
     } else if (v && typeof v === 'object' && !Array.isArray(v)) {
       result[k] = maskSensitiveArgs(v as Record<string, unknown>);
+    } else if (Array.isArray(v)) {
+      result[k] = v.map((item) =>
+        item && typeof item === 'object' ? maskSensitiveArgs(item as Record<string, unknown>) : item
+      );
     } else {
       result[k] = v;
     }
