@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { HybridRetrievalEngine, SearchableItem, RetrievalResult } from '../retrieval/engine.js';
 import { OutputGovernor, TruncationResult } from '../governor/output.js';
+import type { StdioProcessSupervisor } from '../process/supervisor.js';
 import {
   computeCanonicalToolHash,
   extractCompactDescription,
@@ -31,12 +32,17 @@ export class GatewayCore {
   private db: Database.Database;
   private retrieval: HybridRetrievalEngine;
   private governor: OutputGovernor;
+  private supervisor?: StdioProcessSupervisor;
 
   constructor(db: Database.Database) {
     this.db = db;
     this.retrieval = new HybridRetrievalEngine();
     this.governor = new OutputGovernor();
     this.reloadIndex();
+  }
+
+  public setSupervisor(supervisor: StdioProcessSupervisor): void {
+    this.supervisor = supervisor;
   }
 
   public reloadIndex(): void {
@@ -204,7 +210,7 @@ export class GatewayCore {
     serverId: string,
     toolName: string,
     args: Record<string, unknown>,
-    executorFn: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
+    executorFn?: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
     clientId: string = 'system'
   ): Promise<TruncationResult> {
     const cleanedServer = serverId.trim();
@@ -251,8 +257,13 @@ export class GatewayCore {
     let rawOutput: string;
     let status = 'SUCCESS';
 
+    const actualExecutor = executorFn || (this.supervisor ? this.supervisor.executeTool.bind(this.supervisor) : undefined);
+    if (!actualExecutor) {
+      throw new Error(`E_NO_EXECUTOR: No executor function provided and no supervisor configured.`);
+    }
+
     try {
-      rawOutput = await executorFn(serverId, toolName, args);
+      rawOutput = await actualExecutor(serverId, toolName, args);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logAudit({
@@ -268,7 +279,27 @@ export class GatewayCore {
 
     const latencyMs = Date.now() - start;
     const governed = this.governor.govern(rawOutput);
-    if (governed.isTruncated) status = 'TRUNCATED';
+    if (governed.isTruncated) {
+      status = 'TRUNCATED';
+      if (governed.artifactId) {
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        this.db
+          .prepare(`
+            INSERT OR REPLACE INTO artifacts (
+              id, tool_id, content_path, byte_size, char_size, mime_type, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(
+            governed.artifactId,
+            toolId,
+            governed.artifactId,
+            governed.byteSize,
+            governed.charSize,
+            'text/plain',
+            expiresAt
+          );
+      }
+    }
 
     this.logAudit({
       client_id: clientId,

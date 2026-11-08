@@ -1,0 +1,42 @@
+{
+  "project_id": "omnigate-platform",
+  "name": "OmniGate Platform — Security & Process Supervision for MCP",
+  "version": "1.0.0",
+  "sprint": 1,
+  "objective": "Build the foundational Stdio Process Supervisor, upstream MCP client connections, and audit-governed execution pipeline.",
+  "scope": [
+    "Stdio process supervisor for upstream MCP child processes",
+    "Lazy spawn on demand, lifecycle tracking (PID, status, lastActive)",
+    "Idle reaping mechanism for inactive upstream processes",
+    "Binary command hash verification on spawn",
+    "Real upstream tool execution dispatch through GatewayCore",
+    "Audit logging with masked arguments and execution metrics to SQLite",
+    "Automated unit & integration tests covering process lifecycle and tier gate enforcement"
+  ],
+  "non_scope": [
+    "Embeddings & ONNX model inference (Sprint 2)",
+    "Web UI Dashboard (Sprint 4)",
+    "Remote SSE/HTTP upstream transports (Sprint 2)"
+  ],
+  "phases": [
+    {
+      "phase_id": "p01",
+      "name": "Process Supervisor & Upstream Dispatcher",
+      "status": "IN_PROGRESS",
+      "deliverables": [
+        "src/process/supervisor.ts",
+        "src/core/gateway.ts integration",
+        "tests/supervisor.test.ts"
+      ],
+      "acceptance_criteria": [
+        "AC1: Supervisor spawns upstream MCP processes on demand via StdioClientTransport",
+        "AC2: Binary command existence and SHA-256 hash verified before execution",
+        "AC3: Idle reaping terminates inactive processes after configurable timeout",
+        "AC4: Upstream callTool returns real outputs to GatewayCore",
+        "AC5: Fail-closed tier gate strictly rejects unauthorized tiers before process dispatch",
+        "AC6: Output governor intercepts oversized upstream responses (>12K chars)",
+        "AC7: Audit log records execution with masked arguments and latency metrics"
+      ]
+    }
+  ]
+}

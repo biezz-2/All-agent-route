@@ -1,0 +1,56 @@
+{
+  "board": {
+    "board_id": "phase-board-omnigate-p01",
+    "type": "PHASE",
+    "parent": "project-board-omnigate-platform",
+    "phase_ref": "p01",
+    "owner_agent": "HERMES",
+    "status": "VALIDATED",
+    "cards": [
+      {
+        "card_id": "c-p01-01",
+        "title": "Design and implement StdioProcessSupervisor with lazy spawn and idle reaping",
+        "status": "VALIDATED",
+        "severity": null,
+        "finding_ref": null,
+        "assignee": "HERMES",
+        "notes": "Spawns child processes using @modelcontextprotocol/sdk StdioClientTransport"
+      },
+      {
+        "card_id": "c-p01-02",
+        "title": "Binary hash and executable path verification before spawn",
+        "status": "VALIDATED",
+        "severity": null,
+        "finding_ref": null,
+        "assignee": "HERMES",
+        "notes": "Verify binary existence and SHA-256 integrity"
+      },
+      {
+        "card_id": "c-p01-03",
+        "title": "Integrate supervisor with GatewayCore.executeTool",
+        "status": "VALIDATED",
+        "severity": null,
+        "finding_ref": null,
+        "assignee": "HERMES",
+        "notes": "Wired supervisor to GatewayCore and MCP server"
+      },
+      {
+        "card_id": "c-p01-04",
+        "title": "Comprehensive unit & integration tests in tests/supervisor.test.ts",
+        "status": "VALIDATED",
+        "severity": null,
+        "finding_ref": null,
+        "assignee": "HERMES",
+        "notes": "11/11 tests pass cleanly in 3.05s"
+      }
+    ],
+    "coordination": [
+      {
+        "edge": "DEPENDS_ON",
+        "board_id": "project-board-omnigate-platform"
+      }
+    ],
+    "created_at": "2026-11-08T00:00:00Z",
+    "updated_at": "2026-11-08T00:00:00Z"
+  }
+}
