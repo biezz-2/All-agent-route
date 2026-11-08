@@ -1,0 +1,521 @@
+{
+  "split": "test",
+  "count": 50,
+  "description": "Cleaned test set (50 pairs) held out for final evaluation. DO NOT TOUCH.",
+  "items": [
+    {
+      "source": "agent_tool_search",
+      "query": "social media search posts comments Indonesia forest fires",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46144,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu apakah kamu bisa mengakses stitch? jika iya maka searcing ke internet bagaimana cara \"makeover\" desain web morofish saya lalu setelah itu kamu analisis semua halamannya lalu buat prototype desain yang baru di stitch. pastikan semua hal",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_recall"
+      ],
+      "session_id": "20261015_003916_dc5b1b2f",
+      "msg_id": 15208,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "gunakan databasenya menggunakan supabase. kamu coba akses menggunakan MCP supabase untuk setup.",
+      "target_tools": [
+        "mcp__supabase__list_tables"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 90014,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "figma",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261011_165457_72a88a22",
+      "msg_id": 14,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261015_010839",
+      "msg_id": 16208,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__jules__get_code_review_context"
+      ],
+      "session_id": "cron_b3a59de616e2_20261025_212719",
+      "msg_id": 76376,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] rangkum seluruh isi WhatsApp hari ini dengan lengkap",
+      "target_tools": [
+        "mcp__waha__chats_list",
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261025_213405_677258ab",
+      "msg_id": 76398,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio twitter get post comments",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46234,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] setup kanban agar setiap 12 jam seklai mengirim hasil summerize whatsapp ke channel whatsapp.",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards",
+        "mcp__langgraph_memory__memory_recall"
+      ],
+      "session_id": "20261012_101149_6ab838df",
+      "msg_id": 2700,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] coba lagi",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS",
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261015_121513_1a977fd7",
+      "msg_id": 20463,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "jules session status",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261026_110718",
+      "msg_id": 79660,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__github_biezz_2__get_pull_request"
+      ],
+      "session_id": "cron_b3a59de616e2_20261028_173450",
+      "msg_id": 91156,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "reddit search posts Indonesia forest fires",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46144,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] analiis tentang IDE vs code yan sedang berjalan. kenapa untuk user KPT bia mengakses direktori yang lain? KUNCI AGAR UER KPT DAN MALIK HANYA BISA MENGAKSES DIREKTOREI INI SAJA.\nhttps://ide.biezz.my.id/kpt/aegis-jkn/",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "session_id": "20261018_091609_1fdbc9cf",
+      "msg_id": 48077,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu deep research kemudian buat halaman baru di notion yang membahas cara men setup agar algoritmanya seperti platform nyata berdasarkan paper ilmiah. dan juga cantumkan daftar pustakanya.",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261012_141631_e8e00df8",
+      "msg_id": 4856,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha chats list",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261102_161334_8929dcc5",
+      "msg_id": 97756,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] akses jules lalu buat AI nya mencari vurn di repo github saya biezz-2/CMS-for-Agora-Acta-Website",
+      "target_tools": [
+        "mcp__jules__list_sessions"
+      ],
+      "session_id": "20261012_130352_f035aa04",
+      "msg_id": 3637,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] summerize chat WhatsApp hari ini. summerize dengan KONTEKS Dan summerizenya dengan lengkap",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261012_190144_5571ef45",
+      "msg_id": 6796,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu untuk di simulai medis osial di project ini https://mirofish.biezz.my.id/simulation/sim_b839625f8ac2 apakah udah ada semua simulais media sosial ini?\nInstagram\nGini\n0.63\n\n\ud83d\udcbc\n\u03b1 1.60\nLinkedIn\nGini\n0.46\n\n\ud83e\udd16\n\u03b1 1.80\nReddit\nGini\n0.39\n\n\ud83e\uddf5\n\u03b1 1.40",
+      "target_tools": [
+        "mcp__mirofish__get_simulation_report",
+        "mcp__mirofish__fetch_simulation_stream"
+      ],
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 47922,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__jules__show_code_diff"
+      ],
+      "session_id": "cron_b3a59de616e2_20261026_174218",
+      "msg_id": 80433,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "apa buktinya ketika kamu selesai merespon selalu menyimpan ke langgraph dan jika kamu membutuhkan memory di langgraph kamu akan mengambil memori tersebut?",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_memory_query",
+        "mcp__langgraph_memory__lgp_memory_store_fact"
+      ],
+      "session_id": "20261027_181355_44416b",
+      "msg_id": 85347,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha channels",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101395,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha messages",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261102_161334_8929dcc5",
+      "msg_id": 97754,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "board registry audit board phase card",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261021_180248",
+      "msg_id": 69885,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "discord get messages",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101513,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "news search web current karhutla Indonesia",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46144,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] sudah coba cek lagi",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261011_202820_e9848fc8",
+      "msg_id": 976,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha session",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101395,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[System note: The previous turn was interrupted by a gateway shutdown; the gateway is now back online. Any restart/shutdown command in the history has already run \u2014 do NOT re-execute or verify it. Address the user's NEW message below FIRST and focus ",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261015_104821_fff620e7",
+      "msg_id": 18284,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "supabase list tables",
+      "target_tools": [
+        "mcp__supabase__list_tables"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 90015,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] apakah ada project yang sedang berjalan di mirofish? lalu apakah bisa dipercepat untuk embed nya? karena sangat lama.",
+      "target_tools": [
+        "mcp__mirofish__list_projects",
+        "mcp__langgraph_memory__memory_recall"
+      ],
+      "session_id": "20261017_162003_e1d849ce",
+      "msg_id": 46372,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] analisis dengan semua media sosial saya yang terhubung menggunakan MCP composio lalu cari berita tentang TKA (tes kemampuan akademik) gelombang 1 hari ini Mata Pelajar an bahasa inggris, Dan juga 10 masing masing komentar netizen Indonesia ",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261027_062635_8832209f",
+      "msg_id": 81678,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "yasudah saya pilih playwright MCP. lalu bagaimana cara mengintegrasikannya ke searxng agar menjadi 1 ekosistem. dan juga pastikan headless seperti searxng agar lebih hemat resource. kamu bisa mempelajari searxng menggunakan skill REA",
+      "target_tools": [
+        "mcp__searxng__searxng_instance_info"
+      ],
+      "session_id": "20261027_181355_44416b",
+      "msg_id": 83468,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] REMOVED_PHONE_ID itu Nomor saya",
+      "target_tools": [
+        "mcp__waha__sessions_list",
+        "mcp__waha__send_text"
+      ],
+      "session_id": "20261026_022042_ca5f729f",
+      "msg_id": 76906,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "langgraph memory store",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "session_id": "20261016_232355_757c436b",
+      "msg_id": 39815,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] ya silahkan tambahkan semua poin diatas",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_create_card"
+      ],
+      "session_id": "20261107_140216_86f5c8db",
+      "msg_id": 115247,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] pull ke github repo saya",
+      "target_tools": [
+        "mcp__github_biezz_2__search_repositories"
+      ],
+      "session_id": "20261021_105738_7a8d03a4",
+      "msg_id": 66317,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "telegram get messages",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101513,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha get messages",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_REMOTE_WORKBENCH"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101635,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Thread context \u2014 prior messages in this thread (not yet in conversation history):]\n[assistant] :arrow_right_hook: Redirected current run. I'll adjust using your correction.\n[assistant] :warning: Hermes is shutting down \u2014 your current task will be in",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS"
+      ],
+      "session_id": "20261011_202820_e9848fc8",
+      "msg_id": 988,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__create_session"
+      ],
+      "session_id": "20261028_102735_0b332f45",
+      "msg_id": 88097,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] analisi sgrup whatsapp kelomfok BPJS hackathon.\nlalu berikan saya rangkuman dan juga rangkuman lengkap tentang penyusunan timeline membuat aplikasinya.",
+      "target_tools": [
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview"
+      ],
+      "session_id": "20261017_161455_67759ebc",
+      "msg_id": 46333,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] ya lakukan langak berikutnya",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_id": "20261018_134040_f2576a6c",
+      "msg_id": 54111,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha chats",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261102_161334_8929dcc5",
+      "msg_id": 97754,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] *lalu ingatkan 1 hari sebelum acara tersebut*",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS",
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261011_202820_e9848fc8",
+      "msg_id": 992,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] okke sudah. apakah sedang berjalan?",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS",
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 50007,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "apakah ini sudah selesai?",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261028_161416_8e4cf334",
+      "msg_id": 90917,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github security vulnerability scan code",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65108,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "youtube search videos karhutla Indonesia",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46144,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] ya lanjutkan hingga step terakhir.",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 51303,
+      "language": "en"
+    }
+  ]
+}

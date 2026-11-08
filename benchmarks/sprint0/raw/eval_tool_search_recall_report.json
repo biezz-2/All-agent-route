@@ -1,0 +1,135 @@
+{
+  "overall": {
+    "count": 100,
+    "r1": 0.16,
+    "r3": 0.25,
+    "r5": 0.25,
+    "mrr": 0.2033333333333333
+  },
+  "english": {
+    "count": 66,
+    "r1": 0.24242424242424243,
+    "r3": 0.3787878787878788,
+    "r5": 0.3787878787878788,
+    "mrr": 0.30808080808080807
+  },
+  "indonesian": {
+    "count": 34,
+    "r1": 0.0,
+    "r3": 0.0,
+    "r5": 0.0,
+    "mrr": 0.0
+  },
+  "failures_count": 75,
+  "failures_sample_10": [
+    {
+      "id": 92363,
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "language": "en",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__jules__get_session_state",
+        "mcp__github_biezz_2__get_pull_request_files"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 102039,
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__jules__list_sessions",
+        "mcp__jules__create_session"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 83464,
+      "query": "yasudah saya pilih playwright MCP. lalu bagaimana cara mengintegrasikannya ke searxng agar menjadi 1 ekosistem. dan juga pastikan headless seperti searxng agar lebih hemat resource.",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__searxng__searxng_instance_info"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 1544,
+      "query": "whatsapp",
+      "language": "en",
+      "source": "agent_tool_search",
+      "targets": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "top_hits": [
+        "mcp__waha__sessions-restart",
+        "mcp__waha__sessions-list",
+        "mcp__waha__sessions-start",
+        "mcp__waha__sessions-stop",
+        "mcp__waha__channels-delete"
+      ]
+    },
+    {
+      "id": 74147,
+      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "language": "en",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__jules__get_session_state"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 90913,
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah sudah selesai?",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__jules__get_session_state"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 33007,
+      "query": "[lucifiz] analsisi project OSIS website dan analisis juga repo ini apa bedanya?\nhttps://github.com/biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS.git",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 85333,
+      "query": "bukan tentang DID. maksud saya ketika kamu selesai merespon, buat rules.md agar ketika kamu selesai merespon selalu menggunakan langgraph MCP. itu maksud saya",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__langgraph_memory__lgp_memory_store_fact"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 49974,
+      "query": "[lucifiz] berikan ulang link yang reddit",
+      "language": "id",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "top_hits": []
+    },
+    {
+      "id": 120398,
+      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/native-inputs/128fd0124497eddfa8fe4da07c4e9f413de1d2a6a4d80b632bb6b3b1c942ae54/doc_8cbbff73d485_message",
+      "language": "en",
+      "source": "user_prompt",
+      "targets": [
+        "mcp__supabase__get_advisors"
+      ],
+      "top_hits": []
+    }
+  ]
+}

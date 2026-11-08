@@ -1,0 +1,1025 @@
+{
+  "split": "dev",
+  "count": 100,
+  "description": "Cleaned dev set (100 pairs) for offline tool_search recall evaluation",
+  "items": [
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__github_biezz_2__get_pull_request_files"
+      ],
+      "session_id": "cron_b3a59de616e2_20261029_001650",
+      "msg_id": 92363,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__jules__list_sessions",
+        "mcp__jules__create_session"
+      ],
+      "session_id": "20261104_071427_47bef05e",
+      "msg_id": 102039,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "tiktok extract content",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97573,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "yasudah saya pilih playwright MCP. lalu bagaimana cara mengintegrasikannya ke searxng agar menjadi 1 ekosistem. dan juga pastikan headless seperti searxng agar lebih hemat resource.",
+      "target_tools": [
+        "mcp__searxng__searxng_instance_info"
+      ],
+      "session_id": "20261027_181355_44416b",
+      "msg_id": 83464,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "whatsapp",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261011_215542_94adc072",
+      "msg_id": 1544,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261024_144824",
+      "msg_id": 74147,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah sudah selesai?",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261028_102735_0b332f45",
+      "msg_id": 90913,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] analsisi project OSIS website dan analisis juga repo ini apa bedanya?\nhttps://github.com/biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS.git",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "session_id": "20261016_005926_da92ddf1",
+      "msg_id": 33007,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "notion",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261012_141631_e8e00df8",
+      "msg_id": 4859,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "bukan tentang DID. maksud saya ketika kamu selesai merespon, buat rules.md agar ketika kamu selesai merespon selalu menggunakan langgraph MCP. itu maksud saya",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_memory_store_fact"
+      ],
+      "session_id": "20261027_181355_44416b",
+      "msg_id": 85333,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] berikan ulang link yang reddit",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 49974,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github get file contents repository",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_commits"
+      ],
+      "session_id": "cron_b3a59de616e2_20261018_055440",
+      "msg_id": 47607,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/native-inputs/128fd0124497eddfa8fe4da07c4e9f413de1d2a6a4d80b632bb6b3b1c942ae54/doc_8cbbff73d485_message",
+      "target_tools": [
+        "mcp__supabase__get_advisors"
+      ],
+      "session_id": "20261108_150530_c62f63b6",
+      "msg_id": 120398,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "analisis langgraph saya. kenapa bagian visualisasi neuron graph nya tidak sesuai standar internasional?",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_neuron_graph"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 86460,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] ya",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261015_125603_04de0e9e",
+      "msg_id": 21398,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu cek semua histori jules nya dan jika semua sudah terimplementasikan maka doanload repositori terparu. dan pastikan semuanya matching satu sama lain tidak ada yang tertimpa.",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261015_164746_47c777aa",
+      "msg_id": 23861,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "session_id": "cron_b3a59de616e2_20261025_171118",
+      "msg_id": 75979,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "apakah kamu terhubung dengan discord akun saya? jika iya apakah kamu bis amanage server saya ini? https://REMOVED_DISCORD_INVITE",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261107_114318_50047f",
+      "msg_id": 110561,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/doc_536545f8f079_message.txt]\n\n[The user sent a text document: 'message.txt'. Its content has been incl",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_recall"
+      ],
+      "session_id": "20261016_214908_ea723364",
+      "msg_id": 36849,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] saya sudah buat PAT nya ini setup di jules REMOVED_GITHUB_PAT",
+      "target_tools": [
+        "mcp__jules__send_reply_to_session"
+      ],
+      "session_id": "20261028_102735_0b332f45",
+      "msg_id": 91019,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "target_tools": [
+        "mcp__mirofish__query_graph_insights",
+        "mcp__mirofish__get_job_status"
+      ],
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 45812,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha channels list",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101406,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] review PR yang paling critical",
+      "target_tools": [
+        "mcp__github_biezz_2__get_pull_request_files"
+      ],
+      "session_id": "20261028_091145_9940ba37",
+      "msg_id": 87804,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "agent board card update",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_id": "cron_b3a59de616e2_20261022_002717",
+      "msg_id": 72835,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio search tools",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "mirofish get simulation report",
+      "target_tools": [
+        "mcp__mirofish__get_simulation_report",
+        "mcp__mirofish__fetch_simulation_stream"
+      ],
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 47923,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha list",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101406,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "slack send message channel",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu rapihkan agar menjadi 1 page notion. dan juga buat tabel dataset nya untuk fine tune model AI saya",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL",
+        "mcp__composio__COMPOSIO_REMOTE_BASH_TOOL"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 51682,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio linkedin search",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION]",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS",
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261011_202820_e9848fc8",
+      "msg_id": 980,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "figma create",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261011_190905_c17a8fee",
+      "msg_id": 153,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "slack get messages",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_REMOTE_WORKBENCH"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101635,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] kamu bisa lakukan apa saja dengan MCP composio threads?",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261015_125603_04de0e9e",
+      "msg_id": 21233,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] review PR yang paling critical",
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests"
+      ],
+      "session_id": "20261028_091145_9940ba37",
+      "msg_id": 87768,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu cek apakah jules masih menggunakan github action cloud, bukan yang di server saya? jika belum maka setup. lalu saya ingin agar semua yang gagal dijalankan di github action maka jalankan di github action yang ",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261107_181722_2e7a47b7",
+      "msg_id": 114920,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests"
+      ],
+      "session_id": "20261028_102735_0b332f45",
+      "msg_id": 88014,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] analisis PR yang open di repo _biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS_ , lalu apakah vurn/enchancement sudah di implementasikan?",
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests"
+      ],
+      "session_id": "20261028_102735_0b332f45",
+      "msg_id": 87955,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha sessions list",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101406,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: Your final response will be automatically delivered to the user \u2014 do NOT use send_message or try to deliver the output yourself. Just produce your report/output as your final response and",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board"
+      ],
+      "session_id": "cron_accde7106abc_20261019_090053",
+      "msg_id": 56887,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "figma diagram",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261011_190905_c17a8fee",
+      "msg_id": 153,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio twitter search",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] cari di internet Dan kamu bisa menggunakan scraper creator di mcp composio untuk mencari dan cari juga di semua platform internet Dan juga media sosial. cari informasi tentang perkembangan teknologi Dan AI",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261103_114221_74113d48",
+      "msg_id": 99718,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] cari berita tentang karhutla lalu bagaimana perkembangannya dan juga bagaimana komentar komentar netizen?",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261015_125603_04de0e9e",
+      "msg_id": 27273,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github repository file contents search code pull requests",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "session_id": "cron_b3a59de616e2_20261018_101026",
+      "msg_id": 48574,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "update card status",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_id": "cron_b3a59de616e2_20261026_121818",
+      "msg_id": 79854,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github get pull request",
+      "target_tools": [
+        "mcp__github_biezz_2__get_pull_request"
+      ],
+      "session_id": "local-8f33dd7def1fb24abf16b8da59396b66b73cda787ffd42d38e0a190fdf516ee8",
+      "msg_id": 104915,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] searching di threads menggunakan MCP composio tentang postingan netizen tentang proabowo yang disebut oleh netizen sebagai ya'juj dan ma'juj",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_113458_04598067",
+      "msg_id": 45452,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "Jalankan tool mcp jules list_sessions dan sebutkan 2 ID sesi terakhir.",
+      "target_tools": [
+        "mcp__jules__list_sessions"
+      ],
+      "session_id": "20261012_113802_f8181d",
+      "msg_id": 3626,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "kanban move card update status",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board"
+      ],
+      "session_id": "cron_b3a59de616e2_20261017_192840",
+      "msg_id": 46758,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "9router web fetch",
+      "target_tools": [
+        "mcp__searxng__web_url_read"
+      ],
+      "session_id": "cron_b3a59de616e2_20261028_065218",
+      "msg_id": 86035,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] buat juga dataset nya di notion menggunakan tabel.",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 51873,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github repository contents",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "session_id": "cron_b3a59de616e2_20261017_224304",
+      "msg_id": 47027,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "jules get_session_state",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "local-637585a84253e662547ff2a045fec5a10a75bf2961cd9d4e4bf6e28ebf0379d0",
+      "msg_id": 106047,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] Sudah sampai mana progressnya",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261104_071427_47bef05e",
+      "msg_id": 102005,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/doc_9c624323857f_message.txt]\n\n[lucifiz] [Content of message.txt]:\nInky\r\nAPP\r\n \u2014 13:57\r\nStatus Board & ",
+      "target_tools": [
+        "mcp__jules__list_sessions"
+      ],
+      "session_id": "20261015_141937_f760747b",
+      "msg_id": 22566,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github repository get contents search code pull requests",
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_issues"
+      ],
+      "session_id": "cron_b3a59de616e2_20261018_002039",
+      "msg_id": 47135,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "waha get messages",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261102_161334_8929dcc5",
+      "msg_id": 97756,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "langgraph memory neuron graph",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_graphiti_neuron_graph"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 86463,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "supabase database",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261015_203413_4a1401cb",
+      "msg_id": 25523,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] lalu kirim ke jules",
+      "target_tools": [
+        "mcp__jules__create_session"
+      ],
+      "session_id": "20261015_164746_47c777aa",
+      "msg_id": 22994,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "tiktok API",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97575,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] ya tidak apa apa",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46221,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "slack send message",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261028_091145_9940ba37",
+      "msg_id": 88010,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "cloudflare",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 25748,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "langgraph memory store fact",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "session_id": "20261018_091609_1fdbc9cf",
+      "msg_id": 48054,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "board update",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_id": "cron_b3a59de616e2_20261026_121818",
+      "msg_id": 79854,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "supabase execute sql",
+      "target_tools": [
+        "mcp__supabase__get_advisors"
+      ],
+      "session_id": "20261108_150530_c62f63b6",
+      "msg_id": 120399,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] coba tes lagi saya sudah selesai autrrize nya",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261015_121513_1a977fd7",
+      "msg_id": 20495,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] cek apakah akun baru saya sudah masuk. lalu list ada berapa akun. lalu berikan lagi akan saya sambungkan lagi akun saya yang lainnya",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261018_112037_b089833a",
+      "msg_id": 50156,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] Halo Inky, berikut konfirmasi untuk rencana kerja security audit:\n\n1. Cakupan Analisis (Scope):\n   * Full Scope: Mencakup seluruh sistem (Backend Python/Flask, Frontend Vue 3, konfigurasi Docker/environment, dependensi package, API endpoint",
+      "target_tools": [
+        "mcp__jules__send_reply_to_session"
+      ],
+      "session_id": "20261015_164746_47c777aa",
+      "msg_id": 23957,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "notion create page",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261012_141631_e8e00df8",
+      "msg_id": 4859,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "board card update status registry",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261021_180248",
+      "msg_id": 69953,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "analisis langgraph saya. kenapa bagian visualisasi neuron graph nya tidak sesuai standar internasional? kamu bisa searching ke internet",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_graphiti_neuron_graph"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 86466,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "whatsapp",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_recall"
+      ],
+      "session_id": "20261011_220427_0057de",
+      "msg_id": 1674,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "mirofish fetch simulation stream",
+      "target_tools": [
+        "mcp__mirofish__get_simulation_report",
+        "mcp__mirofish__fetch_simulation_stream"
+      ],
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 47923,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "langgraph memory store fact",
+      "target_tools": [
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "session_id": "20261104_150241_87edc41f",
+      "msg_id": 102834,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "github search code",
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "session_id": "cron_b3a59de616e2_20261017_224304",
+      "msg_id": 47027,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "telegram get messages",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_REMOTE_WORKBENCH"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101635,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "notion",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261011_165943_513057c3",
+      "msg_id": 49,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] berikan saya link otorisasinya",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261015_121513_1a977fd7",
+      "msg_id": 19997,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] kamu bisa lakukan apa saja dengan MCP composio x (twitter)?",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261015_121455_38fc05df",
+      "msg_id": 19895,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "jules show code diff",
+      "target_tools": [
+        "mcp__jules__list_sessions",
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261022_002941_380fd6",
+      "msg_id": 73072,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "tiktok get video",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97573,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] jules masih menolak. yasudah kalau begitu. apakah ada platform lain?",
+      "target_tools": [
+        "mcp__jules__get_session_state"
+      ],
+      "session_id": "20261012_130352_f035aa04",
+      "msg_id": 3736,
+      "language": "id"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__coding_agent__get_session_state"
+      ],
+      "session_id": "cron_b3a59de616e2_20261016_152456",
+      "msg_id": 32109,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio tiktok",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97575,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[IMPORTANT: The user has invoked the \"phase-gate-orchestrator\" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n---\nname: phase-gate-orchestrator\ndescription: Phase-gated boards, validation gates, ",
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__github_biezz_2__get_pull_request_files"
+      ],
+      "session_id": "cron_b3a59de616e2_20261029_041251",
+      "msg_id": 93064,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "langgraph_memory memory store recall",
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 23151,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] coba cek  lagi saya sudah menyambungkan akun saya yang satu lagi yang profesional",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261015_205322_796dc073",
+      "msg_id": 26256,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio social media",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "scraper creator",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261103_111411_d41cf585",
+      "msg_id": 99640,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio instagram search",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio get tool schemas twitter post comments",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261017_155032_e8a01bef",
+      "msg_id": 46236,
+      "language": "en"
+    },
+    {
+      "source": "user_prompt",
+      "query": "[lucifiz] coba cek lagi\nyoutube\nac_MfirLfyfEIgt\n\n\n\nID\nac_MfirLfyfEIgt\n\nStatus\nEnabled\nOAuth2\nName\nGCP biezz\n\nToolkit\nyoutube\n\nManagement\nCustom\nConnections\n0\nConnect Account\nAccounts\nTriggers\nSearch\n\nConnected Account ID\nUser ID\nTriggers\nStatus\nca_12",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
+      ],
+      "session_id": "20261015_121513_1a977fd7",
+      "msg_id": 21003,
+      "language": "id"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "jules",
+      "target_tools": [
+        "mcp__jules__list_sessions"
+      ],
+      "session_id": "cron_b3a59de616e2_20261015_033039",
+      "msg_id": 16925,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "supabase migrations",
+      "target_tools": [
+        "mcp__supabase__list_tables"
+      ],
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 90015,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "dns",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 25748,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "telegram get updates messages",
+      "target_tools": [
+        "mcp__waha__sessions_list"
+      ],
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101548,
+      "language": "en"
+    },
+    {
+      "source": "agent_tool_search",
+      "query": "composio github vulnerability alert",
+      "target_tools": [
+        "mcp__composio__COMPOSIO_SEARCH_TOOLS"
+      ],
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "language": "en"
+    }
+  ]
+}
