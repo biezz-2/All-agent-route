@@ -1,7 +1,7 @@
 # SPRINT 0 STATE (Single Source of Truth)
 
 Dokumen ini adalah ringkasan keadaan resmi Sprint 0 investigasi MCP Stack & OmniGate All-Agent-Route.
-Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1 & 2 Selesai).
+Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1, 2, 3 Selesai).
 
 ---
 
@@ -71,17 +71,27 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1 & 2 Selesai).
 - **Split Berbasis Sesi (`cross_split_session_overlap = 0`)**:
   - **Dev Set (`benchmarks/sprint0/eval_dev_clean_100.json`)**: **91 item** lintas **47 sesi** (`SHA-256: f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c`).
   - **Test Set (`benchmarks/sprint0/eval_test_clean_50.json`)**: **44 item** lintas **23 sesi** (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`). **TIDAK dievaluasi retrieval**.
-- **Label Utama & Sekunder**:
-  - `primary_target`: Tool MCP/deferrable pertama yang dipanggil di turn yang sama (disambiguasi sub-query multi-tool pada turn yang sama; misal `"waha get messages"` -> `mcp__waha__chats_get_messages`, `"waha channels list"` -> `mcp__waha__channels_list`, `"waha sessions list"` -> `mcp__waha__sessions_list`).
-  - `secondary_targets`: Himpunan tool MCP/deferrable yang dipanggil di sesi tersebut setelah query.
 
 ---
 
-## 6. Checklist Status Hari 6
+## 6. Hari 6 — Butir 3: Replay Bayangan pada 180 Sub-Query Historis
+
+- **Perbandingan Tingkat Hasil Kosong (Empty Rate)**:
+  - **Runtime Historis di `state.db`**: **56 / 180 (`31,11%`)** kosong.
+  - **Pencarian Lama (`relaxed_gate=False`, Katalog 445 Tool)**: **67 / 180 (`37,22%`)** kosong.
+  - **Patch Hari 5 (`relaxed_gate=True`, Katalog 445 Tool)**: **20 / 180 (`11,11%`)** kosong (**47 sub-query membaik dari kosong menjadi berisi hasil**).
+- **Analisis 20 Sub-Query yang Masih Kosong di Patch Hari 5 & Kasus Memburuk/Bising**:
+  - **13 dari 20 sub-query kosong** adalah variasi query 5–6 kata seperti `"agent board update card status"` dan `"github security vulnerability scan code"`, di mana `required_terms = ceil(5 * 0.7) = 4` membuat `min_loose = max(2, required_terms) = 4` tetap menolak tool Kanban/GitHub yang cocok 2–3 kata.
+  - **7 dari 20 sub-query kosong** adalah query kata tunggal/eksternal dengan seluruh token `df=0` (`"whatsapp"`, `"discord"`, `"discord bot"`, `"scraper creator"`, `"minecraft"`, `"chunky"`).
+  - **Contoh Memburuk/Bising (20 kasus)**: Ketika query berawalan server seperti `"composio social media"` atau `"composio tiktok"` memakai fallback longgar tanpa *server prefix routing*, kandidat dari server lain (`canva`, `figma`) masuk ke top-5, atau `composio_search_tools` terdorong keluar dari top-5 (rank 6) akibat penalti panjang dokumen BM25.
+
+---
+
+## 7. Checklist Status Hari 6
 
 - [x] Butir 1 (KEAMANAN): Pindai seluruh file tercommit & riwayat git, laporkan jumlah temuan per file & daftar commit tanpa nilai secret, perbaiki redaksi (`redactor.py` + `test_redaction.py`), redaksi working tree (`day6_step1_security_scan_and_redact.py`).
 - [x] Butir 2 (DATA EVAL): Bangun ulang `dev` (91 item / 47 sesi) dan `test` (44 item / 23 sesi) dengan aturan mekanis yang sama, split per SESI (`overlap = 0`), gabung query hampir-kembar dalam sesi yang sama, label utama = MCP tool pertama di turn yang sama, label sekunder = himpunan tool sesi, hitung hash test (`046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) & commit sebelum evaluasi (`day6_step2_rebuild_eval_data.py`).
-- [ ] Butir 3 (REPLAY BAYANGAN): Jalankan 180 sub-query historis pada pencarian lama vs patch Hari 5; laporkan tingkat kosong, contoh membaik, contoh memburuk.
+- [x] Butir 3 (REPLAY BAYANGAN): Jalankan 180 sub-query historis pada pencarian lama (`37,22%` kosong / runtime `31,11%` kosong) vs patch Hari 5 (`11,11%` kosong); laporkan contoh membaik & memburuk (`day6_step3_shadow_replay.py`).
 - [ ] Butir 4 (PERBAIKAN): Satu commit per mekanisme di `hermes_search_fix/` dengan tes gagal dulu: (a) bobot field nama / nama persis, (b) routing awalan server, (c) stemming konsisten nama tool, (d) fallback saat kosong -> `composio_search_tools` + daftar grup server; evaluasi validasi silang berbasis sesi pada dev.
 - [ ] Butir 5 (LISTING): Hitung offline token bentuk `"full"` jika `listing_max_tokens` dinaikkan; periksa apakah array `tools` termasuk prefiks yang di-cache (`cache_read`).
 - [ ] Butir 6 (TURN-1): Ambil sampel `usage.prompt_tokens` dari sesi 7 hari terakhir (bukan April).
