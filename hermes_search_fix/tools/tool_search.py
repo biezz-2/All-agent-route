@@ -22,7 +22,7 @@ from toolsets import CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
 from tools.tool_search_catalog import (
     BRIDGE_TOOL_NAMES, CHARS_PER_TOKEN, TOOL_CALL_NAME, TOOL_DESCRIBE_NAME, TOOL_SEARCH_NAME,
     CatalogEntry, _fn, _listing_group_label, _registry_entry, _registry_toolset,
-    build_catalog, build_catalog_listing_with_form, search_catalog)
+    build_catalog, build_catalog_listing_with_form, catalog_server_groups, search_catalog)
 from tools.tool_search_validation import (
     local_batch_error, normalize_tool_call_entries, not_deferrable_error, session_unavailable_error,
     unavailable_in_session_reason, validate_deferred_call_args)
@@ -53,6 +53,10 @@ class ToolSearchConfig:
     # None = curated default; an explicit list replaces it wholesale ([] = defer no core tools).
     defer_tools: Optional[frozenset] = None
     relaxed_gate: bool = True  # True = ignore df=0 in _gate_token + multi-term fallback; False = legacy strict gate
+    name_weight: bool = True  # Mechanism 4(a): tool name field weight + normalized exact name match
+    server_routing: bool = True  # Mechanism 4(b): server prefix routing
+    consistent_stemming: bool = True  # Mechanism 4(c): camelCase splitting + server domain token propagation
+    empty_fallback: bool = True  # Mechanism 4(d): fallback to composio_search_tools + server groups when empty
 
     @property
     def effective_defer_tools(self) -> frozenset:
@@ -84,7 +88,11 @@ class ToolSearchConfig:
             listing_max_tokens=_clamped_int(raw.get("listing_max_tokens"), 4000, 200, 60000),
             defer_tools=(frozenset(str(n).strip() for n in defer_raw if str(n).strip())
                          if isinstance(defer_raw, (list, tuple, set)) else None),
-            relaxed_gate=bool(raw.get("relaxed_gate", True)))
+            relaxed_gate=bool(raw.get("relaxed_gate", True)),
+            name_weight=bool(raw.get("name_weight", True)),
+            server_routing=bool(raw.get("server_routing", True)),
+            consistent_stemming=bool(raw.get("consistent_stemming", True)),
+            empty_fallback=bool(raw.get("empty_fallback", True)))
 
 
 _TRI_STATE_ALIASES = {"true": "on", "1": "on", "yes": "on", "false": "off", "0": "off", "no": "off"}
@@ -459,13 +467,23 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     results: list[dict[str, Any]] = []
     tools_map: dict[str, dict[str, Any]] = {}
     available_sources = _available_source_summary(catalog)
+    server_groups = catalog_server_groups(catalog)
     for position, query in enumerate(queries):
         corpus = catalog + remote_entries[position]
-        hits = search_catalog(corpus, query, limit=limit, relaxed_gate=config.relaxed_gate)
+        hits = search_catalog(
+            corpus,
+            query,
+            limit=limit,
+            relaxed_gate=config.relaxed_gate,
+            name_weight=config.name_weight,
+            server_routing=config.server_routing,
+            consistent_stemming=config.consistent_stemming,
+            empty_fallback=config.empty_fallback,
+        )
         for h in hits:
             tools_map.setdefault(h.name, _shared_tool_record(h))
         matches = [h.name for h in hits]
-        group: dict[str, Any] = {"query": query, "matches": matches}
+        group: dict[str, Any] = {"query": query, "matches": matches, "available_server_groups": server_groups}
         if not matches and available_sources:
             group["available_sources"] = available_sources
             group["hint"] = (

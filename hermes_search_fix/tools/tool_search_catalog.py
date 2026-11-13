@@ -293,12 +293,52 @@ def _score_entry_with_name_weight(entry: CatalogEntry, query_tokens: list[str],
     return base + NAME_FIELD_BOOST * name_hits * (1.0 + name_cov + query_cov)
 
 
+def catalog_server_groups(catalog: list[CatalogEntry]) -> list[str]:
+    """Return sorted summary strings '<server> (<count> tools)' for all server groups in catalog."""
+    counts: Counter[str] = Counter()
+    for entry in catalog:
+        if entry.name.startswith("mcp__"):
+            parts = entry.name.split("__")
+            srv = parts[1] if len(parts) >= 3 else "mcp"
+        elif entry.source_name:
+            srv = _listing_group_label(entry.source_name)
+        else:
+            srv = "core"
+        counts[srv] += 1
+    return [f"{srv} ({cnt} tools)" for srv, cnt in sorted(counts.items())]
+
+
+def _empty_fallback_entries(catalog: list[CatalogEntry], limit: int) -> list[CatalogEntry]:
+    """When lexical search returns no matches for an unknown/external service query,
+    return general meta-discovery tools (e.g. composio_search_tools, composio_get_tool_schemas)."""
+    preferred_suffixes = (
+        "composio_search_tools",
+        "composio_get_tool_schemas",
+        "composio_multi_execute_tool",
+        "composio_manage_connections",
+        "search_tools",
+        "list_tools",
+    )
+    out: list[CatalogEntry] = []
+    seen: set[str] = set()
+    for suffix in preferred_suffixes:
+        for entry in catalog:
+            nl = entry.name.lower()
+            if nl not in seen and nl.endswith(suffix):
+                out.append(entry)
+                seen.add(nl)
+                if len(out) >= limit:
+                    return out
+    return out
+
+
 def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
                    corpus_stats: Optional[_CorpusStats] = None,
                    relaxed_gate: bool = True,
                    name_weight: bool = True,
                    server_routing: bool = True,
-                   consistent_stemming: bool = True) -> list[CatalogEntry]:
+                   consistent_stemming: bool = True,
+                   empty_fallback: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
     Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
@@ -400,6 +440,11 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
             ]
             fallback.sort(key=lambda x: x[0], reverse=True)
             scored.extend(fallback[:limit - len(scored)])
+
+    if not scored and relaxed_gate and empty_fallback:
+        has_unknown_term = (not answerable) or any(doc_freq.get(t, 0) == 0 for t in query_tokens)
+        if has_unknown_term:
+            return _empty_fallback_entries(catalog, limit)
 
     return [e for _, e in scored[:limit]]
 

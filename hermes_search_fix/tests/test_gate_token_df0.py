@@ -229,5 +229,27 @@ def test_mechanism_c_consistent_name_stemming_and_whatsapp_chats():
     assert "mcp__waha__chats_get_messages" in names
 
 
+def test_mechanism_d_empty_fallback_returns_composio_search_and_server_groups():
+    """Hari 6 - Butir 4(d): Fallback saat kosong -> composio_search_tools + daftar grup server.
+    Query kapabilitas eksternal yang seluruh tokennya df=0 di katalog lokal (mis. 'dns', 'scraper creator')
+    tidak boleh mengembalikan [], melainkan mengembalikan tool meta-discovery composio_search_tools
+    beserta ringkasan daftar grup server."""
+    from hermes_search_fix.tools.tool_search_catalog import catalog_server_groups
+
+    catalog = _build_fake_catalog()
+    hits_dns = search_catalog(catalog, "dns", limit=5)
+    assert len(hits_dns) > 0
+    assert hits_dns[0].name.lower().endswith("composio_search_tools")
+
+    hits_scraper = search_catalog(catalog, "scraper creator", limit=5)
+    assert len(hits_scraper) > 0
+    assert hits_scraper[0].name.lower().endswith("composio_search_tools")
+
+    groups = catalog_server_groups(catalog)
+    assert any(g.startswith("composio (") for g in groups)
+    assert any(g.startswith("github_biezz_2 (") for g in groups)
+
+
+
 
 
