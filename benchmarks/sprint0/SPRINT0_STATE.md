@@ -1,53 +1,54 @@
 # SPRINT 0 STATE (Single Source of Truth)
 
 Dokumen ini adalah ringkasan keadaan resmi Sprint 0 investigasi MCP Stack & OmniGate All-Agent-Route.
-Terakhir diperbarui: 2026-11-08 (Hari 4).
+Terakhir diperbarui: 2026-11-13 (Hari 5 — Setelah Butir A, B, C).
 
 ---
 
-## 1. Aturan Keputusan Pre-Registered (Status Akhir)
+## 1. Aturan Keputusan Pre-Registered (Status Akhir: NO-GO OMNIGATE)
 
 | Kondisi Hasil Pengukuran | Konsekuensi Keputusan | Status Evaluasi |
 | :--- | :--- | :--- |
-| **Hop 2 <= 25K token** DAN **Recall@5 >= 0.85** | **NO-GO OmniGate, final**. Arsitektur native Hermes optimal. | Tidak terpenuhi (Recall@5 = 0.2500 < 0.85). |
-| **Hop 2 <= 25K token**, TAPI **Recall@5 < 0.85** | **NO-GO OmniGate gateway**. Proyek berubah menjadi **perbaikan search Hermes** (sinonim ID, stemmer/BM25 gate fix, embedding plugin). | **TERPENUHI (Hop 2 = 4.385 token, Recall@5 = 25.0%).** |
-| **Hop 2 > 45K token** karena mode lazy non-aktif | Perbaiki config Hermes (`disabled_toolsets` atau aktifkan `tool_search`). | Tidak terpenuhi (Hop 2 terbukti hanya 4.385 token). |
-| **Klien luar (Claude Code/Cursor)** kirim skema penuh | Pertimbangkan gateway tipis khusus klien tersebut. | Opsional bila klien CLI di masa depan membutuhkan. |
+| **Hop 2 <= 25K token** DAN **Recall@5 >= 0.85** | **NO-GO OmniGate, final**. Arsitektur native Hermes optimal. | Menunggu evaluasi final test set setelah perbaikan search. |
+| **Hop 2 <= 25K token**, TAPI **Recall@5 < 0.85** | **NO-GO OmniGate gateway**. Proyek berubah menjadi **perbaikan search Hermes** (`_gate_token` fix, fallback longgar). | **TERPENUHI (Hop 2 = 12.817 token cl100k pada wire dump nyata / 9.921 token tanpa MCP, jauh di bawah <= 25K token).** |
+| **Hop 2 > 45K token** karena mode lazy non-aktif | Perbaiki config Hermes (`disabled_toolsets` atau aktifkan `tool_search`). | Tidak terpenuhi (mode lazy `tool_search` aktif secara default). |
+| **Klien luar (Claude Code/Cursor)** kirim skema penuh | Pertimbangkan gateway tipis khusus klien tersebut. | Opsional di luar cakupan Hermes. |
 
 ---
 
-## 2. Angka Terverifikasi vs Dugaan
+## 2. Rekonsiliasi Angka Terverifikasi (Hari 5 — Butir A & B)
 
-| Metrik / Parameter | Klaim Awal (Hari 1) | Hasil Pengukuran Riil (Hari 4) | Status / Bukti |
+| Metrik / Parameter | Klaim / Angka Sebelumnya | Hasil Verifikasi Bukti Mentah (Hari 5) | Sumber Bukti & Skrip |
 | :--- | :--- | :--- | :--- |
-| **Tool Definitions Hop 1 (Copilot/9Router -> Hermes)** | ~122.310 token | **0 token (`tools: []` / None)** | Terverifikasi runtime via `ide-gateway.js` & `api_server.py`. Copilot mengirim prompt teks tanpa skema tool. |
-| **Tool Definitions Hop 2 (Hermes -> Provider LLM)** | 122.310 token / turn | **4.385 token cl100k (4.098 o200k)** | Terverifikasi runtime via dump `raw/hop2_hermes_to_llm.json`. Hanya 22 tool aktif yang dikirim. |
-| **Asal Angka 122K Token Hari 1** | Payload aktif per turn | **Offline Registry Footprint** | Dihitung dari 314 tool MCP registri offline (118.000 token) + 19 tool native (~3.600 token). Bukan payload LLM. |
-| **Jumlah Tool Aktif di LLM** | 314 tool MCP + native | **22 tool aktif** | 19 native tools + 3 bridge tools (`tool_search`, `tool_describe`, `tool_call`). 415 tool MCP didefer. |
-| **Listing Catalog Tokens** | ~4.000 token | **3.018 karakter (~650 token)** | Katalog diringkas per server (nama server + daftar tool) di sistem prompt Hermes. |
-| **Panggilan Tool Ekor (5 server berat)** | Diasumsikan tinggi | **1,04% (51 dari 4.887 panggilan)** | Dianalisis dari 129 sesi aktif di `~/.hermes/state.db`. 4 server utama menangani 96,87% panggilan. |
-| **Sesi Lintas Server Ekor (>=2 server)** | Diasumsikan sering | **1,55% sesi (2 dari 129 sesi)** | SQLite query agregasi lintas sesi. |
-| **Sesi Lintas Profil B** | Diasumsikan sering | **4,65% sesi (6 dari 129 sesi)** | SQLite query agregasi profil B. |
-| **Subset 95% Panggilan Tool Ekor** | - | **4 tool (1.295 token cl100k)** | Menutup 96,08% panggilan ekor hanya dengan 1.295 token. |
-| **Subset 99% Panggilan Tool Ekor** | - | **6 tool (2.052 token cl100k)** | Menutup 100,00% panggilan ekor dengan 2.052 token. |
-| **Recall@5 Tool Search Native (Dev 100)** | Tidak diketahui | **25.00% (Overall), 37.88% (EN), 0.00% (ID)** | BM25 gate token mechanism menolak query kata Indonesia (IDF gating drop). |
-| **MRR Tool Search Native (Dev 100)** | Tidak diketahui | **0.2033 (Overall), 0.3081 (EN), 0.0000 (ID)** | Evaluasi offline 100 dev clean pairs. |
+| **Hop 1 (`tools` dari Klien ke Hermes)** | 0 tool | **0 tool (`tools: []` / None)** | `benchmarks/sprint0/raw/hop1_client_to_hermes.json` |
+| **Hop 2 (`tools` dari Hermes ke LLM)** | Tertulis 22 tool / 4.385 token di Hari 4 | **20 tool aktif (12.817 token cl100k / 12.840 o200k)** pada sesi non-interaktif dengan 313 deferred tools; **21 tool aktif (+`clarify`, 9.921 token cl100k)** pada capture tanpa MCP | `~/.hermes/sessions/request_dump_local-e8bded31...json` & `day5_stepAB_reconcile_and_realworld.py` |
+| **Koreksi Tool "Meta" (`canva`/`figma`/`composio`)** | Tertulis ada 3 tool meta di array `tools` | **TIDAK ADA di array `tools`.** Ketiganya adalah sub-header grup (`canva tools (50):`, dll.) di dalam teks deskripsi `tool_search`. | `day5_stepAB_reconcile_and_realworld.py` |
+| **Rekonsiliasi 314 vs 313 vs 415 vs 462/463 Tool** | 314 (Hari 1) vs 415/437 (Hari 4) | **314**: 15 server MCP statis Hari 1. **313**: 6 core deferred + 307 MCP (14 server terkoneksi di runtime dump). **462/463**: saat `waha` (146 tool) aktif di `agent.log`. Angka 415/437 adalah salah hitung manual Hari 4. | `~/.hermes/logs/agent.log` & `day5_stepAB_report.json` |
+| **Rekonsiliasi 515 vs 551 Tool di Cache** | 515 tool | Di `~/.hermes/cache/mcp_schema_cache.json` (20 server termasuk nonaktif): **521 `tools` + 30 `utility_tools` = 551 entri total** (515 adalah snapshot Hari 1). | `day5_stepAB_reconcile_and_realworld.py` |
+| **System Prompt (2.009 vs 11.204/11.218)** | Tertulis 2.009 di Hari 4 | **11.218 token cl100k** adalah total System Prompt Hermes. **2.009 token** hanyalah sub-blok `## Skills` (`<available_skills>`) di dalamnya. | `audit_step0_2_system.py` & `day5_stepAB_report.json` |
+| **`usage.prompt_tokens` Turn 1 (Penyedia)** | Belum dilaporkan | Native Hermes (`api_call_count=1`): **21.032 s/d 27.894 token** (`in_tok + cache_read`). Via `api_server` (Copilot wrapper): **35.019 s/d 48.893 token**. | Tabel `sessions` di `~/.hermes/state.db` (`day5_stepAB_report.json`) |
+| **Panggilan `tool_search` di `state.db` (Butir B.3)** | Belum diukur rinci | **166 panggilan** (102 JSON utuh, 64 terkompaksi). Dari 102 JSON (180 sub-query): **56 sub-query kosong (31,11%)**; **21 panggilan kosong total (20,59%)**; **18 kosong sebagian (17,65%)**. | `day5_stepAB_reconcile_and_realworld.py` |
+| **Perilaku Setelah `tool_search` Kosong Total (21 kasus)** | Belum diukur | **9 (42,86%)** fallback ke native tool (`terminal`/`read_file`); **6 (28,57%)** langsung `tool_describe`/`tool_call`; **4 (19,05%)** retry `tool_search`; **2 (9,52%)** berhenti/gagal di turn itu. | `day5_stepAB_report.json` |
+| **Jalur 4.887 Panggilan MCP (Butir B.4)** | Belum diukur | Turn yang sama: **8,68% (424)** via `tool_search` vs **91,32% (4.463)** tanpa `tool_search`. Sesi yang sama: **28,52% (1.394)** pernah `tool_search` vs **71,48% (3.493)** tanpa `tool_search` sama sekali (49,03% via `tool_describe` + 22,45% langsung). | `day5_stepAB_report.json` (`cutoff_msg_id = 116809`) |
 
 ---
 
-## 3. Butir Selesai vs Belum
+## 3. Pembersihan Ulang Dataset Dev (Hari 5 — Butir C.5)
 
-### Selesai:
-- [x] Butir 0: Dokumen `SPRINT0_STATE.md` dibuat sebagai single source of truth.
-- [x] Butir 1: Pengukuran payload RUNTIME di 2 hop (Hop 1: 0 tool, Hop 2: 22 tool, 4.385 token cl100k).
-- [x] Butir 1: Verifikasi konfigurasi efektif `tools.tool_search.enabled: "auto"`, `listing: "names"`, `listing_max_tokens: 4000`.
-- [x] Butir 2: Verifikasi kutipan kode dengan nomor baris dan cuplikan 5-10 baris kode sumber asli.
-- [x] Butir 3a: Analisis lintas-domain per sesi pada database SQLite `~/.hermes/state.db`.
-- [x] Butir 3b: Analisis frekuensi per tool untuk server ekor dan penghitungan subset 95% & 99% token.
-- [x] Butir 3c: Pembersihan dataset evaluasi (100 Dev clean / 50 Test clean). Test set tidak disentuh.
-- [x] Butir 4: Pengukuran offline Recall@1/3/5 dan MRR untuk leksikal `tool_search` pada Dev set (ID vs EN + 10 kegagalan).
+- **Dibuang**: 46 item `source="user_prompt"` (termasuk pesan sistem gagal #1, #5, #10 dan prompt mentah #3) serta 10 item duplikat internal / duplikat & near-duplicate terhadap `eval_test_clean_50.json`.
+- **Definisi `target_tools` (Tool Valid)**: Himpunan tool deferrable/MCP yang benar-benar dipanggil agent pada sesi tersebut setelah query (`session_after_tools`), ditambah koreksi 9 label historis berderau (contoh gagal #4 `whatsapp` -> menyertakan `mcp__waha__*`).
+- **Output Dataset**:
+  - `benchmarks/sprint0/eval_dev_clean_44.json` (44 query `agent_tool_search` murni hasil saringan ketat dari dev-100 lama).
+  - `benchmarks/sprint0/eval_dev_clean_100.json` (100 query `agent_tool_search` unik dari `state.db` setelah diisi ulang tanpa overlap dengan test-50).
+- **Verifikasi Integritas Test Set**: `eval_test_clean_50.json` **tidak disentuh** (`SHA-256: 4f075ecd40a56256429e1fc42e6ca329e3f99131dd7d9ba39851f123ba25b45f`), overlap = `0`.
 
-### Belum / Ditahan (Sesuai Batasan):
-- [ ] Evaluasi pada test set (50 pasangan): DITAHAN (tidak disentuh sebelum instruksi eksplisit).
-- [ ] Pembuatan kode gateway OmniGate baru: DILARANG & TIDAK DILAKUKAN.
-- [ ] Pengubahan konfigurasi/kode Hermes internal: TIDAK DILAKUKAN.
+---
+
+## 4. Checklist Status Hari 5
+
+- [x] Butir A.1 & A.2: Rekonsiliasi hitungan tool, koreksi meta tool, dan `usage.prompt_tokens` Turn 1 (`day5_stepAB_reconcile_and_realworld.py`).
+- [x] Butir B.3 & B.4: Analisis panggilan `tool_search` kosong dan proporsi 4.887 panggilan MCP (`day5_stepAB_reconcile_and_realworld.py`).
+- [x] Butir C.5: Pembersihan ulang dev set (`eval_dev_clean_44.json` & `eval_dev_clean_100.json`), bebas pesan sistem & bebas duplikat dengan test-50 (`day5_stepC_clean_dataset.py`).
+- [ ] Butir D.6: Tulis tes gagal untuk query dengan satu kata `df=0`.
+- [ ] Butir D.7: Perbaiki `_gate_token` (abaikan `df=0` + fallback longgar) di fork/branch terpisah dengan flag & versi di-pin; ukur Recall@1/3/5 dan MRR sebelum/sesudah + 10 sisa kegagalan.
+- [ ] Butir D.8: Cek dan laporkan nilai yang didukung oleh pengaturan `listing`.

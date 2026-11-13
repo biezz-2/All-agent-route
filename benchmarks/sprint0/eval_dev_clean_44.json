@@ -1,0 +1,952 @@
+{
+  "split": "dev_strict_44",
+  "count": 44,
+  "description": "Strict deduplicated agent_tool_search subset (44 queries) from previous dev-100 with session-after valid tool sets and zero test overlap",
+  "items": [
+    {
+      "id": "dev44-001",
+      "source": "agent_tool_search",
+      "query": "tiktok extract content",
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97573,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-002",
+      "source": "agent_tool_search",
+      "query": "whatsapp",
+      "session_id": "20261011_215542_94adc072",
+      "msg_id": 1544,
+      "target_tools": [
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__sessions_list",
+        "session_search"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_recall",
+        "session_search"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-003",
+      "source": "agent_tool_search",
+      "query": "notion",
+      "session_id": "20261012_141631_e8e00df8",
+      "msg_id": 4859,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_bash_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "process_manage"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-004",
+      "source": "agent_tool_search",
+      "query": "github get file contents repository",
+      "session_id": "cron_b3a59de616e2_20261018_055440",
+      "msg_id": 47607,
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_commits"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_commits"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-005",
+      "source": "agent_tool_search",
+      "query": "agent board card update",
+      "session_id": "cron_b3a59de616e2_20261022_002717",
+      "msg_id": 72835,
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_after_tools": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-006",
+      "source": "agent_tool_search",
+      "query": "composio search tools",
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "target_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-007",
+      "source": "agent_tool_search",
+      "query": "mirofish get simulation report",
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 47923,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__mirofish__fetch_simulation_stream",
+        "mcp__mirofish__get_simulation_report"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__mirofish__fetch_simulation_stream",
+        "mcp__mirofish__get_simulation_report"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-008",
+      "source": "agent_tool_search",
+      "query": "slack send message channel",
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "target_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-009",
+      "source": "agent_tool_search",
+      "query": "composio linkedin search",
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-010",
+      "source": "agent_tool_search",
+      "query": "figma create",
+      "session_id": "20261011_190905_c17a8fee",
+      "msg_id": 153,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__figma__create_generative_plugin",
+        "mcp__figma__create_new_file",
+        "process_manage"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "process_manage"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-011",
+      "source": "agent_tool_search",
+      "query": "slack get messages",
+      "session_id": "20261104_065805_43eeb847",
+      "msg_id": 101635,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__waha__chats_overview",
+        "mcp__waha__sessions_list"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__waha__chats_overview"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-012",
+      "source": "agent_tool_search",
+      "query": "waha sessions list",
+      "session_id": "20261104_065314_75c3f583",
+      "msg_id": 101406,
+      "target_tools": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__sessions_list"
+      ],
+      "session_after_tools": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__sessions_list"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-013",
+      "source": "agent_tool_search",
+      "query": "figma diagram",
+      "session_id": "20261011_190905_c17a8fee",
+      "msg_id": 153,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__figma__generate_diagram",
+        "process_manage"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "process_manage"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-014",
+      "source": "agent_tool_search",
+      "query": "composio twitter search",
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-015",
+      "source": "agent_tool_search",
+      "query": "github repository file contents search code pull requests",
+      "session_id": "cron_b3a59de616e2_20261018_101026",
+      "msg_id": 48574,
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-016",
+      "source": "agent_tool_search",
+      "query": "update card status",
+      "session_id": "cron_b3a59de616e2_20261026_121818",
+      "msg_id": 79854,
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_after_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-017",
+      "source": "agent_tool_search",
+      "query": "github get pull request",
+      "session_id": "local-8f33dd7def1fb24abf16b8da59396b66b73cda787ffd42d38e0a190fdf516ee8",
+      "msg_id": 104915,
+      "target_tools": [
+        "mcp__github_biezz_2__get_pull_request"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_pull_request"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-018",
+      "source": "agent_tool_search",
+      "query": "kanban move card update status",
+      "session_id": "cron_b3a59de616e2_20261017_192840",
+      "msg_id": 46758,
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_move_card"
+      ],
+      "session_after_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_move_card"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-019",
+      "source": "agent_tool_search",
+      "query": "9router web fetch",
+      "session_id": "cron_b3a59de616e2_20261028_065218",
+      "msg_id": 86035,
+      "target_tools": [
+        "mcp__9router__9router_web_fetch",
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__jules__get_session_state",
+        "mcp__searxng__web_url_read"
+      ],
+      "session_after_tools": [
+        "mcp__9router__9router_web_fetch",
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__jules__get_session_state",
+        "mcp__searxng__web_url_read"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-020",
+      "source": "agent_tool_search",
+      "query": "github repository contents",
+      "session_id": "cron_b3a59de616e2_20261017_224304",
+      "msg_id": 47027,
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-021",
+      "source": "agent_tool_search",
+      "query": "jules get_session_state",
+      "session_id": "local-637585a84253e662547ff2a045fec5a10a75bf2961cd9d4e4bf6e28ebf0379d0",
+      "msg_id": 106047,
+      "target_tools": [
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__jules__get_session_state"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__jules__get_session_state"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-022",
+      "source": "agent_tool_search",
+      "query": "github repository get contents search code pull requests",
+      "session_id": "cron_b3a59de616e2_20261018_002039",
+      "msg_id": 47135,
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_issues"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_issues"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-023",
+      "source": "agent_tool_search",
+      "query": "langgraph memory neuron graph",
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 86463,
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_graphiti_neuron_graph",
+        "mcp__langgraph_memory__lgp_neuron_graph",
+        "mcp__supabase__list_tables"
+      ],
+      "session_after_tools": [
+        "mcp__langgraph_memory__lgp_graphiti_neuron_graph",
+        "mcp__langgraph_memory__lgp_neuron_graph",
+        "mcp__supabase__list_tables"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-024",
+      "source": "agent_tool_search",
+      "query": "supabase database",
+      "session_id": "20261015_203413_4a1401cb",
+      "msg_id": 25523,
+      "target_tools": [
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_store",
+        "mcp__supabase__execute_sql",
+        "mcp__supabase__list_migrations",
+        "mcp__supabase__list_tables"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-025",
+      "source": "agent_tool_search",
+      "query": "tiktok API",
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97575,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-026",
+      "source": "agent_tool_search",
+      "query": "slack send message",
+      "session_id": "20261028_091145_9940ba37",
+      "msg_id": 88010,
+      "target_tools": [
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__github_biezz_2__list_issues",
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__github_biezz_2__search_issues",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__jules__create_session",
+        "mcp__jules__get_session_state",
+        "mcp__jules__list_sessions",
+        "mcp__jules__send_reply_to_session",
+        "mcp__langgraph_memory__lgp_kanban_create_board",
+        "mcp__langgraph_memory__lgp_kanban_create_card",
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards",
+        "mcp__langgraph_memory__lgp_kanban_move_card",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__create_session",
+        "mcp__jules__get_session_state",
+        "mcp__jules__send_reply_to_session"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-027",
+      "source": "agent_tool_search",
+      "query": "cloudflare",
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 25748,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "session_search"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "session_search"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-028",
+      "source": "agent_tool_search",
+      "query": "board update",
+      "session_id": "cron_b3a59de616e2_20261026_121818",
+      "msg_id": 79854,
+      "target_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "session_after_tools": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-029",
+      "source": "agent_tool_search",
+      "query": "supabase execute sql",
+      "session_id": "20261108_150530_c62f63b6",
+      "msg_id": 120399,
+      "target_tools": [
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_store",
+        "mcp__supabase__apply_migration",
+        "mcp__supabase__execute_sql",
+        "mcp__supabase__get_advisors",
+        "mcp__supabase__list_tables"
+      ],
+      "session_after_tools": [
+        "mcp__supabase__apply_migration",
+        "mcp__supabase__execute_sql",
+        "mcp__supabase__get_advisors"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-030",
+      "source": "agent_tool_search",
+      "query": "notion create page",
+      "session_id": "20261012_141631_e8e00df8",
+      "msg_id": 4859,
+      "target_tools": [
+        "mcp__composio__composio_append_text_blocks",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__notion_append_text_blocks",
+        "mcp__langgraph_memory__graph_query",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "session_search"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-031",
+      "source": "agent_tool_search",
+      "query": "board card update status registry",
+      "session_id": "cron_b3a59de616e2_20261021_180248",
+      "msg_id": 69953,
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__get_session_state",
+        "mcp__jules__show_code_diff",
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards",
+        "mcp__langgraph_memory__lgp_kanban_move_card"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__get_session_state",
+        "mcp__jules__show_code_diff"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-032",
+      "source": "agent_tool_search",
+      "query": "mirofish fetch simulation stream",
+      "session_id": "20261017_150936_91e97476",
+      "msg_id": 47923,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__mirofish__fetch_simulation_stream",
+        "mcp__mirofish__get_simulation_report"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__mirofish__fetch_simulation_stream",
+        "mcp__mirofish__get_simulation_report"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-033",
+      "source": "agent_tool_search",
+      "query": "github search code",
+      "session_id": "cron_b3a59de616e2_20261017_224304",
+      "msg_id": 47027,
+      "target_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "session_after_tools": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-034",
+      "source": "agent_tool_search",
+      "query": "jules show code diff",
+      "session_id": "20261022_002941_380fd6",
+      "msg_id": 73072,
+      "target_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__jules__list_sessions",
+        "mcp__jules__show_code_diff"
+      ],
+      "session_after_tools": [
+        "mcp__jules__get_session_state",
+        "mcp__jules__list_sessions"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-035",
+      "source": "agent_tool_search",
+      "query": "tiktok get video",
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97573,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-036",
+      "source": "agent_tool_search",
+      "query": "composio tiktok",
+      "session_id": "20261030_125051_601d14d6",
+      "msg_id": 97575,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-037",
+      "source": "agent_tool_search",
+      "query": "langgraph_memory memory store recall",
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 23151,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__github_biezz_2__create_repository",
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__github_biezz_2__search_users",
+        "mcp__langgraph_memory__lgp_kanban_create_board",
+        "mcp__langgraph_memory__lgp_kanban_create_card",
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards",
+        "mcp__langgraph_memory__lgp_kanban_move_card",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "session_search"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__github_biezz_2__create_repository",
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__github_biezz_2__search_users",
+        "mcp__langgraph_memory__lgp_kanban_create_board",
+        "mcp__langgraph_memory__lgp_kanban_create_card",
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_list_boards",
+        "mcp__langgraph_memory__lgp_kanban_move_card",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "session_search"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-038",
+      "source": "agent_tool_search",
+      "query": "composio social media",
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-039",
+      "source": "agent_tool_search",
+      "query": "scraper creator",
+      "session_id": "20261103_111411_d41cf585",
+      "msg_id": 99640,
+      "target_tools": [
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-040",
+      "source": "agent_tool_search",
+      "query": "composio instagram search",
+      "session_id": "20261026_032259_3d9e3ab0",
+      "msg_id": 77257,
+      "target_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_remote_workbench",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "mcp__composio__scrapecreators_list_instagram_post_comments"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-041",
+      "source": "agent_tool_search",
+      "query": "jules",
+      "session_id": "cron_b3a59de616e2_20261015_033039",
+      "msg_id": 16925,
+      "target_tools": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__list_sessions",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "session_after_tools": [
+        "mcp__jules__list_sessions",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-042",
+      "source": "agent_tool_search",
+      "query": "supabase migrations",
+      "session_id": "20261028_090521_d056fc",
+      "msg_id": 90015,
+      "target_tools": [
+        "mcp__supabase__apply_migration",
+        "mcp__supabase__list_migrations",
+        "mcp__supabase__list_tables"
+      ],
+      "session_after_tools": [
+        "mcp__supabase__list_tables"
+      ],
+      "label_corrected": true,
+      "language": "en"
+    },
+    {
+      "id": "dev44-043",
+      "source": "agent_tool_search",
+      "query": "dns",
+      "session_id": "20261015_172255_791808b6",
+      "msg_id": 25748,
+      "target_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "session_search"
+      ],
+      "session_after_tools": [
+        "mcp__composio__composio_manage_connections",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_wait_for_connections",
+        "session_search"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    },
+    {
+      "id": "dev44-044",
+      "source": "agent_tool_search",
+      "query": "composio github vulnerability alert",
+      "session_id": "20261020_162423_5c2a2920",
+      "msg_id": 65119,
+      "target_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "session_after_tools": [
+        "cronjob_manage",
+        "mcp__composio__composio_search_tools"
+      ],
+      "label_corrected": false,
+      "language": "en"
+    }
+  ]
+}

@@ -1,0 +1,594 @@
+{
+  "step_A1_tool_counts_reconciliation": {
+    "day1_314_mcp_tools": 314,
+    "day1_19_native_tools": 19,
+    "day1_333_total": 333,
+    "runtime_request_dump_file": "request_dump_local-e8bded31d87673d8ba4bc7c8bfd4a5d23c2fd3a5a094c0697184d1daee2af070_20261113_052650_882575.json",
+    "runtime_hop2_active_tools_count": 20,
+    "runtime_hop2_active_tool_names": [
+      "browser_exec",
+      "delegate_task",
+      "execute_code",
+      "manage_connections",
+      "memory",
+      "patch",
+      "read_file",
+      "search_files",
+      "skill_manage",
+      "skill_view",
+      "skills_list",
+      "terminal",
+      "text_to_speech",
+      "vision_analyze",
+      "web_extract",
+      "web_search",
+      "write_file",
+      "tool_search",
+      "tool_describe",
+      "tool_call"
+    ],
+    "runtime_hop2_tokens_cl100k": 12817,
+    "runtime_hop2_tokens_o200k": 12840,
+    "runtime_tool_search_embedded_catalog_chars": 12093,
+    "runtime_tool_search_embedded_catalog_tokens_cl100k": 3855,
+    "runtime_deferred_count_in_dump": 313,
+    "runtime_deferred_breakdown_313": "6 built-in deferred tools (browser_vault, computer_use, image_generate, session_search, process_manage, todo_list) + 307 MCP tools across 14 connected servers",
+    "runtime_deferred_count_with_waha": "462-463 deferred tools when waha (146 tools) + cronjob_manage/video_analyze are active",
+    "day4_415_and_437_explanation": "Angka 415 dan 437 di laporan Hari 4 adalah kesalahan penjumlahan manual subset cache sebelum memisahkan utility_tools dan status koneksi server runtime.",
+    "day4_meta_tools_correction": "KOREKSI: Tidak ada tool 'canva (meta)', 'figma (meta)', atau 'composio (meta)' di array tools. Array tools pada Hop 2 murni berisi 20 tool (17 core + 3 bridge pada sesi non-interaktif) atau 21 tool (+clarify pada sesi interaktif). Kata 'canva tools (50):', 'figma tools (47):', 'composio tools (12):' adalah sub-header teks di dalam string deskripsi tool_search.",
+    "mcp_schema_cache_20_servers_tools_only": 521,
+    "mcp_schema_cache_20_servers_utility_tools": 30,
+    "mcp_schema_cache_20_servers_total": 551,
+    "agent_log_activation_frequencies": {
+      "tool_search activated (tier 1): 17 core/visible tools kept, 313 deferred (~120607 tokens), listing names (budget ~4000 tokens)": 52,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 312 deferred (~119670 tokens), listing names (budget ~4000 tokens)": 22,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 338 deferred (~125824 tokens), listing names (budget ~4000 tokens)": 8,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 315 deferred (~121551 tokens), listing names (budget ~4000 tokens)": 7,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 310 deferred (~118408 tokens), listing names (budget ~4000 tokens)": 6,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 462 deferred (~144017 tokens), listing names (budget ~4000 tokens)": 5,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 316 deferred (~123545 tokens), listing names (budget ~4000 tokens)": 4,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 317 deferred (~125468 tokens), listing names (budget ~4000 tokens)": 3,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 463 deferred (~145940 tokens), listing names (budget ~4000 tokens)": 3,
+      "tool_search activated (tier 1): 16 core/visible tools kept, 316 deferred (~124053 tokens), listing names (budget ~4000 tokens)": 2,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 318 deferred (~124447 tokens), listing names (budget ~4000 tokens)": 2,
+      "tool_search activated (tier 1): 17 core/visible tools kept, 167 deferred (~39970 tokens), listing names (budget ~4000 tokens)": 2,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 276 deferred (~106407 tokens), listing names (budget ~4000 tokens)": 1,
+      "tool_search activated (tier 1): 18 core/visible tools kept, 316 deferred (~123474 tokens), listing names (budget ~4000 tokens)": 1
+    }
+  },
+  "step_A2_prompt_tokens_and_system_prompt": {
+    "hermes_full_system_prompt_tokens_cl100k": 11218,
+    "skills_subblock_in_system_prompt_tokens_cl100k": 2009,
+    "explanation_2009_vs_11204": "11.218 (atau 11.204 pada snapshot varian) adalah total token keseluruhan System Prompt Hermes. Angka 2.009 hanyalah ukuran sub-blok '## Skills' (<available_skills>) di dalam System Prompt tersebut, yang salah dikutip sebagai total system prompt di laporan Hari 4.",
+    "turn1_provider_usage_prompt_tokens_samples": [
+      {
+        "session_id": "api-a98b06ed72831cf6",
+        "source": "api_server",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 46445,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 46445,
+        "output_tokens": 2116
+      },
+      {
+        "session_id": "local-b3cb6acbd30f0120fd12246461ce114852c6e6b169cc3827aef173a83bd6eba5",
+        "source": "cron",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 4043,
+        "cache_read_tokens": 16989,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 21032,
+        "output_tokens": 247
+      },
+      {
+        "session_id": "local-3a08e8fe6007c6b63175c77ff1cb866f74dc36d710bbf61ce70b04847a894129",
+        "source": "cron",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 25051,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 25051,
+        "output_tokens": 26
+      },
+      {
+        "session_id": "local-2df88ffbd3f95b94f98b7429e94a45efb129e78d48635c67c5635caff2c35f7d",
+        "source": "cron",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 4045,
+        "cache_read_tokens": 20799,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 24844,
+        "output_tokens": 505
+      },
+      {
+        "session_id": "local-3458a864d929a5255a24fda15f0a50d75d5a9ba529ba20bd1476d7547a8a6aff",
+        "source": "cron",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 21148,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 21148,
+        "output_tokens": 43
+      },
+      {
+        "session_id": "20261107_143534_4e0b9e0c",
+        "source": "discord",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 27894,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 27894,
+        "output_tokens": 1091
+      },
+      {
+        "session_id": "api-1a0155312e646d66",
+        "source": "api_server",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 24113,
+        "cache_read_tokens": 24780,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 48893,
+        "output_tokens": 4223
+      },
+      {
+        "session_id": "api-c88bc3548fc48b1f",
+        "source": "api_server",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 10305,
+        "cache_read_tokens": 24714,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 35019,
+        "output_tokens": 282
+      },
+      {
+        "session_id": "api-686d88a21be4b8ab",
+        "source": "api_server",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 35735,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 35735,
+        "output_tokens": 240
+      },
+      {
+        "session_id": "api-37e479ee2968f506",
+        "source": "api_server",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 37444,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 37444,
+        "output_tokens": 15
+      },
+      {
+        "session_id": "20261102_165714_33062d5d",
+        "source": "discord",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 29564,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 29564,
+        "output_tokens": 1632
+      },
+      {
+        "session_id": "20261031_131624_3425be",
+        "source": "cli",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 23493,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 23493,
+        "output_tokens": 85
+      },
+      {
+        "session_id": "20261028_101914_e3e292",
+        "source": "oneshot",
+        "model": "nvidia/minimaxai/minimax-m3.1-flash",
+        "api_call_count": 1,
+        "input_tokens": 25888,
+        "cache_read_tokens": 256,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 26144,
+        "output_tokens": 255
+      },
+      {
+        "session_id": "20261028_101005_a5484f",
+        "source": "oneshot",
+        "model": "hermes",
+        "api_call_count": 1,
+        "input_tokens": 30599,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 30599,
+        "output_tokens": 357
+      },
+      {
+        "session_id": "20261028_100754_e2e380",
+        "source": "oneshot",
+        "model": "nvidia/minimaxai/minimax-m3.1-flash",
+        "api_call_count": 1,
+        "input_tokens": 5846,
+        "cache_read_tokens": 21376,
+        "cache_write_tokens": 0,
+        "total_prompt_tokens_provider": 27222,
+        "output_tokens": 12
+      }
+    ]
+  },
+  "step_B3_tool_search_real_world_stats": {
+    "total_assistant_tool_search_calls": 166,
+    "json_parseable_tool_responses": 102,
+    "compacted_summary_tool_responses": 64,
+    "compacted_without_tool_row": 0,
+    "total_subqueries_in_json_responses": 180,
+    "empty_subqueries_count": 56,
+    "empty_subqueries_pct": 31.11,
+    "calls_all_queries_empty_count": 21,
+    "calls_all_queries_empty_pct_of_json": 20.59,
+    "calls_partial_queries_empty_count": 18,
+    "calls_any_query_empty_count": 39,
+    "calls_any_query_empty_pct_of_json": 38.24,
+    "outcomes_after_all_empty": {
+      "retry_tool_search": 4,
+      "fallback_native_tool": 9,
+      "direct_tool_describe_or_call": 6,
+      "gagal_no_further_tool_in_turn": 2
+    },
+    "all_empty_call_details": [
+      {
+        "session_id": "20261011_191834_93b65218",
+        "msg_id": 145,
+        "queries": [
+          "langgraph memory",
+          "langgraph"
+        ],
+        "outcome": "retry_tool_search",
+        "next_actions_in_turn": [
+          "skill_view",
+          "skill_view",
+          "read_file",
+          "read_file",
+          "read_file"
+        ]
+      },
+      {
+        "session_id": "20261012_185834_9706c792",
+        "msg_id": 6983,
+        "queries": [
+          "waha chats get messages",
+          "waha chats list",
+          "whatsapp chats"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "20261012_214202_598c91d9",
+        "msg_id": 6953,
+        "queries": [
+          "whatsapp"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "read_file",
+          "read_file",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "20261014_233641_718cb1d4",
+        "msg_id": 14364,
+        "queries": [
+          "github release"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "20261015_164746_47c777aa",
+        "msg_id": 25284,
+        "queries": [
+          "github create release",
+          "github release"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "tool_call:mcp__composio__COMPOSIO_SEARCH_TOOLS",
+          "tool_call:mcp__composio__COMPOSIO_SEARCH_TOOLS",
+          "tool_call:tool_search",
+          "tool_call:mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL",
+          "tool_call:mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+        ]
+      },
+      {
+        "session_id": "20261016_194136_c3c2144e",
+        "msg_id": 33176,
+        "queries": [
+          "composio",
+          "cloudflare"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "20261018_091609_1fdbc9cf",
+        "msg_id": 48010,
+        "queries": [
+          "github repository file search Mirofish enterprise IDE Aegis-JKN"
+        ],
+        "outcome": "retry_tool_search",
+        "next_actions_in_turn": [
+          "tool_search",
+          "tool_describe:mcp__github_biezz_2__search_repositories,mcp__github_biezz_2__search_code,mcp__github_biezz_2__get_file_contents",
+          "tool_call:mcp__github_biezz_2__search_repositories",
+          "tool_call:mcp__github_biezz_2__search_code",
+          "tool_call:mcp__github_biezz_2__search_code"
+        ]
+      },
+      {
+        "session_id": "20261018_093133_bf9d4d",
+        "msg_id": 48179,
+        "queries": [
+          "coding agent create independent review session"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "web_extract"
+        ]
+      },
+      {
+        "session_id": "20261018_095446_4d956a",
+        "msg_id": 48406,
+        "queries": [
+          "process manage poll background test"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "terminal",
+          "tool_describe:process_manage",
+          "tool_call:process_manage",
+          "tool_call:process_manage"
+        ]
+      },
+      {
+        "session_id": "20261020_162423_5c2a2920",
+        "msg_id": 65108,
+        "queries": [
+          "dependabot alerts list repository",
+          "github security vulnerability scan code"
+        ],
+        "outcome": "retry_tool_search",
+        "next_actions_in_turn": [
+          "terminal",
+          "tool_search",
+          "tool_call:mcp__composio__COMPOSIO_SEARCH_TOOLS",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "20261103_111411_d41cf585",
+        "msg_id": 99640,
+        "queries": [
+          "scraper creator",
+          "composio scraper"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "tool_call:mcp__composio__COMPOSIO_SEARCH_TOOLS",
+          "tool_call:mcp__composio__COMPOSIO_SEARCH_TOOLS",
+          "web_search",
+          "web_search",
+          "web_search"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261017_203440",
+        "msg_id": 46859,
+        "queries": [
+          "agent-board update card status"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "patch",
+          "patch"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261018_062640",
+        "msg_id": 47670,
+        "queries": [
+          "agent board update card status"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "read_file",
+          "read_file",
+          "read_file"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261018_073139",
+        "msg_id": 47741,
+        "queries": [
+          "agent board update card status"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "read_file",
+          "read_file",
+          "search_files",
+          "patch"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261021_072200",
+        "msg_id": 62934,
+        "queries": [
+          "agent-board update card status",
+          "board card move status registry"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261021_124543",
+        "msg_id": 66554,
+        "queries": [
+          "agent board card update status",
+          "board registry card transition"
+        ],
+        "outcome": "fallback_native_tool",
+        "next_actions_in_turn": [
+          "terminal",
+          "terminal",
+          "execute_code",
+          "terminal",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261021_155127",
+        "msg_id": 68009,
+        "queries": [
+          "agent board update card status"
+        ],
+        "outcome": "retry_tool_search",
+        "next_actions_in_turn": [
+          "terminal",
+          "tool_search",
+          "terminal",
+          "delegate_task",
+          "terminal"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261021_180248",
+        "msg_id": 69885,
+        "queries": [
+          "agent board card status update",
+          "board registry audit board phase card"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "tool_call:mcp__jules__get_session_state",
+          "read_file",
+          "terminal",
+          "terminal",
+          "read_file"
+        ]
+      },
+      {
+        "session_id": "cron_b3a59de616e2_20261028_015618",
+        "msg_id": 85185,
+        "queries": [
+          "9router web fetch",
+          "9router fetch url"
+        ],
+        "outcome": "direct_tool_describe_or_call",
+        "next_actions_in_turn": [
+          "browser_exec",
+          "browser_exec",
+          "tool_call:mcp__github_biezz_2__get_file_contents",
+          "tool_call:mcp__github_biezz_2__get_file_contents",
+          "browser_exec"
+        ]
+      },
+      {
+        "session_id": "local-511c96589f2b68ef4695b1918715bc8e333789e8da55b97afa587227df30e15b",
+        "msg_id": 128399,
+        "queries": [
+          "minecraft",
+          "chunky",
+          "minecraft server rcon"
+        ],
+        "outcome": "gagal_no_further_tool_in_turn",
+        "next_actions_in_turn": []
+      },
+      {
+        "session_id": "local-6fe3b6c88957e9a8e87741ec9ae8bcd84861f67ac79473e83d384efb90ebb469",
+        "msg_id": 130644,
+        "queries": [
+          "github dependabot alerts list",
+          "github security vulnerability alerts"
+        ],
+        "outcome": "gagal_no_further_tool_in_turn",
+        "next_actions_in_turn": []
+      }
+    ]
+  },
+  "step_B4_4887_mcp_calls_pathway": {
+    "cutoff_msg_id_for_4887": 116809,
+    "snapshot_4887": {
+      "total_mcp_calls": 4887,
+      "preceded_by_tool_search_in_same_turn": 424,
+      "preceded_by_tool_search_in_same_turn_pct": 8.68,
+      "direct_in_turn_without_tool_search": 4463,
+      "direct_in_turn_without_tool_search_pct": 91.32,
+      "preceded_by_tool_search_in_session": 1394,
+      "preceded_by_tool_search_in_session_pct": 28.52,
+      "without_tool_search_anywhere_in_session": 3493,
+      "without_tool_search_anywhere_in_session_pct": 71.48,
+      "without_ts_but_preceded_by_tool_describe": 2396,
+      "without_ts_but_preceded_by_tool_describe_pct": 49.03,
+      "without_ts_and_without_td_direct_call": 1097,
+      "without_ts_and_without_td_direct_call_pct": 22.45
+    },
+    "current_full_db_5109": {
+      "total_mcp_calls": 5109,
+      "preceded_by_tool_search_in_same_turn": 469,
+      "preceded_by_tool_search_in_same_turn_pct": 9.18,
+      "direct_in_turn_without_tool_search": 4640,
+      "direct_in_turn_without_tool_search_pct": 90.82,
+      "preceded_by_tool_search_in_session": 1448,
+      "preceded_by_tool_search_in_session_pct": 28.34,
+      "without_tool_search_anywhere_in_session": 3661,
+      "without_tool_search_anywhere_in_session_pct": 71.66,
+      "without_ts_but_preceded_by_tool_describe": 2499,
+      "without_ts_but_preceded_by_tool_describe_pct": 48.91,
+      "without_ts_and_without_td_direct_call": 1162,
+      "without_ts_and_without_td_direct_call_pct": 22.74
+    }
+  }
+}
