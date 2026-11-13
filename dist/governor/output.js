@@ -12,12 +12,6 @@ export class OutputGovernor {
      * Save content to artifact file with strict chmod 600 permissions
      */
     saveArtifact(content, mimeType, isBinary = false) {
-        if (!fs.existsSync(this.artifactsDir)) {
-            fs.mkdirSync(this.artifactsDir, { recursive: true, mode: 0o700 });
-        }
-        else {
-            fs.chmodSync(this.artifactsDir, 0o700);
-        }
         const id = crypto.randomUUID();
         const filePath = path.join(this.artifactsDir, `${id}.dat`);
         fs.writeFileSync(filePath, content, { mode: 0o600, encoding: isBinary ? 'binary' : 'utf8' });
@@ -54,17 +48,7 @@ export class OutputGovernor {
         let summaryText = '';
         if (isJson && parsed && typeof parsed === 'object') {
             const keys = Object.keys(parsed);
-            // Return a 100% valid parseable JSON metadata envelope rather than broken raw text
-            const envelope = {
-                _omnigate_status: 'TRUNCATED_JSON',
-                char_size: charSize,
-                byte_size: byteSize,
-                root_keys: keys.slice(0, 15),
-                total_keys: keys.length,
-                artifact_id: id,
-                message: 'JSON output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.',
-            };
-            summaryText = JSON.stringify(envelope, null, 2);
+            summaryText = `[OmniGate Output Governor: JSON output truncated (${charSize} chars, ${byteSize} bytes). Root keys: ${keys.slice(0, 10).join(', ')}${keys.length > 10 ? ` and ${keys.length - 10} more` : ''}. Full output saved to artifact ID: ${id}. Use read_artifact(artifact_id="${id}", offset=0, limit=12000) to inspect.]`;
         }
         else {
             const head = output.slice(0, 2000);
@@ -84,25 +68,12 @@ export class OutputGovernor {
      * Read artifact chunk up to 12,000 characters
      */
     readArtifact(id, offset = 0, limit = OUTPUT_CHAR_LIMIT) {
-        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-        if (!uuidRegex.test(id)) {
-            throw new Error(`E_INVALID_ARTIFACT_ID: ID must be a valid UUID. Path traversal attempt rejected.`);
-        }
-        const resolvedBase = path.resolve(this.artifactsDir);
-        const filePath = path.join(resolvedBase, `${id}.dat`);
-        const resolvedPath = path.resolve(filePath);
-        if (!resolvedPath.startsWith(resolvedBase + path.sep)) {
-            throw new Error(`E_SECURITY_PATH_TRAVERSAL: Access outside artifacts directory denied.`);
-        }
-        if (!fs.existsSync(resolvedPath)) {
+        const filePath = path.join(this.artifactsDir, `${id}.dat`);
+        if (!fs.existsSync(filePath)) {
             throw new Error(`Artifact with ID '${id}' not found or expired.`);
         }
-        const stat = fs.lstatSync(resolvedPath);
-        if (!stat.isFile() || stat.isSymbolicLink()) {
-            throw new Error(`E_SECURITY_INVALID_FILE: Artifact target is not a regular file.`);
-        }
         const effectiveLimit = Math.min(Math.max(1, limit), OUTPUT_CHAR_LIMIT);
-        const content = fs.readFileSync(resolvedPath, 'utf8');
+        const content = fs.readFileSync(filePath, 'utf8');
         const totalChars = content.length;
         const chunk = content.slice(offset, offset + effectiveLimit);
         const remainingChars = Math.max(0, totalChars - (offset + chunk.length));
@@ -118,24 +89,16 @@ export class OutputGovernor {
     cleanExpiredArtifacts(ttlHours = 24) {
         if (!fs.existsSync(this.artifactsDir))
             return 0;
-        const resolvedBase = path.resolve(this.artifactsDir);
-        const files = fs.readdirSync(resolvedBase);
+        const files = fs.readdirSync(this.artifactsDir);
         const now = Date.now();
         const maxAgeMs = ttlHours * 3600 * 1000;
         let deleted = 0;
         for (const file of files) {
-            if (!file.endsWith('.dat'))
-                continue;
-            const filePath = path.join(resolvedBase, file);
-            const resolvedFile = path.resolve(filePath);
-            if (!resolvedFile.startsWith(resolvedBase + path.sep))
-                continue;
+            const filePath = path.join(this.artifactsDir, file);
             try {
-                const stat = fs.lstatSync(resolvedFile);
-                if (stat.isSymbolicLink() || !stat.isFile())
-                    continue;
-                if (now - stat.mtimeMs > maxAgeMs) {
-                    fs.unlinkSync(resolvedFile);
+                const stats = fs.statSync(filePath);
+                if (now - stats.mtimeMs > maxAgeMs) {
+                    fs.unlinkSync(filePath);
                     deleted++;
                 }
             }

@@ -35,9 +35,6 @@ export function initDatabase(config = {}) {
       last_used_at DATETIME
     );
 
-    INSERT OR IGNORE INTO client_tokens (id, client_name, token_hash, permissions)
-    VALUES ('system', 'OmniGate Internal System', 'SYSTEM_INTERNAL_BYPASS', 'ADMIN');
-
     CREATE TABLE IF NOT EXISTS servers (
       id TEXT PRIMARY KEY,
       display_name TEXT NOT NULL,
