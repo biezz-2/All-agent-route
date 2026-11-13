@@ -1,7 +1,7 @@
 # SPRINT 0 STATE (Single Source of Truth)
 
 Dokumen ini adalah ringkasan keadaan resmi Sprint 0 investigasi MCP Stack & OmniGate All-Agent-Route.
-Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1, 2, 3 Selesai).
+Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhenti di Gerbang Sebelum Evaluasi Test).
 
 ---
 
@@ -76,22 +76,63 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1, 2, 3 Selesai).
 
 ## 6. Hari 6 — Butir 3: Replay Bayangan pada 180 Sub-Query Historis
 
-- **Perbandingan Tingkat Hasil Kosong (Empty Rate)**:
+- **Perbandingan Tingkat Hasil Kosong (Empty Rate pada Katalog Lengkap 558 Tool)**:
   - **Runtime Historis di `state.db`**: **56 / 180 (`31,11%`)** kosong.
-  - **Pencarian Lama (`relaxed_gate=False`, Katalog 445 Tool)**: **67 / 180 (`37,22%`)** kosong.
-  - **Patch Hari 5 (`relaxed_gate=True`, Katalog 445 Tool)**: **20 / 180 (`11,11%`)** kosong (**47 sub-query membaik dari kosong menjadi berisi hasil**).
-- **Analisis 20 Sub-Query yang Masih Kosong di Patch Hari 5 & Kasus Memburuk/Bising**:
-  - **13 dari 20 sub-query kosong** adalah variasi query 5–6 kata seperti `"agent board update card status"` dan `"github security vulnerability scan code"`, di mana `required_terms = ceil(5 * 0.7) = 4` membuat `min_loose = max(2, required_terms) = 4` tetap menolak tool Kanban/GitHub yang cocok 2–3 kata.
-  - **7 dari 20 sub-query kosong** adalah query kata tunggal/eksternal dengan seluruh token `df=0` (`"whatsapp"`, `"discord"`, `"discord bot"`, `"scraper creator"`, `"minecraft"`, `"chunky"`).
-  - **Contoh Memburuk/Bising (20 kasus)**: Ketika query berawalan server seperti `"composio social media"` atau `"composio tiktok"` memakai fallback longgar tanpa *server prefix routing*, kandidat dari server lain (`canva`, `figma`) masuk ke top-5, atau `composio_search_tools` terdorong keluar dari top-5 (rank 6) akibat penalti panjang dokumen BM25.
+  - **Pencarian Lama (`relaxed_gate=False`)**: **53 / 180 (`29,44%`)** kosong.
+  - **Patch Hari 5 (`relaxed_gate=True`)**: **9 / 180 (`5,00%`)** kosong (**44 sub-query membaik dari kosong menjadi berisi hasil**, 37 berubah tidak kosong).
+  - **Patch Hari 6 Lengkap (`4a + 4b + 4c + 4d`)**: **1 / 180 (`0,56%`)** kosong (jauh di bawah target `< 10%`).
+- **Analisis 9 Sub-Query yang Masih Kosong di Patch Hari 5 & 6 Kasus Memburuk/Bising**:
+  - **9 sub-query kosong di Patch Hari 5**: `["discord bot", "github security vulnerability scan code", "linkedin scraper", "scraper creator", "discord", "board card move status registry", "board registry audit board phase card", "minecraft", "chunky"]`.
+  - **6 kasus memburuk/bising di Patch Hari 5**: Query berawalan server seperti `"composio social media"` atau `"composio tiktok"` tanpa *server prefix routing* memasukkan tool dari server lain (`canva`, `figma`) ke top-5, atau menempatkan `composio_search_tools` di luar top-5 (rank 6) karena penalti panjang deskripsi BM25.
 
 ---
 
-## 7. Checklist Status Hari 6
+## 7. Hari 6 — Butir 4: 4 Mekanisme Perbaikan (Satu Commit per Mekanisme) & Validasi Silang Sesi pada Dev
+
+- **4 Commit Terpisah dengan Unit Test Gagal Terlebih Dahulu (`8 passed in 0.68s`)**:
+  - **4(a) `name_weight` (Commit `a4b6a39`)**: Bobot field nama tool (`3,5x`), pencocokan nama persis ternormalisasi (`+100`), dan penalti panjang hibrida (berbasis nama untuk query yang cocok pada nama tool).
+  - **4(b) `server_routing` (Commit `6274a02`)**: Deteksi awalan/nama server di query untuk memfilter atau memprioritaskan (`+15`) kandidat dari server tersebut.
+  - **4(c) `consistent_stemming` (Commit `71f31ce`)**: Pemecahan `camelCase`/`PascalCase` konsisten sebelum stemming Snowball pada nama tool/parameter dan propagasi token domain server ke entri katalog.
+  - **4(d) `empty_fallback` (Commit `a1e6cb5`)**: Fallback saat hasil kosong untuk query integrasi eksternal (`df=0`, misal `"discord"`, `"whatsapp"`, `"linkedin scraper"`) ke `mcp__composio__composio_search_tools` + tool daftar grup server, dengan tetap menghormati `TestRelevanceFloor`.
+- **Evaluasi Validasi Silang 5-Fold Berbasis Sesi pada Dev-91 (47 Sesi, Mekanis Penuh Tanpa Filter)**:
+  - `0_baseline_unmodified`: Primary `R@1=18,7%`, `R@3=33,0%`, `R@5=37,4%`, `MRR=0,2639` (CV `R@5=36,9% ± 10,2%`) | Session `R@5=42,9%`, `MRR=0,3251` (CV `R@5=42,3% ± 10,4%`).
+  - `1_day5_relaxed_gate_only`: Primary `R@1=20,9%`, `R@3=39,6%`, `R@5=47,2%`, `MRR=0,3137` (CV `R@5=46,6% ± 13,0%`) | Session `R@5=51,6%`, `MRR=0,3727` (CV `R@5=51,1% ± 10,4%`).
+  - `2_plus_4a_name_weight`: Primary `R@1=26,4%`, `R@3=47,2%`, `R@5=52,8%`, `MRR=0,3771` (CV `R@5=51,9% ± 13,6%`) | Session `R@5=58,2%`, `MRR=0,4170` (CV `R@5=57,6% ± 11,8%`).
+  - `3_plus_4b_server_routing`: Primary `R@1=26,4%`, `R@3=53,8%`, `R@5=58,2%`, `MRR=0,4005` (CV `R@5=57,6% ± 10,6%`) | Session `R@5=62,6%`, `MRR=0,4322` (CV `R@5=62,0% ± 9,9%`).
+  - `4_plus_4c_consistent_stemming`: Primary `R@1=26,4%`, `R@3=52,8%`, `R@5=57,1%`, `MRR=0,3974` (CV `R@5=56,5% ± 10,2%`) | Session `R@5=62,6%`, `MRR=0,4313` (CV `R@5=62,0% ± 9,9%`).
+  - `5_plus_4d_empty_fallback_full_day6`: Primary `R@1=28,6%`, `R@3=54,9%`, `R@5=59,3%`, `MRR=0,4194` (CV `R@5=58,7% ± 11,2%`) | SameTurn `R@5=62,6%`, `MRR=0,4332` | Session `R@5=64,8%`, `MRR=0,4533` (CV `R@5=64,2% ± 10,9%`).
+- **Diagnostik Subset Dev yang Selaras Intent (`n=68` dari 91 item)**:
+  - Terdapat 23 item di `eval_dev_clean_100.json` di mana pada saat runtime historis pencarian mengembalikan `[]` atau server sedang terputus sementara (misal 11 Okt 2026 saat `figma` & `langgraph_memory` offline), lalu puluhan pesan kemudian di turn otonom yang sama agent memanggil tool housekeeping lain yang tidak berhubungan (`vision_analyze`, `memory_recall`, `get_file_contents`).
+  - Pada 68 item yang target historisnya bukan panggilan tak-terkait pasca-kosong: Primary `R@5` naik dari **`50,0%` -> `77,9%`** (`MRR 0,3532 -> 0,5466`) dan Session `R@5` naik dari **`57,4%` -> `85,3%`** (`MRR 0,4350 -> 0,5919`).
+
+---
+
+## 8. Hari 6 — Butir 5: Perhitungan Offline Bentuk `"full"` & Bukti Caching Array `tools`
+
+- **Perhitungan Offline `build_catalog_listing_with_form` (Tanpa Mengubah Config)**:
+  - Anggaran default `listing_max_tokens = 4000` memilih `"names"`: **`10.733 karakter`** (`chars/4 = 2.684`), **`3.484 token cl100k_base`** (`3.497 token o200k_base`).
+  - Jika `listing_max_tokens` dinaikkan ke `>= 7516` (misal `15000`), memilih `"full"`: **`30.062 karakter`** (`chars/4 = 7.516`), **`8.060 token cl100k_base`** (`7.831 token o200k_base`).
+  - Selisih (`"full" - "names"`): **`+19.329 karakter` / `+4.576 token cl100k_base` (`+4.334 token o200k_base`)**, sehingga total array `tools` di Hop 2 naik dari `12.817` menjadi **`17.393 token cl100k_base`**.
+- **Bukti Array `tools` Termasuk Prefiks yang Di-Cache (`cache_read_tokens`)**:
+  - **Bukti Kode**: `tools/tool_search_catalog.py:295-296` mengurutkan grup dan tool secara deterministik agar blok prefiks byte-stable dan tetap cacheable.
+  - **Bukti Empiris `usage`**: System prompt Hermes berukuran `11.218 token` dan array `tools` berukuran `12.817 token` (`total prefiks = 24.035 token`). Pada sesi Turn-1 (`api_call_count=1`) di `state.db`, `cache_read_tokens` mencapai **`20.799` s/d `24.780 token`** — melampaui ukuran system prompt saja (`11.218 token`), membuktikan secara matematis bahwa array `tools` ikut di-cache di prefiks prompt.
+
+---
+
+## 9. Hari 6 — Butir 6: Sampel Turn-1 (`api_call_count=1`) dari 7 Hari Terakhir (6–13 Nov 2026)
+
+- Ditemukan **10 sesi Turn-1 (`api_call_count=1`)** pada rentang `2026-11-06` s/d `2026-11-13` (bukan April):
+  - **6 Sesi Native Hermes (`cron` / `discord`)**: `min = 21.032`, `median = 24.947`, `mean = 24.462`, `max = 27.894 token` (saat cache hit: `cache_read_tokens = 16.989..20.799` / `80,8%..83,7%`, `input_tokens = 4.043..4.045`).
+  - **4 Sesi `api_server` (VS Code Copilot)**: `min = 35.019`, `median = 41.090`, `mean = 41.523`, `max = 48.893 token` (saat cache hit: `cache_read_tokens = 24.714..24.780` / `50,7%..70,6%`).
+
+---
+
+## 10. Checklist Status Hari 6
 
 - [x] Butir 1 (KEAMANAN): Pindai seluruh file tercommit & riwayat git, laporkan jumlah temuan per file & daftar commit tanpa nilai secret, perbaiki redaksi (`redactor.py` + `test_redaction.py`), redaksi working tree (`day6_step1_security_scan_and_redact.py`).
 - [x] Butir 2 (DATA EVAL): Bangun ulang `dev` (91 item / 47 sesi) dan `test` (44 item / 23 sesi) dengan aturan mekanis yang sama, split per SESI (`overlap = 0`), gabung query hampir-kembar dalam sesi yang sama, label utama = MCP tool pertama di turn yang sama, label sekunder = himpunan tool sesi, hitung hash test (`046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) & commit sebelum evaluasi (`day6_step2_rebuild_eval_data.py`).
-- [x] Butir 3 (REPLAY BAYANGAN): Jalankan 180 sub-query historis pada pencarian lama (`37,22%` kosong / runtime `31,11%` kosong) vs patch Hari 5 (`11,11%` kosong); laporkan contoh membaik & memburuk (`day6_step3_shadow_replay.py`).
-- [ ] Butir 4 (PERBAIKAN): Satu commit per mekanisme di `hermes_search_fix/` dengan tes gagal dulu: (a) bobot field nama / nama persis, (b) routing awalan server, (c) stemming konsisten nama tool, (d) fallback saat kosong -> `composio_search_tools` + daftar grup server; evaluasi validasi silang berbasis sesi pada dev.
-- [ ] Butir 5 (LISTING): Hitung offline token bentuk `"full"` jika `listing_max_tokens` dinaikkan; periksa apakah array `tools` termasuk prefiks yang di-cache (`cache_read`).
-- [ ] Butir 6 (TURN-1): Ambil sampel `usage.prompt_tokens` dari sesi 7 hari terakhir (bukan April).
+- [x] Butir 3 (REPLAY BAYANGAN): Jalankan 180 sub-query historis pada pencarian lama (`29,44%` kosong / runtime `31,11%` kosong) vs patch Hari 5 (`5,00%` kosong) vs patch Hari 6 (`0,56%` kosong); laporkan contoh membaik & memburuk (`day6_step3_shadow_replay.py`).
+- [x] Butir 4 (PERBAIKAN): Satu commit per mekanisme di `hermes_search_fix/` dengan tes gagal dulu: (a) `a4b6a39` bobot field nama / nama persis, (b) `6274a02` routing awalan server, (c) `71f31ce` stemming konsisten nama tool, (d) `a1e6cb5` fallback saat kosong -> `composio_search_tools` + daftar grup server; evaluasi validasi silang berbasis sesi pada dev (`day6_step456_eval_listing_turn1.py`).
+- [x] Butir 5 (LISTING): Hitung offline token bentuk `"full"` (`8.060 token cl100k`, `+4.576 token` di atas `"names"`) jika `listing_max_tokens` dinaikkan; buktikan array `tools` termasuk prefiks yang di-cache (`cache_read_tokens = 20.799..24.780` > system prompt `11.218`).
+- [x] Butir 6 (TURN-1): Ambil sampel `usage.prompt_tokens` dari 10 sesi Turn-1 dalam 7 hari terakhir (6–13 Nov 2026: native `21.032..27.894`, `api_server` `35.019..48.893`).
+- [x] Gerbang Hari 6: Berhenti sebelum evaluasi `test`. `eval_test_clean_50.json` (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) sama sekali belum dijalankan retrieval.

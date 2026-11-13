@@ -17,6 +17,9 @@ import sys
 PROJECT_ROOT = "/home/biezz/Documents/Project/coding/All-Agent-Route"
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
+HERMES_SITE = "/home/biezz/.hermes/installs/f1de9c47eba11578/environments/2789ac99a97c44c086794f11a64bbba9/venv/lib/python3.14/site-packages"
+if HERMES_SITE not in sys.path:
+    sys.path.append(HERMES_SITE)
 
 from benchmarks.sprint0.redactor import redact_object, redact_text
 from hermes_search_fix.tools import tool_search_catalog as tsc
@@ -56,7 +59,10 @@ def build_full_catalog() -> list[tsc.CatalogEntry]:
                 )
     if os.path.exists(CACHE_PATH):
         cache = json.load(open(CACHE_PATH))
-        for srv_key, srv_data in cache.get("servers", {}).items():
+        servers_dict = cache.get("servers", cache) if isinstance(cache, dict) else {}
+        for srv_key, srv_data in servers_dict.items():
+            if not isinstance(srv_data, dict):
+                continue
             srv_norm = srv_key.replace("-", "_")
             for arr_key in ("tools", "utility_tools"):
                 for t in srv_data.get(arr_key, []):
@@ -165,8 +171,32 @@ def main():
     for idx, item in enumerate(subqueries, 1):
         q = item["query"]
         hist_m = item["historical_matches"]
-        old_res = [norm(e.name) for e in tsc.search_catalog(catalog, q, limit=5, relaxed_gate=False)]
-        day5_res = [norm(e.name) for e in tsc.search_catalog(catalog, q, limit=5, relaxed_gate=True)]
+        old_res = [
+            norm(e.name)
+            for e in tsc.search_catalog(
+                catalog,
+                q,
+                limit=5,
+                relaxed_gate=False,
+                name_weight=False,
+                server_routing=False,
+                consistent_stemming=False,
+                empty_fallback=False,
+            )
+        ]
+        day5_res = [
+            norm(e.name)
+            for e in tsc.search_catalog(
+                catalog,
+                q,
+                limit=5,
+                relaxed_gate=True,
+                name_weight=False,
+                server_routing=False,
+                consistent_stemming=False,
+                empty_fallback=False,
+            )
+        ]
 
         if not hist_m:
             hist_empty += 1
