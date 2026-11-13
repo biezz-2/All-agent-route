@@ -1,7 +1,7 @@
 # SPRINT 0 STATE (Single Source of Truth)
 
 Dokumen ini adalah ringkasan keadaan resmi Sprint 0 investigasi MCP Stack & OmniGate All-Agent-Route.
-Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1 Selesai).
+Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1 & 2 Selesai).
 
 ---
 
@@ -56,10 +56,31 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Butir 1 Selesai).
 
 ---
 
-## 5. Checklist Status Hari 6
+## 5. Hari 6 — Butir 2: Pembangunan Ulang Dataset Dev & Test (Split per Sesi)
+
+- **Audit Dataset Lama (`eval_dev_100.json` + `eval_test_50.json` = 150 item)**:
+  - Dibuang `46` item di dev dan `24` item di test (**total 70 item dibuang**) karena `source == "user_prompt"` / pesan sistem.
+  - Ditemukan **9 sesi bocor antar-split** (berada di dev sekaligus test, termasuk `20261104_065314_75c3f583` dan `20261017_155032_e8a01bef`).
+- **Corong Ekstraksi Mekanis dari `~/.hermes/state.db` (`day6_step2_rebuild_eval_data.py`)**:
+  - Total sub-query `tool_search` yang ditulis agent: **307 sub-query** (lintas 97 sesi).
+  - Dibuang karena tidak ada tool MCP/deferrable dipanggil di sesi tersebut (fallback native / berhenti): **64 sub-query**.
+  - Dibuang karena tidak ada tool MCP/deferrable di turn yang sama: **15 sub-query**.
+  - Tersisa sub-query dengan panggilan MCP di turn yang sama: **228 sub-query** (lintas 70 sesi).
+  - Digabung karena hampir-kembar dalam sesi yang sama (token equality/subset, Jaccard `>= 0.60`, atau edit ratio `>= 0.75`): **93 sub-query digabung**.
+  - Total akhir entri unik bersih: **135 item lintas 70 sesi** (`0` temuan secret/PII).
+- **Split Berbasis Sesi (`cross_split_session_overlap = 0`)**:
+  - **Dev Set (`benchmarks/sprint0/eval_dev_clean_100.json`)**: **91 item** lintas **47 sesi** (`SHA-256: f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c`).
+  - **Test Set (`benchmarks/sprint0/eval_test_clean_50.json`)**: **44 item** lintas **23 sesi** (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`). **TIDAK dievaluasi retrieval**.
+- **Label Utama & Sekunder**:
+  - `primary_target`: Tool MCP/deferrable pertama yang dipanggil di turn yang sama (disambiguasi sub-query multi-tool pada turn yang sama; misal `"waha get messages"` -> `mcp__waha__chats_get_messages`, `"waha channels list"` -> `mcp__waha__channels_list`, `"waha sessions list"` -> `mcp__waha__sessions_list`).
+  - `secondary_targets`: Himpunan tool MCP/deferrable yang dipanggil di sesi tersebut setelah query.
+
+---
+
+## 6. Checklist Status Hari 6
 
 - [x] Butir 1 (KEAMANAN): Pindai seluruh file tercommit & riwayat git, laporkan jumlah temuan per file & daftar commit tanpa nilai secret, perbaiki redaksi (`redactor.py` + `test_redaction.py`), redaksi working tree (`day6_step1_security_scan_and_redact.py`).
-- [ ] Butir 2 (DATA EVAL): Bangun ulang `dev` dan `test` dengan aturan mekanis yang sama (`agent_tool_search` saja, bebas pesan sistem, split per SESI, gabung query hampir-kembar dalam sesi yang sama, label utama = MCP tool pertama di turn yang sama, label sekunder = himpunan tool sesi, hitung hash test & commit sebelum evaluasi).
+- [x] Butir 2 (DATA EVAL): Bangun ulang `dev` (91 item / 47 sesi) dan `test` (44 item / 23 sesi) dengan aturan mekanis yang sama, split per SESI (`overlap = 0`), gabung query hampir-kembar dalam sesi yang sama, label utama = MCP tool pertama di turn yang sama, label sekunder = himpunan tool sesi, hitung hash test (`046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) & commit sebelum evaluasi (`day6_step2_rebuild_eval_data.py`).
 - [ ] Butir 3 (REPLAY BAYANGAN): Jalankan 180 sub-query historis pada pencarian lama vs patch Hari 5; laporkan tingkat kosong, contoh membaik, contoh memburuk.
 - [ ] Butir 4 (PERBAIKAN): Satu commit per mekanisme di `hermes_search_fix/` dengan tes gagal dulu: (a) bobot field nama / nama persis, (b) routing awalan server, (c) stemming konsisten nama tool, (d) fallback saat kosong -> `composio_search_tools` + daftar grup server; evaluasi validasi silang berbasis sesi pada dev.
 - [ ] Butir 5 (LISTING): Hitung offline token bentuk `"full"` jika `listing_max_tokens` dinaikkan; periksa apakah array `tools` termasuk prefiks yang di-cache (`cache_read`).
