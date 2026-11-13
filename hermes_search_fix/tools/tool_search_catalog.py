@@ -33,6 +33,7 @@ class CatalogEntry:
     source: str  # "mcp" | "plugin" | "other"
     source_name: str  # toolset name, e.g. "mcp-github" or "kanban"
     _tokens: list[str] = field(default_factory=list)  # pre-tokenized for BM25
+    _name_tokens: list[str] = field(default_factory=list)  # pre-tokenized tool name tokens
 
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
@@ -98,6 +99,14 @@ def _classify_source(name: str) -> tuple[str, str]:
     return ("mcp" if toolset.startswith("mcp-") else "plugin", toolset)
 
 
+def _entry_name_tokens(entry: CatalogEntry) -> list[str]:
+    """Return tokenized tool name words (excluding mcp__ prefix)."""
+    if entry._name_tokens:
+        return entry._name_tokens
+    clean_name = re.sub(r"[_.:-]+", " ", entry.name.removeprefix("mcp__"))
+    return _tokenize(clean_name)
+
+
 def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
     """Build the deferred-tool catalog from the deferrable subset of tool-defs."""
     catalog: list[CatalogEntry] = []
@@ -109,9 +118,12 @@ def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
         source, source_name = _classify_source(name)
         # Index the human-facing label ("linear", not "mcp-linear").
         source_label = _listing_group_label(source_name) if source_name else ""
+        name_words = re.sub(r"[_.:-]+", " ", name.removeprefix("mcp__"))
         catalog.append(CatalogEntry(
             name=name, description=fn.get("description", "") or "", schema=td, source=source,
-            source_name=source_name, _tokens=_tokenize(_entry_search_text(td, source_label))))
+            source_name=source_name,
+            _tokens=_tokenize(_entry_search_text(td, source_label)),
+            _name_tokens=_tokenize(name_words)))
     return catalog
 
 
@@ -182,9 +194,51 @@ def _required_term_coverage(answerable_term_count: int) -> int:
     return math.ceil(answerable_term_count * MIN_QUERY_TERM_COVERAGE)
 
 
+NAME_FIELD_BOOST = 4.0
+
+
+def _is_exact_name_match(entry: CatalogEntry, query_raw: str, q_token_set: set[str], *,
+                         name_weight: bool = True) -> bool:
+    """Check whether query matches the tool's full name, action name, or exact name token set."""
+    if entry.name.lower() == query_raw:
+        return True
+    if not name_weight:
+        return False
+    q_ident = re.sub(r"[\s_.:-]+", "_", query_raw).removeprefix("mcp__")
+    e_full = entry.name.lower().removeprefix("mcp__")
+    e_action = e_full.split("__", 1)[-1]
+    if q_ident and q_ident in (e_full, e_action):
+        return True
+    if q_token_set and len(q_token_set) >= 2:
+        name_tok_set = set(_entry_name_tokens(entry))
+        action_tok_set = set(_tokenize(e_action.replace("_", " ")))
+        if q_token_set == name_tok_set or q_token_set == action_tok_set:
+            return True
+    return False
+
+
+def _score_entry_with_name_weight(entry: CatalogEntry, query_tokens: list[str],
+                                  corpus_stats: _CorpusStats, *,
+                                  name_weight: bool = True) -> float:
+    """BM25 score plus optional tool-name field boost to prevent long descriptions from
+    burying exact/strong tool name matches."""
+    base = _bm25_score(query_tokens, entry._tokens, *corpus_stats)
+    if not name_weight or not query_tokens:
+        return base
+    q_set = set(query_tokens)
+    name_set = set(_entry_name_tokens(entry))
+    name_hits = len(q_set & name_set)
+    if name_hits == 0:
+        return base
+    name_cov = name_hits / max(len(name_set), 1)
+    query_cov = name_hits / max(len(q_set), 1)
+    return base + NAME_FIELD_BOOST * name_hits * (1.0 + name_cov + query_cov)
+
+
 def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
                    corpus_stats: Optional[_CorpusStats] = None,
-                   relaxed_gate: bool = True) -> list[CatalogEntry]:
+                   relaxed_gate: bool = True,
+                   name_weight: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
     Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
@@ -202,10 +256,13 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
     answerable = {t for t in query_tokens if doc_freq.get(t, 0) > 0}
     required_terms = _required_term_coverage(len(answerable))
     exact_name = query.strip().lower()
+    q_token_set = set(query_tokens)
 
     def _admitted(entry: CatalogEntry) -> bool:
         """Carries the intent word AND enough of the answerable terms (exact name is exempt)."""
-        if entry.name.lower() == exact_name:
+        if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight):
+            return True
+        if relaxed_gate and name_weight and len(q_token_set & set(_entry_name_tokens(entry))) >= max(2, required_terms):
             return True
         if gate is None:
             return False
@@ -213,8 +270,8 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
         return gate in tokens and sum(1 for t in answerable if t in tokens) >= required_terms
 
     scored = [
-        (float("inf") if entry.name.lower() == exact_name
-         else _bm25_score(query_tokens, entry._tokens, *corpus_stats), entry)
+        (float("inf") if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight)
+         else _score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
         for entry in catalog if _admitted(entry)]
     scored.sort(key=lambda x: x[0], reverse=True)
 
@@ -222,7 +279,7 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
         admitted_names = {entry.name for _, entry in scored}
         min_loose = max(2, required_terms) if len(answerable) >= 2 else 1
         fallback = [
-            (_bm25_score(query_tokens, entry._tokens, *corpus_stats), entry)
+            (_score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
             for entry in catalog
             if entry.name not in admitted_names
             and sum(1 for t in answerable if t in set(entry._tokens)) >= min_loose

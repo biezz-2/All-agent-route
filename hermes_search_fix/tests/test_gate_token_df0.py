@@ -150,3 +150,28 @@ def test_relaxed_gate_flag_can_restore_legacy_behavior():
     hits_relaxed = search_catalog(catalog, "9router web url", limit=3, relaxed_gate=True)
     assert len(hits_relaxed) > 0 and hits_relaxed[0].name == "mcp__searxng__web_url_read"
 
+
+def test_mechanism_a_name_weight_ranks_exact_and_name_match_first():
+    """Hari 6 - Butir 4(a): Bobot field nama / nama persis.
+    Query 'composio search tools' harus menempatkan mcp__composio__composio_search_tools
+    di peringkat 1 meskipun deskripsinya jauh lebih panjang daripada tool composio lain."""
+    from hermes_search_fix.tools.tool_search_catalog import build_catalog
+
+    long_filler = " ".join(["workflow integration parameter schema details"] * 30)
+    defs = [
+        _td("mcp__composio__composio_get_tool_schemas", "Retrieve tool schemas for search tools."),
+        _td("mcp__composio__composio_manage_connections", "Manage connections for search tools."),
+        _td("mcp__composio__composio_search_skills", "Search skills and tools in Composio."),
+        _td("mcp__composio__composio_submit_feedback", "Submit feedback on search tools."),
+        _td("mcp__composio__composio_multi_execute_tool", "Execute multiple search tools."),
+        _td(
+            "mcp__composio__composio_search_tools",
+            f"Search across 1000+ external apps and tools in Composio. {long_filler}",
+        ),
+    ]
+    catalog = build_catalog(defs)
+    results = search_catalog(catalog, "composio search tools", limit=5)
+    names = [r.name for r in results]
+    assert names[0] == "mcp__composio__composio_search_tools"
+
+
