@@ -1,0 +1,40 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.9, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/biezz/Documents/Project/coding/All-Agent-Route
+plugins: anyio-4.15.1
+collected 3 items
+
+hermes_search_fix/tests/test_gate_token_df0.py FF.                       [100%]
+
+=================================== FAILURES ===================================
+____________ test_query_with_single_df0_word_still_returns_results _____________
+
+    def test_query_with_single_df0_word_still_returns_results():
+        """Butir D.6: Query dengan satu kata df=0 (tidak ada di korpus) tetap harus mengembalikan hasil."""
+        catalog = _build_fake_catalog()
+    
+        # '9router' tidak ada di korpus (df=0), tetapi 'web' dan 'url' ada pada mcp__searxng__web_url_read
+        hits_1 = search_catalog(catalog, "9router web url", limit=3)
+>       assert len(hits_1) > 0, "Expected non-empty results when one query word has df=0"
+E       AssertionError: Expected non-empty results when one query word has df=0
+E       assert 0 > 0
+E        +  where 0 = len([])
+
+hermes_search_fix/tests/test_gate_token_df0.py:113: AssertionError
+_____ test_loose_fallback_when_rarest_token_is_incidental_in_another_tool ______
+
+    def test_loose_fallback_when_rarest_token_is_incidental_in_another_tool():
+        """Butir D.7: Fallback longgar ketika kata paling langka hanya ada di 1 tool tak relevan,
+        sementara tool target cocok pada beberapa kata kunci lain."""
+        catalog = _build_fake_catalog()
+        # 'linkedin' muncul di wisprflow (df=1), tapi 'composio' dan 'search' keduanya cocok pada COMPOSIO_SEARCH_TOOLS
+        hits = search_catalog(catalog, "composio linkedin search", limit=5)
+        names = [h.name for h in hits]
+>       assert "mcp__composio__COMPOSIO_SEARCH_TOOLS" in names
+E       AssertionError: assert 'mcp__composio__COMPOSIO_SEARCH_TOOLS' in ['mcp__wisprflow__get_meeting_participants_enriched']
+
+hermes_search_fix/tests/test_gate_token_df0.py:134: AssertionError
+=========================== short test summary info ============================
+FAILED hermes_search_fix/tests/test_gate_token_df0.py::test_query_with_single_df0_word_still_returns_results
+FAILED hermes_search_fix/tests/test_gate_token_df0.py::test_loose_fallback_when_rarest_token_is_incidental_in_another_tool
+========================= 2 failed, 1 passed in 0.08s ==========================

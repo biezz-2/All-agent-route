@@ -1,0 +1,142 @@
+"""
+Sprint 0 - Hari 5 (Butir D.6 & D.7):
+Unit test untuk perbaikan _gate_token dan search_catalog:
+1. Query dengan satu kata df=0 (mis. nama repo/proyek, kata bahasa Indonesia, atau typo) tetap harus mengembalikan hasil.
+2. Fallback longgar bila strict gate kosong atau kurang dari limit namun ada dokumen yang memenuhi multi-term coverage.
+3. Tetap menjaga regresi TestRelevanceFloor (incidental single-term match pada query panjang >=4 kata tetap ditolak).
+4. Mendukung flag konfigurasi `relaxed_gate=False` untuk kembali ke perilaku legacy.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from typing import Any
+
+# Pastikan fork hermes_search_fix dimuat lebih dulu daripada instalasi Hermes yang berjalan
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_FORK_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+_UPSTREAM_ROOT = "/home/biezz/.hermes/hermes-agent"
+if _UPSTREAM_ROOT not in sys.path:
+    sys.path.insert(0, _UPSTREAM_ROOT)
+if _FORK_ROOT not in sys.path:
+    sys.path.insert(0, _FORK_ROOT)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from hermes_search_fix.tools.tool_search_catalog import (
+    CatalogEntry,
+    _entry_search_text,
+    _tokenize,
+    search_catalog,
+)
+
+
+def _td(name: str, description: str = "", properties: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": properties or {},
+            },
+        },
+    }
+
+
+def _build_fake_catalog() -> list[CatalogEntry]:
+    defs = [
+        _td(
+            "mcp__github_biezz_2__create_issue",
+            "Open a new issue in a GitHub repository",
+            {"title": {"type": "string"}, "body": {"type": "string"}},
+        ),
+        _td(
+            "mcp__github_biezz_2__search_code",
+            "Search code across GitHub repositories",
+            {"query": {"type": "string"}},
+        ),
+        _td(
+            "mcp__searxng__web_url_read",
+            "Read and extract text content from a web URL",
+            {"url": {"type": "string"}},
+        ),
+        _td(
+            "mcp__composio__COMPOSIO_SEARCH_TOOLS",
+            "Search and discover tools across connected apps like Slack, GitHub, Notion",
+            {"use_case": {"type": "string"}},
+        ),
+        _td(
+            "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS",
+            "Manage OAuth connections in Composio",
+            {"app": {"type": "string"}},
+        ),
+        _td(
+            "mcp__wisprflow__get_meeting_participants_enriched",
+            "Get enriched participant profiles including LinkedIn bio for a meeting",
+            {"meeting_id": {"type": "string"}},
+        ),
+        _td(
+            "gist_save_snippet",
+            "Save a shell command snippet as a gist",
+            {"content": {"type": "string"}},
+        ),
+        _td(
+            "codeql_scan",
+            "Scan code for vulnerabilities and execute analysis",
+            {"repo": {"type": "string"}},
+        ),
+    ]
+    catalog = []
+    for d in defs:
+        fn = d["function"]
+        entry = CatalogEntry(
+            name=fn["name"],
+            description=fn["description"],
+            schema=d,
+            source="mcp",
+            source_name="mcp-test",
+        )
+        entry._tokens = _tokenize(_entry_search_text(d))
+        catalog.append(entry)
+    return catalog
+
+
+def test_query_with_single_df0_word_still_returns_results():
+    """Butir D.6: Query dengan satu kata df=0 (tidak ada di korpus) tetap harus mengembalikan hasil."""
+    catalog = _build_fake_catalog()
+
+    # '9router' tidak ada di korpus (df=0), tetapi 'web' dan 'url' ada pada mcp__searxng__web_url_read
+    hits_1 = search_catalog(catalog, "9router web url", limit=3)
+    assert len(hits_1) > 0, "Expected non-empty results when one query word has df=0"
+    assert hits_1[0].name == "mcp__searxng__web_url_read"
+
+    # 'buat' (Bahasa Indonesia, df=0) + 'github issue' (ada di korpus)
+    hits_2 = search_catalog(catalog, "buat github issue", limit=3)
+    assert len(hits_2) > 0, "Expected non-empty results when query contains an Indonesian df=0 verb"
+    assert hits_2[0].name == "mcp__github_biezz_2__create_issue"
+
+    # Nama project spesifik 'aegis_jkn' (df=0) + 'github search code'
+    hits_3 = search_catalog(catalog, "github search code aegis_jkn", limit=3)
+    assert len(hits_3) > 0, "Expected non-empty results when query includes an unknown repo/project token"
+    assert hits_3[0].name == "mcp__github_biezz_2__search_code"
+
+
+def test_loose_fallback_when_rarest_token_is_incidental_in_another_tool():
+    """Butir D.7: Fallback longgar ketika kata paling langka hanya ada di 1 tool tak relevan,
+    sementara tool target cocok pada beberapa kata kunci lain."""
+    catalog = _build_fake_catalog()
+    # 'linkedin' muncul di wisprflow (df=1), tapi 'composio' dan 'search' keduanya cocok pada COMPOSIO_SEARCH_TOOLS
+    hits = search_catalog(catalog, "composio linkedin search", limit=5)
+    names = [h.name for h in hits]
+    assert "mcp__composio__COMPOSIO_SEARCH_TOOLS" in names
+
+
+def test_relevance_floor_still_blocks_incidental_single_term_matches_on_long_queries():
+    """Pastikan perbaikan tidak merusak TestRelevanceFloor: query panjang (>=4 answerable terms)
+    yang hanya cocok 1 kata per dokumen tetap harus ditolak."""
+    catalog = _build_fake_catalog()
+    hits = search_catalog(catalog, "open shell snippet execute analysis", limit=5)
+    assert hits == []

@@ -1,0 +1,10 @@
+{
+  "upstream_repo": "/home/biezz/.hermes/hermes-agent",
+  "pinned_commit_sha": "b200f5bc60e31588ba2cb60e288029c4a54ba5fa",
+  "feature_flag": "tools.tool_search.relaxed_gate (default: true; set false for legacy strict df=0 gate)",
+  "files_tracked": [
+    "tools/tool_search_catalog.py",
+    "tools/tool_search.py"
+  ],
+  "running_hermes_modified": false
+}

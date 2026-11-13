@@ -49,6 +49,6 @@ Terakhir diperbarui: 2026-11-13 (Hari 5 — Setelah Butir A, B, C).
 - [x] Butir A.1 & A.2: Rekonsiliasi hitungan tool, koreksi meta tool, dan `usage.prompt_tokens` Turn 1 (`day5_stepAB_reconcile_and_realworld.py`).
 - [x] Butir B.3 & B.4: Analisis panggilan `tool_search` kosong dan proporsi 4.887 panggilan MCP (`day5_stepAB_reconcile_and_realworld.py`).
 - [x] Butir C.5: Pembersihan ulang dev set (`eval_dev_clean_44.json` & `eval_dev_clean_100.json`), bebas pesan sistem & bebas duplikat dengan test-50 (`day5_stepC_clean_dataset.py`).
-- [ ] Butir D.6: Tulis tes gagal untuk query dengan satu kata `df=0`.
+- [x] Butir D.6: Tulis tes gagal untuk query dengan satu kata `df=0` (`hermes_search_fix/tests/test_gate_token_df0.py`, output gagal disimpan di `benchmarks/sprint0/raw/day5_stepD6_failing_test_output.txt`).
 - [ ] Butir D.7: Perbaiki `_gate_token` (abaikan `df=0` + fallback longgar) di fork/branch terpisah dengan flag & versi di-pin; ukur Recall@1/3/5 dan MRR sebelum/sesudah + 10 sisa kegagalan.
 - [ ] Butir D.8: Cek dan laporkan nilai yang didukung oleh pengaturan `listing`.
