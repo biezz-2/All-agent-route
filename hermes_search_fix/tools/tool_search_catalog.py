@@ -37,6 +37,7 @@ class CatalogEntry:
 
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
+_CAMEL_RE = re.compile(r"([a-z0-9])([A-Z])")
 _thread_local = threading.local()
 
 
@@ -51,9 +52,13 @@ def _stem(token: str) -> str:
 
 
 def _tokenize(text: str) -> list[str]:
-    """Lowercase alphanumeric tokens, Snowball-stemmed (English); shared by the index and
-    query paths so "issues" matches ``create_issue``."""
-    return [_stem(token.lower()) for token in _TOKEN_RE.findall(text)] if text else []
+    """Lowercase alphanumeric tokens, splitting camelCase/snake_case boundaries before
+    Snowball stemming (English); shared by the index and query paths so ``chatId`` and
+    ``chats`` both stem to ``chat``."""
+    if not text:
+        return []
+    expanded = _CAMEL_RE.sub(r"\1 \2", text)
+    return [_stem(token.lower()) for token in _TOKEN_RE.findall(expanded)]
 
 
 def _fn(td: dict[str, Any]) -> dict[str, Any]:
@@ -135,6 +140,30 @@ def _discovery_action_bonus(entry: CatalogEntry) -> float:
     return sum(w for tok, w in _DISCOVERY_ACTION_WEIGHTS.items() if tok in name_toks)
 
 
+def _propagate_server_domain_tokens(catalog: list[CatalogEntry]) -> None:
+    """Propagate server-characteristic domain tokens (present in >=25% and >=2 tools of an
+    MCP server group) across all tools of that server so sibling tools whose short descriptions
+    omit the service noun (e.g. ``mcp__waha__chats_list`` omitting ``WhatsApp``) remain
+    discoverable under the service noun."""
+    by_server: dict[str, list[CatalogEntry]] = {}
+    for entry in catalog:
+        if entry.name.startswith("mcp__"):
+            parts = entry.name.split("__")
+            if len(parts) >= 3:
+                by_server.setdefault(parts[1].lower(), []).append(entry)
+    for srv, entries in by_server.items():
+        if len(entries) < 3:
+            continue
+        srv_tok_counts = Counter(tok for e in entries for tok in set(e._tokens))
+        min_freq = max(2, math.ceil(len(entries) * 0.25))
+        domain_toks = [tok for tok, cnt in srv_tok_counts.items() if cnt >= min_freq and len(tok) >= 4]
+        for entry in entries:
+            existing = set(entry._tokens)
+            for dt in domain_toks:
+                if dt not in existing:
+                    entry._tokens.append(dt)
+
+
 def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
     """Build the deferred-tool catalog from the deferrable subset of tool-defs."""
     catalog: list[CatalogEntry] = []
@@ -152,6 +181,7 @@ def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
             source_name=source_name,
             _tokens=_tokenize(_entry_search_text(td, source_label)),
             _name_tokens=_tokenize(name_words)))
+    _propagate_server_domain_tokens(catalog)
     return catalog
 
 
@@ -267,7 +297,8 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
                    corpus_stats: Optional[_CorpusStats] = None,
                    relaxed_gate: bool = True,
                    name_weight: bool = True,
-                   server_routing: bool = True) -> list[CatalogEntry]:
+                   server_routing: bool = True,
+                   consistent_stemming: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
     Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
@@ -340,15 +371,35 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
 
     if relaxed_gate and answerable and len(scored) < limit:
         admitted_names = {entry.name for _, entry in scored}
-        min_loose = max(2, required_terms) if len(answerable) >= 2 else 1
-        fallback = [
-            (_score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
-            for entry in catalog
-            if entry.name not in admitted_names
-            and sum(1 for t in answerable if t in set(entry._tokens)) >= min_loose
-        ]
-        fallback.sort(key=lambda x: x[0], reverse=True)
-        scored.extend(fallback[:limit - len(scored)])
+        # Pass 1 (consistent_stemming): if strict required_terms > 2 blocked tools that DO carry
+        # the rarest intent token (gate) plus at least one other query token (>=2 tokens total),
+        # admit those gate-bearing multi-token matches before any non-gate fallback.
+        if consistent_stemming and gate is not None and len(answerable) >= 2 and required_terms > 2:
+            gate_fallback = [
+                (_score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
+                for entry in catalog
+                if entry.name not in admitted_names
+                and gate in set(entry._tokens)
+                and sum(1 for t in answerable if t in set(entry._tokens)) >= 2
+            ]
+            gate_fallback.sort(key=lambda x: x[0], reverse=True)
+            for item in gate_fallback:
+                if len(scored) >= limit:
+                    break
+                scored.append(item)
+                admitted_names.add(item[1].name)
+
+        # Pass 2: non-gate multi-term coverage fallback (requires max(2, required_terms))
+        if len(scored) < limit:
+            min_loose = max(2, required_terms) if len(answerable) >= 2 else 1
+            fallback = [
+                (_score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
+                for entry in catalog
+                if entry.name not in admitted_names
+                and sum(1 for t in answerable if t in set(entry._tokens)) >= min_loose
+            ]
+            fallback.sort(key=lambda x: x[0], reverse=True)
+            scored.extend(fallback[:limit - len(scored)])
 
     return [e for _, e in scored[:limit]]
 

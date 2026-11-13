@@ -201,4 +201,33 @@ def test_mechanism_b_server_prefix_routing_prioritizes_named_server():
     assert "mcp__composio__composio_search_tools" in names[:3]
 
 
+def test_mechanism_c_consistent_name_stemming_and_whatsapp_chats():
+    """Hari 6 - Butir 4(c): Stemming konsisten nama tool & parameter (camelCase/snake_case)
+    serta propagasi token domain server pada grup MCP.
+    Query 'whatsapp chats' harus mengembalikan mcp__waha__chats_* di top-5 (bukan hanya sessions_*)."""
+    from hermes_search_fix.tools.tool_search_catalog import build_catalog
+
+    # 1. camelCase parameter/tool name splitting before stemming
+    assert "chat" in _tokenize("chatId")
+
+    # 2. 'whatsapp chats' on WAHA tool group where 'WhatsApp' appears in session tools
+    #    while chat tools only say 'chats' / 'chatId'
+    defs = [
+        _td("mcp__waha__sessions_restart", "Restart WhatsApp session."),
+        _td("mcp__waha__sessions_list", "List all WhatsApp sessions."),
+        _td("mcp__waha__sessions_start", "Start WhatsApp session."),
+        _td("mcp__waha__sessions_stop", "Stop WhatsApp session."),
+        _td("mcp__waha__channels_delete", "Delete WhatsApp channel."),
+        _td("mcp__waha__chats_list", "Get all chats.", {"session": {"type": "string"}}),
+        _td("mcp__waha__chats_get_messages", "Get messages in a chat.", {"chatId": {"type": "string"}}),
+        _td("mcp__waha__chats_overview", "Get chats overview.", {"session": {"type": "string"}}),
+    ]
+    catalog = build_catalog(defs)
+    results = search_catalog(catalog, "whatsapp chats", limit=5)
+    names = [r.name for r in results]
+    assert "mcp__waha__chats_list" in names
+    assert "mcp__waha__chats_get_messages" in names
+
+
+
 
