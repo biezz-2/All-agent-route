@@ -20,30 +20,7 @@ DEV_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_100.json")
 TEST_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_test_50.json")
 SAMPLES_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_20_samples_review.md")
 
-SECRET_PATTERNS = [
-    (r"sk-[a-zA-Z0-9_-]{20,}", "[REDACTED_OPENAI_KEY]"),
-    (r"ghp_[a-zA-Z0-9]{20,}", "[REDACTED_GITHUB_KEY]"),
-    (r"github_pat_[a-zA-Z0-9_-]{20,}", "[REDACTED_GITHUB_PAT]"),
-    (r"sbp_[a-zA-Z0-9]{20,}", "[REDACTED_SUPABASE_KEY]"),
-    (r"ey[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}", "[REDACTED_JWT]"),
-    (r"(Bearer\s+)[a-zA-Z0-9_.-]{16,}", r"\1[REDACTED_BEARER_TOKEN]"),
-    (r"(password\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED_PASSWORD]", re.IGNORECASE),
-    (r"(secret\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED_SECRET]", re.IGNORECASE),
-    (r"(api[-_]?key\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED_APIKEY]", re.IGNORECASE)
-]
-
-def redact_secrets(text: str) -> str:
-    if not text:
-        return ""
-    redacted = text
-    for item in SECRET_PATTERNS:
-        if len(item) == 3:
-            pat, repl, flags = item
-            redacted = re.sub(pat, repl, redacted, flags=flags)
-        else:
-            pat, repl = item
-            redacted = re.sub(pat, repl, redacted)
-    return redacted
+from redactor import redact_text as redact_secrets
 
 def is_valid_user_prompt(text: str) -> bool:
     if not text or len(text.strip()) < 8:

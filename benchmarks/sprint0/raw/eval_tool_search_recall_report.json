@@ -35,7 +35,7 @@
     },
     {
       "id": 102039,
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
       "language": "id",
       "source": "user_prompt",
       "targets": [
@@ -73,7 +73,7 @@
     },
     {
       "id": 74147,
-      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "query": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
       "language": "en",
       "source": "user_prompt",
       "targets": [
@@ -83,7 +83,7 @@
     },
     {
       "id": 90913,
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah sudah selesai?",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] apakah sudah selesai?",
       "language": "id",
       "source": "user_prompt",
       "targets": [

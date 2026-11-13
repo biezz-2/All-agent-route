@@ -190,7 +190,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[lucifiz] lalu untuk di simulai medis osial di project ini https://mirofish.biezz.my.id/simulation/sim_b839625f8ac2 apakah udah ada semua simulais media sosial ini?\nInstagram\nGini\n0.63\n\n\ud83d\udcbc\n\u03b1 1.60\nLinkedIn\nGini\n0.46\n\n\ud83e\udd16\n\u03b1 1.80\nReddit\nGini\n0.39\n\n\ud83e\uddf5\n\u03b1 1.40",
+      "query": "[lucifiz] lalu untuk di simulai medis osial di project ini https://mirofish.biezz.my.id/simulation/sim_b839625f8ac2 apakah udah ada semua simulais media sosial ini?\nInstagram\nGini\n0.63\n\n💼\nα 1.60\nLinkedIn\nGini\n0.46\n\n🤖\nα 1.80\nReddit\nGini\n0.39\n\n🧵\nα 1.40",
       "target_tools": [
         "mcp__mirofish__get_simulation_report",
         "mcp__mirofish__fetch_simulation_stream"
@@ -273,7 +273,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] sudah coba cek lagi",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] sudah coba cek lagi",
       "target_tools": [
         "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS"
       ],
@@ -293,7 +293,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[System note: The previous turn was interrupted by a gateway shutdown; the gateway is now back online. Any restart/shutdown command in the history has already run \u2014 do NOT re-execute or verify it. Address the user's NEW message below FIRST and focus ",
+      "query": "[System note: The previous turn was interrupted by a gateway shutdown; the gateway is now back online. Any restart/shutdown command in the history has already run — do NOT re-execute or verify it. Address the user's NEW message below FIRST and focus ",
       "target_tools": [
         "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
       ],
@@ -344,7 +344,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[lucifiz] REMOVED_PHONE_ID itu Nomor saya",
+      "query": "[lucifiz] [REDACTED_PHONE_62] itu Nomor saya",
       "target_tools": [
         "mcp__waha__sessions_list",
         "mcp__waha__send_text"
@@ -405,7 +405,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Thread context \u2014 prior messages in this thread (not yet in conversation history):]\n[assistant] :arrow_right_hook: Redirected current run. I'll adjust using your correction.\n[assistant] :warning: Hermes is shutting down \u2014 your current task will be in",
+      "query": "[Thread context — prior messages in this thread (not yet in conversation history):]\n[assistant] :arrow_right_hook: Redirected current run. I'll adjust using your correction.\n[assistant] :warning: Hermes is shutting down — your current task will be in",
       "target_tools": [
         "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS"
       ],
@@ -415,7 +415,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
       "target_tools": [
         "mcp__github_biezz_2__list_pull_requests",
         "mcp__jules__create_session"
@@ -457,7 +457,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] *lalu ingatkan 1 hari sebelum acara tersebut*",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] *lalu ingatkan 1 hari sebelum acara tersebut*",
       "target_tools": [
         "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS",
         "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"

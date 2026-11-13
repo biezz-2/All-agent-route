@@ -12,7 +12,7 @@
 | 6 | `eval-033` | [Triggering message id: `1559148867835011122` — use as `message_id` for reply/react/pin via the disc... | `mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS`, `mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL`, `terminal`, `tool_call` | MCP + Native |
 | 7 | `eval-030` | [lucifiz] yasudah kalau begitu analisis secara lengkap, komprehensif, dan juga mendetail agar kamu t... | `delegate_task`, `mcp__jules__create_session`, `mcp__langgraph_memory__lgp_kanban_create_board`, `mcp__langgraph_memory__lgp_kanban_create_card` (+7 lainnya) | MCP + Native |
 | 8 | `eval-016` | Uji end-to-end API dispatch Ruang, validasi keamanan payload, verifikasi kanban task lifecycle, dan ... | `read_file`, `search_files`, `terminal` | Native Only |
-| 9 | `eval-093` | [Attabi | Slack user REMOVED_SLACK_MENTION] analisis PR yang open di repo _biezz-2/OSIS-SMAIT-FI-WEBSITE-WI... | `mcp__github_biezz_2__get_pull_request_files`, `mcp__github_biezz_2__list_pull_requests`, `read_file` | MCP + Native |
+| 9 | `eval-093` | [Attabi | Slack user [REDACTED_SLACK_USER_ID]] analisis PR yang open di repo _biezz-2/OSIS-SMAIT-FI-WEBSITE-WI... | `mcp__github_biezz_2__get_pull_request_files`, `mcp__github_biezz_2__list_pull_requests`, `read_file` | MCP + Native |
 | 10 | `eval-025` | [lucifiz] ya silahkan tambahkan semua poin diatas | `delegate_task`, `mcp__langgraph_memory__lgp_kanban_create_card`, `tool_describe` | MCP + Native |
 | 11 | `eval-041` | [lucifiz] [ASYNC DELEGATION BATCH COMPLETE — deleg_1502cbc0] A background fan-out unit you dispatche... | `read_file`, `tool_describe` | Native Only |
 | 12 | `eval-096` | [lucifiz] lalu apakah website osis dan juga dashboard nya sudah menyala? | `terminal` | Native Only |

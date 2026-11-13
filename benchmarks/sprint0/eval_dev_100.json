@@ -16,7 +16,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] apakah vurn yabg ditemukan dari 10 hari yang lalu di repo osis-smaitfi-website-with-cms Sudah di perbaiki? jika belum Maka delegasiman ke 10 subagent Jules.",
       "target_tools": [
         "mcp__langgraph_memory__memory_recall",
         "mcp__jules__list_sessions",
@@ -58,7 +58,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "query": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
       "target_tools": [
         "mcp__jules__get_session_state"
       ],
@@ -68,7 +68,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] apakah sudah selesai?",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] apakah sudah selesai?",
       "target_tools": [
         "mcp__jules__get_session_state"
       ],
@@ -180,7 +180,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "apakah kamu terhubung dengan discord akun saya? jika iya apakah kamu bis amanage server saya ini? https://REMOVED_DISCORD_INVITE",
+      "query": "apakah kamu terhubung dengan discord akun saya? jika iya apakah kamu bis amanage server saya ini? [REDACTED_DISCORD_INVITE]",
       "target_tools": [
         "mcp__composio__COMPOSIO_SEARCH_TOOLS"
       ],
@@ -200,7 +200,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] saya sudah buat PAT nya ini setup di jules REMOVED_GITHUB_PAT",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] saya sudah buat PAT nya ini setup di jules [REDACTED_GITHUB_PAT]",
       "target_tools": [
         "mcp__jules__send_reply_to_session"
       ],
@@ -210,7 +210,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
+      "query": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. ",
       "target_tools": [
         "mcp__mirofish__query_graph_insights",
         "mcp__mirofish__get_job_status"
@@ -231,7 +231,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] review PR yang paling critical",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] review PR yang paling critical",
       "target_tools": [
         "mcp__github_biezz_2__get_pull_request_files"
       ],
@@ -313,7 +313,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION]",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]]",
       "target_tools": [
         "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS",
         "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
@@ -354,7 +354,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] review PR yang paling critical",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] review PR yang paling critical",
       "target_tools": [
         "mcp__github_biezz_2__list_pull_requests"
       ],
@@ -364,7 +364,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu cek apakah jules masih menggunakan github action cloud, bukan yang di server saya? jika belum maka setup. lalu saya ingin agar semua yang gagal dijalankan di github action maka jalankan di github action yang ",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] lalu cek apakah jules masih menggunakan github action cloud, bukan yang di server saya? jika belum maka setup. lalu saya ingin agar semua yang gagal dijalankan di github action maka jalankan di github action yang ",
       "target_tools": [
         "mcp__jules__get_session_state"
       ],
@@ -374,7 +374,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] lalu analisi ssemua PR yang belum terimplementasi kemudian kirim ke jules untuk diperbaiki. analisis semua PR yang ada lalu kirim ke jukles untuk diperbaiki lebih lanjut. kamu bisa menjalankan beberapa session jul",
       "target_tools": [
         "mcp__github_biezz_2__list_pull_requests"
       ],
@@ -384,7 +384,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] analisis PR yang open di repo _biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS_ , lalu apakah vurn/enchancement sudah di implementasikan?",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] analisis PR yang open di repo _biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS_ , lalu apakah vurn/enchancement sudah di implementasikan?",
       "target_tools": [
         "mcp__github_biezz_2__list_pull_requests"
       ],
@@ -404,7 +404,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: Your final response will be automatically delivered to the user \u2014 do NOT use send_message or try to deliver the output yourself. Just produce your report/output as your final response and",
+      "query": "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: Your final response will be automatically delivered to the user — do NOT use send_message or try to deliver the output yourself. Just produce your report/output as your final response and",
       "target_tools": [
         "mcp__langgraph_memory__lgp_kanban_get_board"
       ],
@@ -557,7 +557,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[Attabi | Slack user REMOVED_SLACK_MENTION] Sudah sampai mana progressnya",
+      "query": "[Attabi | Slack user [REDACTED_SLACK_USER_ID]] Sudah sampai mana progressnya",
       "target_tools": [
         "mcp__jules__get_session_state"
       ],
@@ -567,7 +567,7 @@
     },
     {
       "source": "user_prompt",
-      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/doc_9c624323857f_message.txt]\n\n[lucifiz] [Content of message.txt]:\nInky\r\nAPP\r\n \u2014 13:57\r\nStatus Board & ",
+      "query": "[The user sent a text document: 'message.txt'. Its content has been included below. The file is also saved at: /home/biezz/.hermes/cache/documents/doc_9c624323857f_message.txt]\n\n[lucifiz] [Content of message.txt]:\nInky\r\nAPP\r\n — 13:57\r\nStatus Board & ",
       "target_tools": [
         "mcp__jules__list_sessions"
       ],
