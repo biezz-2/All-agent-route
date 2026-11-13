@@ -140,3 +140,13 @@ def test_relevance_floor_still_blocks_incidental_single_term_matches_on_long_que
     catalog = _build_fake_catalog()
     hits = search_catalog(catalog, "open shell snippet execute analysis", limit=5)
     assert hits == []
+
+
+def test_relaxed_gate_flag_can_restore_legacy_behavior():
+    """Pastikan flag relaxed_gate=False mengembalikan perilaku legacy yang ketat."""
+    catalog = _build_fake_catalog()
+    hits_legacy = search_catalog(catalog, "9router web url", limit=3, relaxed_gate=False)
+    assert hits_legacy == []
+    hits_relaxed = search_catalog(catalog, "9router web url", limit=3, relaxed_gate=True)
+    assert len(hits_relaxed) > 0 and hits_relaxed[0].name == "mcp__searxng__web_url_read"
+

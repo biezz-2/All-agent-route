@@ -142,15 +142,24 @@ def _corpus_stats(catalog: list[CatalogEntry]) -> _CorpusStats:
     return doc_lengths, avg_dl, dict(doc_freq), len(catalog)
 
 
-def _gate_token(query_tokens: list[str], doc_freq: dict[str, int], n_docs: int) -> str:
+def _gate_token(query_tokens: list[str], doc_freq: dict[str, int], n_docs: int, *,
+                ignore_df0: bool = True) -> Optional[str]:
     """The query token with the highest IDF: the word that names the intent. ``send``,
     ``read``, ``create`` sit in dozens of tool documents and separate nothing; ``gmail``,
     ``github``, ``incident`` sit in a few and separate everything. A document without this
-    token answered a different question, however many common tokens it shares."""
+    token answered a different question, however many common tokens it shares.
+
+    When ``ignore_df0=True`` (default), tokens absent from the catalog (df=0, e.g. project
+    names, foreign words, or typos) are ignored when selecting the gate token so a single
+    out-of-vocabulary word does not zero out the entire result set."""
+    candidates = [t for t in query_tokens if doc_freq.get(t, 0) > 0] if ignore_df0 else query_tokens
+    if not candidates:
+        return None
+
     def _idf(token: str) -> float:
         df = doc_freq.get(token, 0)
         return math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
-    return max(query_tokens, key=_idf)
+    return max(candidates, key=_idf)
 
 
 # Relevance floor. The rarest-token gate stops queries whose intent word no tool carries; it
@@ -174,21 +183,22 @@ def _required_term_coverage(answerable_term_count: int) -> int:
 
 
 def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
-                   corpus_stats: Optional[_CorpusStats] = None) -> list[CatalogEntry]:
+                   corpus_stats: Optional[_CorpusStats] = None,
+                   relaxed_gate: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
-    Admission is by the query's rarest token (:func:`_gate_token`), not by ``score > 0``:
+    Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
     BM25 is additive over the tokens a document shares with the query, so on a large catalog
-    ``score > 0`` admits one-token matches and fills every slot with them (measured: "send
-    gmail email" returned 5 incident tools that only shared ``email``). A token no document
-    carries admits nothing; the caller's empty-group hint tells the model to retry without it.
-    Long queries additionally need :func:`_required_term_coverage` of their answerable terms."""
+    ``score > 0`` admits one-token matches and fills every slot with them. When ``relaxed_gate``
+    is enabled (default), ``df=0`` tokens are ignored by ``_gate_token`` and if strict gate
+    admission is empty or underfills ``limit``, a multi-term coverage fallback admits documents
+    matching ``max(2, required_terms)`` answerable query tokens."""
     query_tokens = _tokenize(query) if catalog and limit > 0 else []
     if not query_tokens:
         return []
     corpus_stats = corpus_stats or _corpus_stats(catalog)
     doc_freq = corpus_stats[2]
-    gate = _gate_token(query_tokens, doc_freq, corpus_stats[3])
+    gate = _gate_token(query_tokens, doc_freq, corpus_stats[3], ignore_df0=relaxed_gate)
     answerable = {t for t in query_tokens if doc_freq.get(t, 0) > 0}
     required_terms = _required_term_coverage(len(answerable))
     exact_name = query.strip().lower()
@@ -197,6 +207,8 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
         """Carries the intent word AND enough of the answerable terms (exact name is exempt)."""
         if entry.name.lower() == exact_name:
             return True
+        if gate is None:
+            return False
         tokens = set(entry._tokens)
         return gate in tokens and sum(1 for t in answerable if t in tokens) >= required_terms
 
@@ -205,6 +217,19 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
          else _bm25_score(query_tokens, entry._tokens, *corpus_stats), entry)
         for entry in catalog if _admitted(entry)]
     scored.sort(key=lambda x: x[0], reverse=True)
+
+    if relaxed_gate and answerable and len(scored) < limit:
+        admitted_names = {entry.name for _, entry in scored}
+        min_loose = max(2, required_terms) if len(answerable) >= 2 else 1
+        fallback = [
+            (_bm25_score(query_tokens, entry._tokens, *corpus_stats), entry)
+            for entry in catalog
+            if entry.name not in admitted_names
+            and sum(1 for t in answerable if t in set(entry._tokens)) >= min_loose
+        ]
+        fallback.sort(key=lambda x: x[0], reverse=True)
+        scored.extend(fallback[:limit - len(scored)])
+
     return [e for _, e in scored[:limit]]
 
 

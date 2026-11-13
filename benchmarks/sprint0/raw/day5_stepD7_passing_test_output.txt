@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.9, pytest-9.2.0, pluggy-1.7.0 -- /home/biezz/.hermes/installs/f1de9c47eba11578/environments/2789ac99a97c44c086794f11a64bbba9/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/biezz/Documents/Project/coding/All-Agent-Route
+plugins: anyio-4.15.1
+collecting ... collected 4 items
+
+hermes_search_fix/tests/test_gate_token_df0.py::test_query_with_single_df0_word_still_returns_results PASSED [ 25%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_loose_fallback_when_rarest_token_is_incidental_in_another_tool PASSED [ 50%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_relevance_floor_still_blocks_incidental_single_term_matches_on_long_queries PASSED [ 75%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_relaxed_gate_flag_can_restore_legacy_behavior PASSED [100%]
+
+============================== 4 passed in 0.07s ===============================
