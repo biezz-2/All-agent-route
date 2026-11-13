@@ -175,3 +175,30 @@ def test_mechanism_a_name_weight_ranks_exact_and_name_match_first():
     assert names[0] == "mcp__composio__composio_search_tools"
 
 
+def test_mechanism_b_server_prefix_routing_prioritizes_named_server():
+    """Hari 6 - Butir 4(b): Routing awalan server.
+    Query yang diawali nama server seperti 'composio social media' harus mengutamakan
+    tool milik server 'composio', bukan dikalahkan oleh tool 'canva' yang kebetulan
+    memuat kata 'social' dan 'media' di deskripsinya."""
+    from hermes_search_fix.tools.tool_search_catalog import build_catalog
+
+    defs = [
+        _td("mcp__canva__generate_image", "Generate image for social media posts and banners."),
+        _td("mcp__canva__create_design", "Create social media design templates."),
+        _td("mcp__composio__composio_submit_feedback", "Submit feedback to Composio platform."),
+        _td("mcp__composio__composio_wait_for_connections", "Wait for OAuth connection in Composio."),
+        _td("mcp__composio__composio_manage_skill", "Manage skill in Composio."),
+        _td("mcp__composio__composio_use_skill", "Use skill in Composio."),
+        _td("mcp__composio__composio_remote_workbench", "Run remote python workbench in Composio."),
+        _td("mcp__composio__composio_search_tools", "Search and discover tools across connected external apps."),
+        _td("mcp__composio__composio_get_tool_schemas", "Get input/output JSON schemas for tools in Composio."),
+    ]
+    catalog = build_catalog(defs)
+    results = search_catalog(catalog, "composio social media", limit=5)
+    names = [r.name for r in results]
+    assert len(names) > 0
+    assert names[0].startswith("mcp__composio__")
+    assert "mcp__composio__composio_search_tools" in names[:3]
+
+
+

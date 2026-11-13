@@ -107,6 +107,34 @@ def _entry_name_tokens(entry: CatalogEntry) -> list[str]:
     return _tokenize(clean_name)
 
 
+def _entry_server_tokens(entry: CatalogEntry) -> set[str]:
+    """Return tokenized MCP server prefix tokens (e.g. mcp__github_biezz_2__... -> {'github', 'biezz', '2'})."""
+    if entry.name.startswith("mcp__"):
+        parts = entry.name.split("__")
+        if len(parts) >= 3:
+            return set(_tokenize(re.sub(r"[_.:-]+", " ", parts[1])))
+    if entry.source_name:
+        return set(_tokenize(re.sub(r"[_.:-]+", " ", entry.source_name.removeprefix("mcp-"))))
+    return set()
+
+
+_DISCOVERY_ACTION_WEIGHTS = {
+    "search": 3.0,
+    "schema": 2.2,
+    "get": 1.8,
+    "list": 1.8,
+    "execut": 1.5,
+    "manag": 1.2,
+}
+
+
+def _discovery_action_bonus(entry: CatalogEntry) -> float:
+    """Small structural tie-breaker favoring discovery/read/execute tools within a server
+    when the query names a server plus an external sub-topic not in local tool descriptions."""
+    name_toks = set(_entry_name_tokens(entry))
+    return sum(w for tok, w in _DISCOVERY_ACTION_WEIGHTS.items() if tok in name_toks)
+
+
 def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
     """Build the deferred-tool catalog from the deferrable subset of tool-defs."""
     catalog: list[CatalogEntry] = []
@@ -238,7 +266,8 @@ def _score_entry_with_name_weight(entry: CatalogEntry, query_tokens: list[str],
 def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
                    corpus_stats: Optional[_CorpusStats] = None,
                    relaxed_gate: bool = True,
-                   name_weight: bool = True) -> list[CatalogEntry]:
+                   name_weight: bool = True,
+                   server_routing: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
     Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
@@ -274,6 +303,40 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
          else _score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
         for entry in catalog if _admitted(entry)]
     scored.sort(key=lambda x: x[0], reverse=True)
+
+    if relaxed_gate and server_routing and query_tokens:
+        prefix_tok = query_tokens[0]
+        server_entries = [e for e in catalog if prefix_tok in _entry_server_tokens(e)]
+        if server_entries:
+            rest_answerable = {t for t in query_tokens[1:] if t != prefix_tok and doc_freq.get(t, 0) > 0}
+            matching_srv = [e for e in server_entries if set(e._tokens) & rest_answerable]
+            if matching_srv:
+                routed = [
+                    (
+                        float("inf") if _is_exact_name_match(e, exact_name, q_token_set, name_weight=name_weight)
+                        else (
+                            100.0
+                            + 10.0 * len(set(e._tokens) & rest_answerable)
+                            + _score_entry_with_name_weight(e, query_tokens, corpus_stats, name_weight=name_weight)
+                            + _discovery_action_bonus(e)
+                        ),
+                        e,
+                    )
+                    for e in matching_srv
+                ]
+            else:
+                routed = [
+                    (
+                        100.0
+                        + _score_entry_with_name_weight(e, query_tokens, corpus_stats, name_weight=name_weight)
+                        + 5.0 * _discovery_action_bonus(e),
+                        e,
+                    )
+                    for e in server_entries
+                ]
+            routed.sort(key=lambda x: x[0], reverse=True)
+            routed_names = {e.name for _, e in routed}
+            scored = routed + [(s, e) for s, e in scored if e.name not in routed_names]
 
     if relaxed_gate and answerable and len(scored) < limit:
         admitted_names = {entry.name for _, entry in scored}
