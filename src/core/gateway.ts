@@ -81,6 +81,7 @@ export class GatewayCore {
   private db: Database.Database;
   private retrieval: HybridRetrievalEngine;
   private governor: OutputGovernor;
+  private auditFailures = 0;
 
   constructor(db: Database.Database) {
     this.db = db;
@@ -175,6 +176,14 @@ export class GatewayCore {
         );
 
       if (isEnabled) this.reloadIndex();
+      this.logAudit({
+        client_id: 'system',
+        tool_id: toolId,
+        action_tier: 'ADMIN',
+        args: { name: tool.name, hash, tier: assignedTier, auto_approve: !!options.autoApprove },
+        status: 'REGISTERED',
+        latency_ms: 0,
+      });
       return { toolId, status, hash };
     }
 
@@ -299,6 +308,14 @@ export class GatewayCore {
       );
 
     this.reloadIndex();
+    this.logAudit({
+      client_id: 'system',
+      tool_id: toolId,
+      action_tier: 'ADMIN',
+      args: { old_hash: existing.approved_hash, new_hash: hash },
+      status: 'RUG_PULL_DETECTED',
+      latency_ms: 0,
+    });
     return { toolId, status, hash };
   }
 
@@ -352,6 +369,14 @@ export class GatewayCore {
       .run(tierToSet, canonicalToolId);
 
     this.reloadIndex();
+    this.logAudit({
+      client_id: 'system',
+      tool_id: toolId,
+      action_tier: 'ADMIN',
+      args: { approved_hash: hashToApprove, tier: tierToSet },
+      status: 'APPROVED',
+      latency_ms: 0,
+    });
   }
 
   /**
@@ -494,6 +519,14 @@ export class GatewayCore {
     return this.governor.readArtifact(id, offset, limit);
   }
 
+  /**
+   * Number of audit log writes that failed to persist (serialization or DB error).
+   * Fail-closed observability: callers/tests can assert this stays 0 in healthy runs.
+   */
+  public getAuditFailureCount(): number {
+    return this.auditFailures;
+  }
+
   private logAudit(entry: {
     client_id: string;
     tool_id: string;
@@ -505,9 +538,25 @@ export class GatewayCore {
     artifact_id?: string;
   }): void {
     const id = crypto.randomUUID();
-    const argsJson = JSON.stringify(entry.args);
-    const argsHash = crypto.createHash('sha256').update(argsJson, 'utf8').digest('hex');
-    const maskedArgsJson = JSON.stringify(maskSensitiveArgs(entry.args));
+    let status = entry.status;
+    let argsHash: string;
+    let maskedArgsJson: string;
+
+    // Serialization MUST happen inside a guarded block: circular refs, BigInt,
+    // or toJSON() throwing would otherwise escape before the DB try/catch.
+    try {
+      const argsJson = JSON.stringify(entry.args);
+      argsHash = crypto.createHash('sha256').update(argsJson, 'utf8').digest('hex');
+      maskedArgsJson = JSON.stringify(maskSensitiveArgs(entry.args));
+    } catch (serErr: unknown) {
+      this.auditFailures++;
+      const serMsg = serErr instanceof Error ? serErr.message : String(serErr);
+      console.error(`[omnigate:audit] args serialization failed for tool '${entry.tool_id}' (status=${entry.status}): ${serMsg}`);
+      // Still persist a degraded row so the event is not silently lost.
+      argsHash = '[unserializable-args]';
+      maskedArgsJson = JSON.stringify({ audit_error: 'args_not_serializable', detail: serMsg });
+      status = `${entry.status}:AUDIT_SERIALIZE_FAIL`;
+    }
 
     try {
       this.db
@@ -524,13 +573,17 @@ export class GatewayCore {
           entry.action_tier,
           argsHash,
           maskedArgsJson,
-          entry.status,
+          status,
           entry.latency_ms,
           entry.output_chars || 0,
           entry.artifact_id || null
         );
-    } catch {
-      // prevent audit log insertion failure from breaking tool execution
+    } catch (dbErr: unknown) {
+      // Audit persistence must never break tool execution, but failures are
+      // no longer silent: counted + surfaced on stderr for operators.
+      this.auditFailures++;
+      const dbMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
+      console.error(`[omnigate:audit] failed to persist audit log for tool '${entry.tool_id}' (status=${entry.status}): ${dbMsg}`);
     }
   }
 }
