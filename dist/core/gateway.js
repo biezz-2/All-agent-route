@@ -131,10 +131,20 @@ export class GatewayCore {
      * @param allowedTier 0 = invoke_read, 1 = invoke_write, 2 = invoke_destructive
      */
     async executeTool(allowedTier, serverId, toolName, args, executorFn, clientId = 'system') {
-        const toolId = `${serverId}::${toolName}`;
-        const tool = this.db.prepare('SELECT * FROM tools WHERE id = ? AND is_enabled = 1').get(toolId);
-        if (!tool) {
+        const cleanedServer = serverId.trim();
+        const cleanedTool = toolName.trim();
+        // Verify server and tool name do not contain traversal or separator injection
+        if (!cleanedServer || !cleanedTool || cleanedServer.includes('::') || cleanedTool.includes('::')) {
+            throw new Error(`E_INVALID_IDENTIFIER: Server ID and tool name must not contain '::' or be empty.`);
+        }
+        const toolId = `${cleanedServer}::${cleanedTool}`;
+        const tool = this.db.prepare('SELECT tier, is_enabled, status FROM tools WHERE id = ?').get(toolId);
+        if (!tool || tool.is_enabled !== 1 || tool.status !== 'ACTIVE') {
             throw new Error(`E_TOOL_NOT_FOUND: Tool '${toolId}' is not registered, not approved, or disabled.`);
+        }
+        // Fail-Closed: tier MUST be strictly a defined ToolTier (0, 1, or 2) from DB
+        if (tool.tier === undefined || tool.tier === null || ![0, 1, 2].includes(tool.tier)) {
+            throw new Error(`E_SECURITY_UNDEFINED_TIER: Tool '${toolId}' has no valid tier defined. Execution blocked.`);
         }
         // Fail-Closed Tier Verification
         if (tool.tier > allowedTier) {
