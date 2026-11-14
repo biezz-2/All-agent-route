@@ -10,6 +10,43 @@ import {
 } from './security.js';
 import crypto from 'node:crypto';
 
+/**
+ * Canonical identifier rules (fail-closed, applied consistently to
+ * register / describe / approve / execute):
+ * - each component: 1-128 chars, charset [A-Za-z0-9._-], must start
+ *   with an alphanumeric, and MUST NOT contain whitespace or '::'
+ * - composite tool IDs use exactly one '::' separator
+ *
+ * Identifiers are NEVER silently trimmed: any deviation is rejected
+ * with E_INVALID_IDENTIFIER so authorization and dispatch always
+ * operate on the exact same canonical values.
+ */
+const IDENTIFIER_COMPONENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+function assertIdentifierComponent(value: string, label: string): string {
+  if (typeof value !== 'string' || !IDENTIFIER_COMPONENT_PATTERN.test(value)) {
+    throw new Error(
+      `E_INVALID_IDENTIFIER: ${label} must be 1-128 chars matching [A-Za-z0-9._-] ` +
+        `(start alphanumeric, no whitespace, no '::'). Got: ${JSON.stringify(value)}`
+    );
+  }
+  return value;
+}
+
+function parseToolId(toolId: string): { serverId: string; toolName: string } {
+  if (typeof toolId !== 'string') {
+    throw new Error(`E_INVALID_IDENTIFIER: Tool ID must be a string. Got: ${JSON.stringify(toolId)}`);
+  }
+  const parts = toolId.split('::');
+  if (parts.length !== 2) {
+    throw new Error(`E_INVALID_IDENTIFIER: Tool ID must be in 'server::tool' format (exactly one '::'). Got: ${JSON.stringify(toolId)}`);
+  }
+  return {
+    serverId: assertIdentifierComponent(parts[0], 'server ID'),
+    toolName: assertIdentifierComponent(parts[1], 'tool name'),
+  };
+}
+
 export interface ToolRecord {
   id: string;
   server_id: string;
@@ -71,7 +108,9 @@ export class GatewayCore {
     tool: ToolDefinition,
     options: { tier?: ToolTier; isPinned?: boolean; autoApprove?: boolean } = {}
   ): { toolId: string; status: string; hash: string } {
-    const toolId = `${serverId}::${tool.name}`;
+    const canonicalServerId = assertIdentifierComponent(serverId, 'server ID');
+    const canonicalToolName = assertIdentifierComponent(tool.name, 'tool name');
+    const toolId = `${canonicalServerId}::${canonicalToolName}`;
     const hash = computeCanonicalToolHash(tool);
     const compactDesc = extractCompactDescription(tool.description);
     const schemaJson = JSON.stringify(tool.inputSchema || {});
@@ -97,8 +136,8 @@ export class GatewayCore {
         `)
         .run(
           toolId,
-          serverId,
-          tool.name,
+          canonicalServerId,
+          canonicalToolName,
           tool.description || '',
           compactDesc,
           schemaJson,
@@ -143,9 +182,11 @@ export class GatewayCore {
    * Approve tool changes explicitly (Admin action)
    */
   public approveTool(toolId: string, assignedTier?: ToolTier): void {
-    const existing = this.db.prepare('SELECT * FROM tools WHERE id = ?').get(toolId) as ToolRecord | undefined;
+    const { serverId: canonicalServerId, toolName: canonicalToolName } = parseToolId(toolId);
+    const canonicalToolId = `${canonicalServerId}::${canonicalToolName}`;
+    const existing = this.db.prepare('SELECT * FROM tools WHERE id = ?').get(canonicalToolId) as ToolRecord | undefined;
     if (!existing) {
-      throw new Error(`Tool '${toolId}' not found.`);
+      throw new Error(`Tool '${canonicalToolId}' not found.`);
     }
 
     const hashToApprove = existing.pending_hash || existing.approved_hash;
@@ -163,7 +204,7 @@ export class GatewayCore {
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `)
-      .run(hashToApprove, tierToSet, toolId);
+      .run(hashToApprove, tierToSet, canonicalToolId);
 
     this.reloadIndex();
   }
@@ -179,9 +220,11 @@ export class GatewayCore {
    * Describe tool schema on demand
    */
   public describeTool(toolId: string): { id: string; name: string; serverId: string; description: string; schema: unknown; tier: number } {
-    const row = this.db.prepare('SELECT * FROM tools WHERE id = ? AND is_enabled = 1').get(toolId) as ToolRecord | undefined;
+    const { serverId: canonicalServerId, toolName: canonicalToolName } = parseToolId(toolId);
+    const canonicalToolId = `${canonicalServerId}::${canonicalToolName}`;
+    const row = this.db.prepare('SELECT * FROM tools WHERE id = ? AND is_enabled = 1').get(canonicalToolId) as ToolRecord | undefined;
     if (!row) {
-      throw new Error(`Tool '${toolId}' not found or inactive.`);
+      throw new Error(`Tool '${canonicalToolId}' not found or inactive.`);
     }
 
     return {
@@ -207,15 +250,13 @@ export class GatewayCore {
     executorFn: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
     clientId: string = 'system'
   ): Promise<TruncationResult> {
-    const cleanedServer = serverId.trim();
-    const cleanedTool = toolName.trim();
+    // Canonical identifiers: strict validation, NEVER silently trimmed.
+    // Authorization lookup and executor dispatch use the same canonical
+    // values, eliminating the dispatch/authorization divergence.
+    const canonicalServerId = assertIdentifierComponent(serverId, 'server ID');
+    const canonicalToolName = assertIdentifierComponent(toolName, 'tool name');
 
-    // Verify server and tool name do not contain traversal or separator injection
-    if (!cleanedServer || !cleanedTool || cleanedServer.includes('::') || cleanedTool.includes('::')) {
-      throw new Error(`E_INVALID_IDENTIFIER: Server ID and tool name must not contain '::' or be empty.`);
-    }
-
-    const toolId = `${cleanedServer}::${cleanedTool}`;
+    const toolId = `${canonicalServerId}::${canonicalToolName}`;
     const tool = this.db.prepare('SELECT tier, is_enabled, status FROM tools WHERE id = ?').get(toolId) as
       | { tier: number; is_enabled: number; status: string }
       | undefined;
@@ -252,7 +293,7 @@ export class GatewayCore {
     let status = 'SUCCESS';
 
     try {
-      rawOutput = await executorFn(serverId, toolName, args);
+      rawOutput = await executorFn(canonicalServerId, canonicalToolName, args);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logAudit({
