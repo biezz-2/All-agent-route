@@ -90,3 +90,87 @@ test('Output Governor: Truncates content over 12000 chars and saves artifact', a
   assert.equal(chunk.content.length, 500);
   assert.equal(chunk.totalChars, 25000);
 });
+
+test('Gateway: executeTool rejects tool when server is DISABLED', async () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport, status) VALUES (?, ?, ?, ?)')
+    .run('disabled-server', 'Disabled Server', 'stdio', 'DISABLED');
+  gateway.registerTool(
+    'disabled-server',
+    { name: 'ping', description: 'Ping.', inputSchema: {} },
+    { tier: 0, autoApprove: true }
+  );
+
+  const mockExecutor = async () => 'should never run';
+  await assert.rejects(
+    () => gateway.executeTool(0, 'disabled-server', 'ping', {}, mockExecutor),
+    /E_SERVER_UNAVAILABLE:.*DISABLED/,
+    'Must reject execution when server status is DISABLED'
+  );
+});
+
+test('Gateway: executeTool rejects tool when server is DEGRADED', async () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport, status) VALUES (?, ?, ?, ?)')
+    .run('degraded-server', 'Degraded Server', 'stdio', 'DEGRADED');
+  gateway.registerTool(
+    'degraded-server',
+    { name: 'ping', description: 'Ping.', inputSchema: {} },
+    { tier: 0, autoApprove: true }
+  );
+
+  const mockExecutor = async () => 'should never run';
+  await assert.rejects(
+    () => gateway.executeTool(0, 'degraded-server', 'ping', {}, mockExecutor),
+    /E_SERVER_UNAVAILABLE:.*DEGRADED/,
+    'Must reject execution when server status is DEGRADED'
+  );
+});
+
+test('Gateway: executeTool rejects tool whose server row is missing (fail-closed)', async () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  // Insert tool WITHOUT a matching servers row. FK enforcement is toggled off
+  // to simulate a corrupted/legacy DB state; the gate must still fail-closed.
+  db.pragma('foreign_keys = OFF');
+  db.prepare(`
+    INSERT INTO tools (id, server_id, name, description_full, description_compact,
+      schema_json, approved_hash, tier, is_enabled, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'ghost-server::ping',
+    'ghost-server',
+    'ping',
+    'Ping.',
+    'Ping.',
+    '{}',
+    'dummyhash',
+    0,
+    1,
+    'ACTIVE'
+  );
+  db.pragma('foreign_keys = ON');
+
+  const mockExecutor = async () => 'should never run';
+  await assert.rejects(
+    () => gateway.executeTool(0, 'ghost-server', 'ping', {}, mockExecutor),
+    /E_SERVER_UNAVAILABLE:.*MISSING/,
+    'Must reject execution when no servers row exists (fail-closed)'
+  );
+
+  // Sanity: an ACTIVE server still executes fine
+  db.prepare('INSERT INTO servers (id, display_name, transport, status) VALUES (?, ?, ?, ?)')
+    .run('active-server', 'Active Server', 'stdio', 'ACTIVE');
+  gateway.registerTool(
+    'active-server',
+    { name: 'ping', description: 'Ping.', inputSchema: {} },
+    { tier: 0, autoApprove: true }
+  );
+  const result = await gateway.executeTool(0, 'active-server', 'ping', {}, async () => 'ok');
+  assert.equal(result.content, 'ok');
+});
