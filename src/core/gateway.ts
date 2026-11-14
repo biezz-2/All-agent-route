@@ -10,6 +10,15 @@ import {
 } from './security.js';
 import crypto from 'node:crypto';
 
+const VALID_TIERS: readonly number[] = [0, 1, 2];
+
+/** Fail-closed tier validation: only ToolTier 0, 1, 2 are permitted. */
+function assertValidTier(tier: unknown, context: string): void {
+  if (typeof tier !== 'number' || !VALID_TIERS.includes(tier)) {
+    throw new Error(`E_SECURITY_UNDEFINED_TIER: ${context} must be a valid tier (0, 1, or 2).`);
+  }
+}
+
 export interface ToolRecord {
   id: string;
   server_id: string;
@@ -76,6 +85,10 @@ export class GatewayCore {
     const compactDesc = extractCompactDescription(tool.description);
     const schemaJson = JSON.stringify(tool.inputSchema || {});
     const annotationsJson = JSON.stringify(tool.annotations || {});
+    // Fail-closed: caller-supplied tier must be a valid ToolTier before any lookup
+    if (options.tier !== undefined) {
+      assertValidTier(options.tier, `options.tier for tool '${toolId}'`);
+    }
     const assignedTier = options.tier !== undefined ? options.tier : 1; // Default fail-closed: 1 (WRITE)
 
     const existing = this.db.prepare('SELECT * FROM tools WHERE id = ?').get(toolId) as ToolRecord | undefined;
@@ -148,6 +161,9 @@ export class GatewayCore {
       throw new Error(`Tool '${toolId}' not found.`);
     }
 
+    if (assignedTier !== undefined) {
+      assertValidTier(assignedTier, `assignedTier for tool '${toolId}'`);
+    }
     const hashToApprove = existing.pending_hash || existing.approved_hash;
     const tierToSet = assignedTier !== undefined ? assignedTier : existing.tier;
 
@@ -207,6 +223,11 @@ export class GatewayCore {
     executorFn: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
     clientId: string = 'system'
   ): Promise<TruncationResult> {
+    // Fail-Closed: allowedTier MUST be a valid ToolTier (0, 1, 2) before any lookup.
+    // NaN / out-of-range / non-number values would make `tool.tier > allowedTier` false
+    // and silently bypass the tier gate.
+    assertValidTier(allowedTier, 'allowedTier');
+
     const cleanedServer = serverId.trim();
     const cleanedTool = toolName.trim();
 

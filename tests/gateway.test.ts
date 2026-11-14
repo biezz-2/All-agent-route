@@ -63,6 +63,110 @@ test('Gateway: Fail-closed tier gate prevents execution on tier violation', asyn
   assert.equal(result.content, 'Success');
 });
 
+test('Gateway: executeTool rejects invalid allowedTier fail-closed (NaN / out-of-range / string)', async () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv', 'Srv', 'stdio');
+  gateway.registerTool(
+    'srv',
+    { name: 'do_work', description: 'A write tool.', inputSchema: {} },
+    { tier: 1, autoApprove: true }
+  );
+
+  const mockExecutor = async () => 'should never run';
+
+  // Tier 1 tool called with out-of-range allowedTier=3 must NOT bypass the gate
+  await assert.rejects(
+    async () => {
+      await gateway.executeTool(3 as never, 'srv', 'do_work', {}, mockExecutor);
+    },
+    /E_SECURITY_UNDEFINED_TIER/,
+    'allowedTier=3 must fail closed'
+  );
+
+  // NaN must fail closed
+  await assert.rejects(
+    async () => {
+      await gateway.executeTool(NaN as never, 'srv', 'do_work', {}, mockExecutor);
+    },
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+
+  // String tier must fail closed
+  await assert.rejects(
+    async () => {
+      await gateway.executeTool('2' as never, 'srv', 'do_work', {}, mockExecutor);
+    },
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+
+  // Negative tier must fail closed
+  await assert.rejects(
+    async () => {
+      await gateway.executeTool(-1 as never, 'srv', 'do_work', {}, mockExecutor);
+    },
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+
+  // Executor must never have been invoked
+  let called = false;
+  await assert.rejects(async () => {
+    await gateway.executeTool(99 as never, 'srv', 'do_work', {}, async () => {
+      called = true;
+      return 'x';
+    });
+  });
+  assert.equal(called, false);
+});
+
+test('Gateway: registerTool and approveTool reject invalid tier values', () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv', 'Srv', 'stdio');
+
+  // registerTool with invalid tier
+  assert.throws(
+    () =>
+      gateway.registerTool(
+        'srv',
+        { name: 'bad_tier', description: 'x', inputSchema: {} },
+        { tier: 7 as never, autoApprove: true }
+      ),
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+  assert.throws(
+    () =>
+      gateway.registerTool(
+        'srv',
+        { name: 'bad_tier2', description: 'x', inputSchema: {} },
+        { tier: NaN as never, autoApprove: true }
+      ),
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+
+  // Valid registration for approveTool test
+  gateway.registerTool(
+    'srv',
+    { name: 'appr', description: 'x', inputSchema: {} },
+    { tier: 1, autoApprove: false }
+  );
+
+  // approveTool with invalid tier
+  assert.throws(
+    () => gateway.approveTool('srv::appr', 5 as never),
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+  assert.throws(
+    () => gateway.approveTool('srv::appr', 'high' as never),
+    /E_SECURITY_UNDEFINED_TIER/
+  );
+
+  // approveTool without tier still works
+  gateway.approveTool('srv::appr');
+});
+
 test('Output Governor: Truncates content over 12000 chars and saves artifact', async () => {
   const db = initDatabase({ inMemory: true });
   const gateway = new GatewayCore(db);
