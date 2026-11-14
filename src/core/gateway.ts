@@ -286,6 +286,21 @@ export class GatewayCore {
       throw new Error(`E_TOOL_NOT_FOUND: Tool '${toolId}' is not registered, not approved, or disabled.`);
     }
 
+    // Fail-Closed Server Status Gate: the owning server must exist and be ACTIVE.
+    // A tool row without a matching server row, or a server whose status is
+    // DISABLED/DEGRADED (or anything other than 'ACTIVE'), is never executable.
+    const server = this.db.prepare('SELECT status FROM servers WHERE id = ?').get(cleanedServer) as
+      | { status: string | null }
+      | undefined;
+
+    if (!server || server.status !== 'ACTIVE') {
+      const serverStatus = server ? String(server.status) : 'MISSING';
+      throw new Error(
+        `E_SERVER_UNAVAILABLE: Server '${cleanedServer}' (status: ${serverStatus}) is not ACTIVE. ` +
+          `Tool '${toolId}' execution blocked.`
+      );
+    }
+
     // Fail-Closed: tier MUST be strictly a defined ToolTier (0, 1, or 2) from DB
     if (tool.tier === undefined || tool.tier === null || ![0, 1, 2].includes(tool.tier)) {
       throw new Error(`E_SECURITY_UNDEFINED_TIER: Tool '${toolId}' has no valid tier defined. Execution blocked.`);
