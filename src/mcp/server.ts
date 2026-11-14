@@ -84,7 +84,9 @@ export function createOmniGateMcpServer(
         },
         {
           name: 'invoke_destructive',
-          description: 'Execute a destructive or critical tool (Tier 2: delete/drop/purge). Triggers host confirmation.',
+          description:
+            'Reserved for destructive or critical tools (Tier 2: delete/drop/purge). ' +
+            'Currently deny-by-default: Tier 2 execution is blocked until a host confirmation mechanism is implemented.',
           annotations: {
             readOnlyHint: false,
             destructiveHint: true,
@@ -157,12 +159,20 @@ export function createOmniGateMcpServer(
     }
 
     if (name === 'invoke_destructive') {
-      const serverId = String(args.server_id);
-      const toolName = String(args.tool_name);
-      const toolArgs = (args.arguments as Record<string, unknown>) || {};
-      const res = await gateway.executeTool(2, serverId, toolName, toolArgs, upstreamExecutor);
+      // Deny-by-default: no host confirmation mechanism exists yet, so Tier 2
+      // execution is always refused. Re-enable only after confirmation exists.
       return {
-        content: [{ type: 'text', text: res.content }],
+        content: [
+          {
+            type: 'text',
+            text:
+              '[Gate Deny: E_DESTRUCTIVE_CONFIRMATION_UNAVAILABLE] ' +
+              'invoke_destructive is deny-by-default. Destructive (Tier 2) tool execution ' +
+              'requires a host confirmation mechanism that is not yet implemented. ' +
+              'No upstream tool was executed.',
+          },
+        ],
+        isError: true,
       };
     }
 
