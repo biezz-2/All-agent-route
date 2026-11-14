@@ -65,8 +65,12 @@ export interface ToolRecord {
   schema_json: string;
   annotations_json?: string;
   approved_hash: string;
-  pending_hash?: string;
-  schema_diff_json?: string;
+  pending_hash?: string | null;
+  pending_schema_json?: string | null;
+  pending_description_full?: string | null;
+  pending_description_compact?: string | null;
+  pending_annotations_json?: string | null;
+  schema_diff_json?: string | null;
   tier: number;
   is_pinned: number;
   is_enabled: number;
@@ -128,6 +132,7 @@ export class GatewayCore {
     if (options.tier !== undefined) {
       assertValidTier(options.tier, `options.tier for tool '${toolId}'`);
     }
+    const descriptionFull = tool.description || '';
     const assignedTier = options.tier !== undefined ? options.tier : 1; // Default fail-closed: 1 (WRITE)
 
     const existing = this.db.prepare('SELECT * FROM tools WHERE id = ?').get(toolId) as ToolRecord | undefined;
@@ -144,19 +149,25 @@ export class GatewayCore {
           INSERT INTO tools (
             id, server_id, name, description_full, description_compact,
             schema_json, annotations_json, approved_hash, pending_hash,
+            pending_schema_json, pending_description_full, pending_description_compact,
+            pending_annotations_json,
             tier, is_pinned, is_enabled, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           toolId,
           canonicalServerId,
           canonicalToolName,
-          tool.description || '',
+          descriptionFull,
           compactDesc,
           schemaJson,
           annotationsJson,
           approvedHash,
           pendingHash,
+          pendingHash ? schemaJson : null,
+          pendingHash ? descriptionFull : null,
+          pendingHash ? compactDesc : null,
+          pendingHash ? annotationsJson : null,
           assignedTier,
           options.isPinned ? 1 : 0,
           isEnabled,
@@ -169,30 +180,133 @@ export class GatewayCore {
 
     // Existing tool update check
     if (existing.approved_hash === hash) {
+      // Definition matches the approved hash: clear any stale pending review
+      // state (e.g. upstream reverted a rug-pull attempt) and restore ACTIVE
+      // if the tool was auto-disabled by the pending-review lock.
+      const hadPending = !!(existing.pending_hash || existing.pending_schema_json);
+      if (hadPending) {
+        const restoreActive =
+          existing.approved_hash !== '' &&
+          (existing.status === 'LOCKED_PENDING_REVIEW' || existing.status === 'PENDING_APPROVAL');
+        const newStatus = restoreActive ? 'ACTIVE' : existing.status;
+        const newEnabled = restoreActive ? 1 : existing.is_enabled;
+
+        this.db
+          .prepare(`
+            UPDATE tools SET
+              pending_hash = NULL,
+              pending_schema_json = NULL,
+              pending_description_full = NULL,
+              pending_description_compact = NULL,
+              pending_annotations_json = NULL,
+              schema_diff_json = NULL,
+              status = ?,
+              is_enabled = ?,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `)
+          .run(newStatus, newEnabled, toolId);
+
+        if (restoreActive) this.reloadIndex();
+        return { toolId, status: newStatus, hash };
+      }
       // No schema change
       return { toolId, status: existing.status, hash };
     }
 
-    // Upstream mutation detected! Rug-pull prevention
+    // Never-approved tool (approved_hash = ''): re-registration stays in the
+    // PENDING_APPROVAL lifecycle — it is not a rug-pull against an approved hash.
+    if (existing.approved_hash === '') {
+      this.db
+        .prepare(`
+          UPDATE tools SET
+            description_full = ?,
+            description_compact = ?,
+            schema_json = ?,
+            annotations_json = ?,
+            pending_hash = ?,
+            pending_schema_json = ?,
+            pending_description_full = ?,
+            pending_description_compact = ?,
+            pending_annotations_json = ?,
+            schema_diff_json = NULL,
+            status = 'PENDING_APPROVAL',
+            is_enabled = 0,
+            updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `)
+        .run(
+          descriptionFull,
+          compactDesc,
+          schemaJson,
+          annotationsJson,
+          hash,
+          schemaJson,
+          descriptionFull,
+          compactDesc,
+          annotationsJson,
+          toolId
+        );
+
+      this.reloadIndex();
+      return { toolId, status: 'PENDING_APPROVAL', hash };
+    }
+
+    if (existing.pending_hash === hash) {
+      // Same pending definition re-registered: refresh stored pending payload
+      // (defensive; hash covers the full definition so payload is identical).
+      this.db
+        .prepare(`
+          UPDATE tools SET
+            pending_schema_json = ?,
+            pending_description_full = ?,
+            pending_description_compact = ?,
+            pending_annotations_json = ?,
+            updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `)
+        .run(schemaJson, descriptionFull, compactDesc, annotationsJson, toolId);
+
+      return { toolId, status: 'LOCKED_PENDING_REVIEW', hash };
+    }
+
+    // Upstream mutation detected! Rug-pull prevention: keep the approved
+    // schema live and stage the new definition in pending_* columns.
     const status = 'LOCKED_PENDING_REVIEW';
     this.db
       .prepare(`
         UPDATE tools SET
           pending_hash = ?,
+          pending_schema_json = ?,
+          pending_description_full = ?,
+          pending_description_compact = ?,
+          pending_annotations_json = ?,
           schema_diff_json = ?,
           status = ?,
           is_enabled = 0,
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `)
-      .run(hash, JSON.stringify({ old_hash: existing.approved_hash, new_hash: hash }), status, toolId);
+      .run(
+        hash,
+        schemaJson,
+        descriptionFull,
+        compactDesc,
+        annotationsJson,
+        JSON.stringify({ old_hash: existing.approved_hash, new_hash: hash }),
+        status,
+        toolId
+      );
 
     this.reloadIndex();
     return { toolId, status, hash };
   }
 
   /**
-   * Approve tool changes explicitly (Admin action)
+   * Approve tool changes explicitly (Admin action).
+   * Only tools awaiting review (PENDING_APPROVAL or LOCKED_PENDING_REVIEW with
+   * a non-null pending_hash) may be approved — this prevents approveTool from
+   * re-enabling manually DISABLED tools or silently "approving" ACTIVE tools.
    */
   public approveTool(toolId: string, assignedTier?: ToolTier): void {
     const { serverId: canonicalServerId, toolName: canonicalToolName } = parseToolId(toolId);
@@ -202,17 +316,32 @@ export class GatewayCore {
       throw new Error(`Tool '${canonicalToolId}' not found.`);
     }
 
+    const approvableStatuses = ['PENDING_APPROVAL', 'LOCKED_PENDING_REVIEW'];
+    if (!existing.pending_hash || !approvableStatuses.includes(existing.status)) {
+      throw new Error(
+        `Tool '${toolId}' is not awaiting approval (status='${existing.status}', pending_hash=${existing.pending_hash ?? 'null'}).`
+      );
+    }
+
     if (assignedTier !== undefined) {
       assertValidTier(assignedTier, `assignedTier for tool '${toolId}'`);
     }
-    const hashToApprove = existing.pending_hash || existing.approved_hash;
+
     const tierToSet = assignedTier !== undefined ? assignedTier : existing.tier;
 
     this.db
       .prepare(`
         UPDATE tools SET
-          approved_hash = ?,
+          approved_hash = pending_hash,
+          description_full = COALESCE(pending_description_full, description_full),
+          description_compact = COALESCE(pending_description_compact, description_compact),
+          schema_json = COALESCE(pending_schema_json, schema_json),
+          annotations_json = COALESCE(pending_annotations_json, annotations_json),
           pending_hash = NULL,
+          pending_schema_json = NULL,
+          pending_description_full = NULL,
+          pending_description_compact = NULL,
+          pending_annotations_json = NULL,
           schema_diff_json = NULL,
           status = 'ACTIVE',
           is_enabled = 1,
@@ -220,7 +349,7 @@ export class GatewayCore {
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `)
-      .run(hashToApprove, tierToSet, canonicalToolId);
+      .run(tierToSet, canonicalToolId);
 
     this.reloadIndex();
   }
@@ -289,14 +418,14 @@ export class GatewayCore {
     // Fail-Closed Server Status Gate: the owning server must exist and be ACTIVE.
     // A tool row without a matching server row, or a server whose status is
     // DISABLED/DEGRADED (or anything other than 'ACTIVE'), is never executable.
-    const server = this.db.prepare('SELECT status FROM servers WHERE id = ?').get(cleanedServer) as
+    const server = this.db.prepare('SELECT status FROM servers WHERE id = ?').get(canonicalServerId) as
       | { status: string | null }
       | undefined;
 
     if (!server || server.status !== 'ACTIVE') {
       const serverStatus = server ? String(server.status) : 'MISSING';
       throw new Error(
-        `E_SERVER_UNAVAILABLE: Server '${cleanedServer}' (status: ${serverStatus}) is not ACTIVE. ` +
+        `E_SERVER_UNAVAILABLE: Server '${canonicalServerId}' (status: ${serverStatus}) is not ACTIVE. ` +
           `Tool '${toolId}' execution blocked.`
       );
     }
