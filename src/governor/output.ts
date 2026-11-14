@@ -59,13 +59,23 @@ export class OutputGovernor {
 
     // Attempt JSON truncation if mimeType or structure looks like JSON
     let isJson = false;
+    let isJsonArray = false;
     let parsed: unknown = null;
-    if (mimeTypeHint === 'application/json' || (output.trim().startsWith('{') && output.trim().endsWith('}'))) {
+    const trimmed = output.trim();
+    const looksLikeJsonObject = trimmed.startsWith('{') && trimmed.endsWith('}');
+    const looksLikeJsonArray = trimmed.startsWith('[') && trimmed.endsWith(']');
+    if (
+      mimeTypeHint === 'application/json' ||
+      looksLikeJsonObject ||
+      looksLikeJsonArray
+    ) {
       try {
         parsed = JSON.parse(output);
         isJson = true;
+        isJsonArray = Array.isArray(parsed);
       } catch {
         isJson = false;
+        isJsonArray = false;
       }
     }
 
@@ -73,6 +83,28 @@ export class OutputGovernor {
 
     let summaryText = '';
     if (isJson && parsed && typeof parsed === 'object') {
+      if (isJsonArray && Array.isArray(parsed)) {
+        const items = parsed as unknown[];
+        const preview = items.slice(0, 15).map((item) => {
+          try {
+            return JSON.parse(JSON.stringify(item));
+          } catch {
+            return String(item);
+          }
+        });
+        // Return a 100% valid parseable JSON metadata envelope for arrays
+        const envelope = {
+          _omnigate_status: 'TRUNCATED_JSON_ARRAY',
+          char_size: charSize,
+          byte_size: byteSize,
+          array_length: items.length,
+          item_preview: preview,
+          preview_items: Math.min(preview.length, 15),
+          artifact_id: id,
+          message: 'JSON array output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.',
+        };
+        summaryText = JSON.stringify(envelope, null, 2);
+      } else {
       const keys = Object.keys(parsed as Record<string, unknown>);
       // Return a 100% valid parseable JSON metadata envelope rather than broken raw text
       const envelope = {
@@ -85,6 +117,7 @@ export class OutputGovernor {
         message: 'JSON output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.',
       };
       summaryText = JSON.stringify(envelope, null, 2);
+      }
     } else {
       const head = output.slice(0, 2000);
       const tail = output.slice(-2000);
