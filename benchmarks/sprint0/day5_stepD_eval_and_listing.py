@@ -2,7 +2,7 @@
 """
 Sprint 0 - Hari 5 (Butir D.7 & D.8):
 1. Evaluasi Recall@1/3/5 dan MRR sebelum (relaxed_gate=False) vs sesudah (relaxed_gate=True)
-   pada Dev Set Bersih (baik eval_dev_clean_44.json maupun eval_dev_clean_100.json), beserta
+   pada Dev Set Bersih (baik eval_dev_clean_44.json maupun eval_dev_clean_91.json), beserta
    daftar query yang berhasil diperbaiki dan 10 sisa kegagalan.
 2. Inspeksi nilai yang didukung oleh pengaturan `tools.tool_search.listing` dan `listing_form`
    pada kode sumber Hermes (tanpa mengubah konfigurasi).
@@ -31,8 +31,8 @@ from hermes_search_fix.tools import tool_search_catalog as tsc
 RAW_PAYLOAD_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/raw/raw_request_payload.json")
 CACHE_PATH = os.path.expanduser("~/.hermes/cache/mcp_schema_cache.json")
 DEV_44_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_44.json")
-DEV_100_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_100.json")
-TEST_50_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_test_clean_50.json")
+DEV_100_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_91.json")
+TEST_50_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_test_clean_44.json")
 OUT_REPORT_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/raw/day5_stepD_eval_report.json")
 
 

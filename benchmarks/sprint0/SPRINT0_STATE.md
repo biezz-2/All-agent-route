@@ -46,7 +46,7 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhe
 - **Temuan pada Working Tree `benchmarks/` Sebelum Redaksi Hari 6**:
   - `benchmarks/sprint0/eval_dev_100.json`: `github_pat`: **1**, `discord_invite`: **1**, `slack_user_id`: **10**
   - `benchmarks/sprint0/eval_test_50.json`: `phone_62`: **1**, `slack_user_id`: **3**
-  - `benchmarks/sprint0/eval_test_clean_50.json`: `phone_62`: **1**, `slack_user_id`: **3**
+  - `benchmarks/sprint0/eval_test_clean_44.json`: `phone_62`: **1**, `slack_user_id`: **3**
   - `benchmarks/sprint0/raw/eval_tool_search_recall_report.json`: `slack_user_id`: **2**
   - `benchmarks/sprint0/eval_20_samples_review.md`: `slack_user_id`: **1**
 - **Temuan pada Working Tree `benchmarks/` Sesudah Redaksi Hari 6**: **`0` temuan (`{}`)**.
@@ -69,8 +69,8 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhe
   - Digabung karena hampir-kembar dalam sesi yang sama (token equality/subset, Jaccard `>= 0.60`, atau edit ratio `>= 0.75`): **93 sub-query digabung**.
   - Total akhir entri unik bersih: **135 item lintas 70 sesi** (`0` temuan secret/PII).
 - **Split Berbasis Sesi (`cross_split_session_overlap = 0`)**:
-  - **Dev Set (`benchmarks/sprint0/eval_dev_clean_100.json`)**: **91 item** lintas **47 sesi** (`SHA-256: f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c`).
-  - **Test Set (`benchmarks/sprint0/eval_test_clean_50.json`)**: **44 item** lintas **23 sesi** (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`). **TIDAK dievaluasi retrieval**.
+  - **Dev Set (`benchmarks/sprint0/eval_dev_clean_91.json`)**: **91 item** lintas **47 sesi** (`SHA-256: f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c`).
+  - **Test Set (`benchmarks/sprint0/eval_test_clean_44.json`)**: **44 item** lintas **23 sesi** (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`). **TIDAK dievaluasi retrieval**.
 
 ---
 
@@ -102,7 +102,7 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhe
   - `4_plus_4c_consistent_stemming`: Primary `R@1=26,4%`, `R@3=52,8%`, `R@5=57,1%`, `MRR=0,3974` (CV `R@5=56,5% ± 10,2%`) | Session `R@5=62,6%`, `MRR=0,4313` (CV `R@5=62,0% ± 9,9%`).
   - `5_plus_4d_empty_fallback_full_day6`: Primary `R@1=28,6%`, `R@3=54,9%`, `R@5=59,3%`, `MRR=0,4194` (CV `R@5=58,7% ± 11,2%`) | SameTurn `R@5=62,6%`, `MRR=0,4332` | Session `R@5=64,8%`, `MRR=0,4533` (CV `R@5=64,2% ± 10,9%`).
 - **Diagnostik Subset Dev yang Selaras Intent (`n=68` dari 91 item)**:
-  - Terdapat 23 item di `eval_dev_clean_100.json` di mana pada saat runtime historis pencarian mengembalikan `[]` atau server sedang terputus sementara (misal 11 Okt 2026 saat `figma` & `langgraph_memory` offline), lalu puluhan pesan kemudian di turn otonom yang sama agent memanggil tool housekeeping lain yang tidak berhubungan (`vision_analyze`, `memory_recall`, `get_file_contents`).
+  - Terdapat 23 item di `eval_dev_clean_91.json` di mana pada saat runtime historis pencarian mengembalikan `[]` atau server sedang terputus sementara (misal 11 Okt 2026 saat `figma` & `langgraph_memory` offline), lalu puluhan pesan kemudian di turn otonom yang sama agent memanggil tool housekeeping lain yang tidak berhubungan (`vision_analyze`, `memory_recall`, `get_file_contents`).
   - Pada 68 item yang target historisnya bukan panggilan tak-terkait pasca-kosong: Primary `R@5` naik dari **`50,0%` -> `77,9%`** (`MRR 0,3532 -> 0,5466`) dan Session `R@5` naik dari **`57,4%` -> `85,3%`** (`MRR 0,4350 -> 0,5919`).
 
 ---
@@ -135,4 +135,4 @@ Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhe
 - [x] Butir 4 (PERBAIKAN): Satu commit per mekanisme di `hermes_search_fix/` dengan tes gagal dulu: (a) `a4b6a39` bobot field nama / nama persis, (b) `6274a02` routing awalan server, (c) `71f31ce` stemming konsisten nama tool, (d) `a1e6cb5` fallback saat kosong -> `composio_search_tools` + daftar grup server; evaluasi validasi silang berbasis sesi pada dev (`day6_step456_eval_listing_turn1.py`).
 - [x] Butir 5 (LISTING): Hitung offline token bentuk `"full"` (`8.060 token cl100k`, `+4.576 token` di atas `"names"`) jika `listing_max_tokens` dinaikkan; buktikan array `tools` termasuk prefiks yang di-cache (`cache_read_tokens = 20.799..24.780` > system prompt `11.218`).
 - [x] Butir 6 (TURN-1): Ambil sampel `usage.prompt_tokens` dari 10 sesi Turn-1 dalam 7 hari terakhir (6–13 Nov 2026: native `21.032..27.894`, `api_server` `35.019..48.893`).
-- [x] Gerbang Hari 6: Berhenti sebelum evaluasi `test`. `eval_test_clean_50.json` (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) sama sekali belum dijalankan retrieval.
+- [x] Gerbang Hari 6: Berhenti sebelum evaluasi `test`. `eval_test_clean_44.json` (`SHA-256: 046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e`) sama sekali belum dijalankan retrieval.

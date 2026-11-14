@@ -34,8 +34,8 @@ DB_PATH = os.path.expanduser("~/.hermes/state.db")
 LEGACY_DEV_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_dev_100.json")
 LEGACY_TEST_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_test_50.json")
 
-OUT_DEV_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_dev_clean_100.json")
-OUT_TEST_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_test_clean_50.json")
+OUT_DEV_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_dev_clean_91.json")
+OUT_TEST_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_test_clean_44.json")
 REPORT_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/raw/day6_step2_dataset_rebuild_report.json")
 
 CORE_DEFERRED = {
@@ -389,14 +389,14 @@ def main():
         },
         "new_splits_summary": {
             "dev": {
-                "path": "benchmarks/sprint0/eval_dev_clean_100.json",
+                "path": "benchmarks/sprint0/eval_dev_clean_91.json",
                 "items_count": len(dev_items),
                 "sessions_count": len(dev_sessions),
                 "sha256": dev_sha256,
                 "secret_pii_scan_counts": dev_scan,
             },
             "test": {
-                "path": "benchmarks/sprint0/eval_test_clean_50.json",
+                "path": "benchmarks/sprint0/eval_test_clean_44.json",
                 "items_count": len(test_items),
                 "sessions_count": len(test_sessions),
                 "sha256": test_sha256,
