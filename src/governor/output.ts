@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import { getArtifactsDir } from '../db/schema.js';
 
 export interface TruncationResult {
@@ -13,6 +14,7 @@ export interface TruncationResult {
 }
 
 export const OUTPUT_CHAR_LIMIT = 12000; // ~3000 tokens
+const READ_CHUNK_BYTES = 64 * 1024; // streaming read window for readArtifact
 
 export class OutputGovernor {
   private artifactsDir: string;
@@ -125,11 +127,57 @@ export class OutputGovernor {
       throw new Error(`E_SECURITY_INVALID_FILE: Artifact target is not a regular file.`);
     }
 
-    const effectiveLimit = Math.min(Math.max(1, limit), OUTPUT_CHAR_LIMIT);
-    const content = fs.readFileSync(resolvedPath, 'utf8');
-    const totalChars = content.length;
-    const chunk = content.slice(offset, offset + effectiveLimit);
-    const remainingChars = Math.max(0, totalChars - (offset + chunk.length));
+    // Offset must be a finite number; negative/fractional values are clamped
+    // so that slice(-n)-style tail-of-file leaks cannot occur.
+    if (!Number.isFinite(offset)) {
+      throw new Error(`E_INVALID_OFFSET: offset must be a finite number. Received: ${offset}`);
+    }
+    const effectiveOffset = Math.max(0, Math.floor(offset));
+
+    if (!Number.isFinite(limit)) {
+      throw new Error(`E_INVALID_LIMIT: limit must be a finite number. Received: ${limit}`);
+    }
+    const effectiveLimit = Math.min(Math.max(1, Math.floor(limit)), OUTPUT_CHAR_LIMIT);
+    const windowEnd = effectiveOffset + effectiveLimit;
+
+    // Stream the file in fixed-size chunks instead of loading it fully into
+    // memory. UTF-8 decoding is incremental so multi-byte characters and
+    // surrogate pairs are never split across chunk boundaries.
+    const fd = fs.openSync(resolvedPath, 'r');
+    let totalChars = 0;
+    let chunk = '';
+    try {
+      const decoder = new StringDecoder('utf8');
+      const buf = Buffer.allocUnsafe(READ_CHUNK_BYTES);
+      let position = 0;
+      for (;;) {
+        const bytesRead = fs.readSync(fd, buf, 0, buf.length, position);
+        if (bytesRead === 0) break;
+        const text = decoder.write(buf.subarray(0, bytesRead));
+        const chunkStart = totalChars;
+        totalChars += text.length;
+        const lo = Math.max(effectiveOffset, chunkStart);
+        const hi = Math.min(windowEnd, totalChars);
+        if (hi > lo) {
+          chunk += text.slice(lo - chunkStart, hi - chunkStart);
+        }
+        position += bytesRead;
+      }
+      const tail = decoder.end();
+      if (tail.length > 0) {
+        const chunkStart = totalChars;
+        totalChars += tail.length;
+        const lo = Math.max(effectiveOffset, chunkStart);
+        const hi = Math.min(windowEnd, totalChars);
+        if (hi > lo) {
+          chunk += tail.slice(lo - chunkStart, hi - chunkStart);
+        }
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const remainingChars = Math.max(0, totalChars - (effectiveOffset + chunk.length));
 
     return {
       content: chunk,
