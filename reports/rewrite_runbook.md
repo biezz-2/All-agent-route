@@ -20,7 +20,7 @@
   ulang (commit-map: `/tmp/omnigate-mirror.git/filter-repo/commit-map`,
   ref-map: `filter-repo/ref-map`).
 - Verifikasi pasca-rewrite: **nol residu** — scan seluruh `git rev-list --all`
-  untuk `github_pat_*`, `discord.gg/*`, `REMOVED_SLACK_USER_ID`, `REMOVED_PHONE_ID`
+  untuk `github_pat_*`, `discord.gg/*`, `U0****`, `62***********`
   menghasilkan 0 match.
 - **Collateral damage terdeteksi** (lihat §5) — aturan privat-key & discord
   invite mengenai file `node_modules` vendored, termasuk string literal di
@@ -73,10 +73,10 @@ regex:-----END [A-Z ]*PRIVATE KEY-----==>REMOVED_PRIVATE_KEY_END
 
 | Pola | Lokasi | Contoh |
 |---|---|---|
-| `github_pat_…` (fine-grained PAT, ~82 char) | `benchmarks/sprint0/eval_dev_100.json:203`, `eval_dev_clean_100.json:203` pada 7 commit (`799a413`, `1741a33`, `c1a67d8`, `fd12ee6`, `2151b61`, `0315fb2`, `9690138`) | `REMOVED_GITHUB_PAT…XnN7a` |
-| `discord.gg/<invite>` | `eval_dev_100.json`, `eval_dev_clean_100.json` | `REMOVED_DISCORD_INVITE` |
-| Slack user ID | `eval_dev_100.json` (10× `REMOVED_SLACK_MENTION`), `eval_test_50.json`, `eval_test_clean_50.json`, `raw/eval_tool_search_recall_report.json`, `eval_20_samples_review.md` | `REMOVED_SLACK_USER_ID` |
-| Phone `+62/62…` | `eval_test_50.json`, `eval_test_clean_50.json` | `REMOVED_PHONE_ID` |
+| `github_pat_…` (fine-grained PAT, ~82 char) | `benchmarks/sprint0/eval_dev_100.json:203`, `eval_dev_clean_100.json:203` pada 7 commit (`799a413`, `1741a33`, `c1a67d8`, `fd12ee6`, `2151b61`, `0315fb2`, `9690138`) | `github_pat_****` |
+| `discord.gg/<invite>` | `eval_dev_100.json`, `eval_dev_clean_100.json` | `discord.gg/****` |
+| Slack user ID | `eval_dev_100.json` (10× `<@U0****>`), `eval_test_50.json`, `eval_test_clean_50.json`, `raw/eval_tool_search_recall_report.json`, `eval_20_samples_review.md` | `U0****` |
+| Phone `+62/62…` | `eval_test_50.json`, `eval_test_clean_50.json` | `62***********` |
 | Fixture dummy | `tests/security.test.ts:75,76,80` | `sk-9834…`, `ghp_ABCD…`, `sbp_1234…` (sintetis, ikut teredaksi — tidak berbahaya) |
 
 ---
@@ -101,7 +101,7 @@ Hasil:
 - **52 ref** dipetakan ulang (`ref-map`); HEAD kini `5855e7f` (dulu `c8563b2`).
 - **Verifikasi residu = 0**: scan `git rev-list --all` + `git grep` untuk
   `github_pat_[A-Za-z0-9_]{20,}`, `discord\.gg/`, `discord(app)?.com/invite/`,
-  `REMOVED_SLACK_USER_ID`, `REMOVED_PHONE_ID` → tidak ada match.
+  `U0****`, `62***********` → tidak ada match.
 - File dataset kini berisi `REMOVED_GITHUB_PAT`, `REMOVED_DISCORD_INVITE`,
   `REMOVED_SLACK_MENTION` (10×), dll. — JSON tetap valid secara struktur
   (hanya nilai string yang diganti).
@@ -165,7 +165,7 @@ harus diketatkan sebelum rewrite sungguhan:
 ### 6.1 Prasyarat & keamanan
 
 ```bash
-# 0) WAJIB: rotasi token github_pat_11BTKMXZI0… di GitHub SEBELUM rewrite.
+# 0) WAJIB: rotasi token github_pat_**** di GitHub SEBELUM rewrite.
 #    Rewrite TIDAK mencabut token yang sudah bocor — GitHub tetap menyimpan
 #    objek lama di cache/fork sampai GC.
 
@@ -202,7 +202,7 @@ git filter-repo --replace-text /tmp/replacements.txt --force \
 
 # 6) Verifikasi mirror hasil rewrite
 git rev-list --all | while read c; do
-  git grep -l -E 'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|discord\.gg/|discord(app)?\.com/invite/|<@U[A-Z0-9]{8,}>|REMOVED_SLACK_USER_ID|REMOVED_PHONE_ID' $c
+  git grep -l -E 'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|discord\.gg/|discord(app)?\.com/invite/|<@U[A-Z0-9]{8,}>|U0****|62***********' $c
 done   # harus kosong
 cat filter-repo/commit-map | wc -l     # dokumentasikan pemetaan hash
 cat filter-repo/ref-map | wc -l
@@ -240,7 +240,7 @@ checkout branch lama akan menunjuk objek yatim. Rencana:
 
 ```bash
 # a. Tidak ada token/PII di SELURUH histori
-git rev-list --all | xargs -I{} git grep -l -E 'github_pat_|gh[pousr]_|discord\.gg/|REMOVED_PHONE_ID' {}
+git rev-list --all | xargs -I{} git grep -l -E 'github_pat_|gh[pousr]_|discord\.gg/|62***********' {}
 # b. Working tree build & test masih hijau
 git status && npm ci && npm test   # atau perintah test repo
 # c. Bandingkan commit-map dengan backup untuk audit
