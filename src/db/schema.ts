@@ -3,6 +3,38 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 
+/**
+ * OmniGate SQLite schema — v2.2
+ *
+ * Changes vs v2.1:
+ *  - WAL journal mode + `busy_timeout` pragma for concurrent readers/writers.
+ *  - `PRAGMA user_version` driven minimal migration runner (`runMigrations`).
+ *  - `client_tokens.token_hash` is UNIQUE (unique index — enforced on both
+ *    fresh and pre-existing databases).
+ *  - `audit_logs.client_id` FK is satisfied by a seeded `'system'` client row
+ *    (see SYSTEM_CLIENT_ID). We chose a seed row over making the column
+ *    nullable because `GatewayCore.executeTool` always passes a concrete
+ *    clientId (default `'system'`); a NOT NULL-able FK keeps referential
+ *    integrity meaningful while guaranteeing INSERT never fails on FK.
+ *  - `audit_logs.artifact_id` FK now uses `ON DELETE SET NULL`: artifact rows
+ *    are owned by the OutputGovernor lifecycle (expiry/cleanup is C10's
+ *    domain), and audit history must survive artifact deletion. Inserting
+ *    artifact rows remains the governor's responsibility — this schema only
+ *    prepares the FK policy.
+ *  - CHECK constraints on `tools.tier`, `tools.status`,
+ *    `audit_logs.action_tier`, `audit_logs.status`. `tools.tier` permits NULL
+ *    because the gateway treats NULL/malformed tier as fail-closed
+ *    (`E_SECURITY_UNDEFINED_TIER`); CHECK only rejects out-of-range values.
+ *    Legacy databases that predate CHECK constraints get equivalent
+ *    enforcement via BEFORE INSERT triggers (see `LEGACY_CHECK_TRIGGERS`).
+ *  - Index `idx_audit_client_tool` on `audit_logs(client_id, tool_id)`.
+ */
+
+export const SCHEMA_VERSION = 2;
+
+/** Reserved client_tokens.id used for internal/system-initiated calls. */
+export const SYSTEM_CLIENT_ID = 'system';
+
 export interface DatabaseConfig {
   dbPath?: string;
   inMemory?: boolean;
@@ -24,18 +56,127 @@ export function getArtifactsDir(): string {
   return dir;
 }
 
+/** Idempotent seed: guarantees the 'system' client row exists. */
+function seedSystemClient(db: Database.Database): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO client_tokens (id, client_name, token_hash, permissions)
+     VALUES (?, ?, ?, 'AGENT')`
+  ).run(SYSTEM_CLIENT_ID, 'OmniGate System (internal)', 'system-internal-no-token');
+}
+
+/**
+ * BEFORE INSERT triggers enforcing the same CHECK rules on legacy databases
+ * whose tables were created before CHECK constraints existed (SQLite cannot
+ * ADD a CHECK via ALTER TABLE). Harmless on fresh DBs (double enforcement).
+ */
+const LEGACY_CHECK_TRIGGERS = `
+  CREATE TRIGGER IF NOT EXISTS trg_tools_tier_check
+  BEFORE INSERT ON tools
+  WHEN NEW.tier IS NOT NULL AND NEW.tier NOT IN (0, 1, 2)
+  BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: tools.tier must be NULL or in (0,1,2)'); END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_tools_status_check
+  BEFORE INSERT ON tools
+  WHEN NEW.status IS NOT NULL AND NEW.status NOT IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW')
+  BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: tools.status invalid'); END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_audit_action_tier_check
+  BEFORE INSERT ON audit_logs
+  WHEN NEW.action_tier NOT IN ('READ', 'WRITE', 'DESTRUCTIVE')
+  BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: audit_logs.action_tier invalid'); END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_audit_status_check
+  BEFORE INSERT ON audit_logs
+  WHEN NEW.status NOT IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')
+  BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: audit_logs.status invalid'); END;
+`;
+
+interface Migration {
+  version: number;
+  up: (db: Database.Database) => void;
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    // v1 -> v2: unique token_hash, seed 'system' client, rebuild audit_logs
+    // with ON DELETE SET NULL artifact FK, add audit client/tool index.
+    version: SCHEMA_VERSION,
+    up: (db) => {
+      // SQLite cannot ALTER a FK clause — rebuild audit_logs.
+      // foreign_keys must be toggled outside a transaction to take effect.
+      db.pragma('foreign_keys = OFF');
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_logs_v2 (
+          id TEXT PRIMARY KEY,
+          session_id TEXT,
+          client_id TEXT REFERENCES client_tokens(id),
+          tool_id TEXT,
+          action_tier TEXT NOT NULL CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE')),
+          args_hash TEXT NOT NULL,
+          masked_args_json TEXT,
+          status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')),
+          latency_ms REAL NOT NULL,
+          output_chars INTEGER,
+          artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        INSERT INTO audit_logs_v2 (
+          id, session_id, client_id, tool_id, action_tier, args_hash,
+          masked_args_json, status, latency_ms, output_chars, artifact_id,
+          created_at
+        )
+        SELECT
+          id, session_id, client_id, tool_id, action_tier, args_hash,
+          masked_args_json, status, latency_ms, output_chars, artifact_id,
+          created_at
+        FROM audit_logs;
+
+        DROP TABLE audit_logs;
+        ALTER TABLE audit_logs_v2 RENAME TO audit_logs;
+      `);
+      db.pragma('foreign_keys = ON');
+
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
+          ON client_tokens(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_audit_client_tool
+          ON audit_logs(client_id, tool_id);
+      `);
+      seedSystemClient(db);
+    },
+  },
+];
+
+/**
+ * Minimal migration runner driven by `PRAGMA user_version`.
+ * Each migration runs once, in order, and stamps user_version afterwards.
+ */
+export function runMigrations(db: Database.Database): void {
+  const current = db.pragma('user_version', { simple: true }) as number;
+  for (const m of MIGRATIONS) {
+    if (m.version > current) {
+      m.up(db);
+      db.pragma(`user_version = ${m.version}`);
+    }
+  }
+}
+
 export function initDatabase(config: DatabaseConfig = {}): Database.Database {
   const defaultPath = path.join(getOmniGateDir(), 'omnigate.db');
   const targetPath = config.inMemory ? ':memory:' : (config.dbPath || defaultPath);
 
   const db = new Database(targetPath);
 
-  // WAL mode for concurrency and performance
+  // WAL mode for concurrency and performance; busy_timeout so concurrent
+  // readers/writers wait instead of failing with SQLITE_BUSY.
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
 
-  // Skema v2.1
+  // Skema v2.2 — fresh-database DDL. Legacy DBs get the deltas via
+  // runMigrations() below (CREATE TABLE IF NOT EXISTS is a no-op for them).
   db.exec(`
     CREATE TABLE IF NOT EXISTS client_tokens (
       id TEXT PRIMARY KEY,
@@ -73,10 +214,11 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
       approved_hash TEXT NOT NULL,
       pending_hash TEXT,
       schema_diff_json TEXT,
-      tier INTEGER DEFAULT 1,
+      tier INTEGER DEFAULT 1 CHECK (tier IS NULL OR tier IN (0, 1, 2)),
       is_pinned INTEGER DEFAULT 0,
       is_enabled INTEGER DEFAULT 0,
-      status TEXT DEFAULT 'PENDING_APPROVAL',
+      status TEXT DEFAULT 'PENDING_APPROVAL'
+        CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW')),
       embedding BLOB,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -110,21 +252,31 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
       session_id TEXT,
       client_id TEXT REFERENCES client_tokens(id),
       tool_id TEXT,
-      action_tier TEXT NOT NULL,
+      action_tier TEXT NOT NULL CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE')),
       args_hash TEXT NOT NULL,
       masked_args_json TEXT,
-      status TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')),
       latency_ms REAL NOT NULL,
       output_chars INTEGER,
-      artifact_id TEXT REFERENCES artifacts(id),
+      artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
+      ON client_tokens(token_hash);
     CREATE INDEX IF NOT EXISTS idx_tools_server ON tools(server_id);
     CREATE INDEX IF NOT EXISTS idx_tools_tier ON tools(tier);
     CREATE INDEX IF NOT EXISTS idx_artifacts_expires ON artifacts(expires_at);
     CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_audit_client_tool
+      ON audit_logs(client_id, tool_id);
   `);
+
+  // Seed + legacy CHECK enforcement (no-ops / redundant on fresh DBs).
+  seedSystemClient(db);
+  db.exec(LEGACY_CHECK_TRIGGERS);
+
+  runMigrations(db);
 
   return db;
 }
