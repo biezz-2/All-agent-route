@@ -18,7 +18,7 @@
       "phone_62": 1,
       "slack_user_id": 3
     },
-    "benchmarks/sprint0/eval_test_clean_50.json": {
+    "benchmarks/sprint0/eval_test_clean_44.json": {
       "phone_62": 1,
       "slack_user_id": 3
     },
@@ -35,7 +35,7 @@
     "benchmarks/sprint0/eval_20_samples_review.md",
     "benchmarks/sprint0/eval_dev_100.json",
     "benchmarks/sprint0/eval_test_50.json",
-    "benchmarks/sprint0/eval_test_clean_50.json",
+    "benchmarks/sprint0/eval_test_clean_44.json",
     "benchmarks/sprint0/raw/eval_tool_search_recall_report.json"
   ],
   "working_tree_benchmarks_findings_after_redaction": {},
@@ -70,7 +70,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -97,7 +97,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -124,7 +124,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -147,7 +147,7 @@
           "discord_invite": 1,
           "slack_user_id": 10
         },
-        "benchmarks/sprint0/eval_dev_clean_100.json": {
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
           "github_pat": 1,
           "discord_invite": 1,
           "slack_user_id": 10
@@ -156,7 +156,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -179,7 +179,7 @@
           "discord_invite": 1,
           "slack_user_id": 10
         },
-        "benchmarks/sprint0/eval_dev_clean_100.json": {
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
           "github_pat": 1,
           "discord_invite": 1,
           "slack_user_id": 10
@@ -188,7 +188,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -211,7 +211,7 @@
           "discord_invite": 1,
           "slack_user_id": 10
         },
-        "benchmarks/sprint0/eval_dev_clean_100.json": {
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
           "github_pat": 1,
           "discord_invite": 1,
           "slack_user_id": 10
@@ -220,7 +220,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },
@@ -243,7 +243,7 @@
           "discord_invite": 1,
           "slack_user_id": 10
         },
-        "benchmarks/sprint0/eval_dev_clean_100.json": {
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
           "github_pat": 1,
           "discord_invite": 1,
           "slack_user_id": 10
@@ -252,7 +252,7 @@
           "phone_62": 1,
           "slack_user_id": 3
         },
-        "benchmarks/sprint0/eval_test_clean_50.json": {
+        "benchmarks/sprint0/eval_test_clean_44.json": {
           "phone_62": 1,
           "slack_user_id": 3
         },

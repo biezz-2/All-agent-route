@@ -40,14 +40,14 @@
   },
   "new_splits_summary": {
     "dev": {
-      "path": "benchmarks/sprint0/eval_dev_clean_100.json",
+      "path": "benchmarks/sprint0/eval_dev_clean_91.json",
       "items_count": 91,
       "sessions_count": 47,
       "sha256": "f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c",
       "secret_pii_scan_counts": {}
     },
     "test": {
-      "path": "benchmarks/sprint0/eval_test_clean_50.json",
+      "path": "benchmarks/sprint0/eval_test_clean_44.json",
       "items_count": 44,
       "sessions_count": 23,
       "sha256": "046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e",

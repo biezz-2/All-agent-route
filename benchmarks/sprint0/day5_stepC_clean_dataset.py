@@ -6,8 +6,8 @@ Pembersihan ulang Dev Set:
 2. Hanya gunakan query yang ditulis agent ke tool_search (source='agent_tool_search').
 3. Definisikan 'tool valid' (target_tools) sebagai HIMPUNAN tool deferrable/MCP yang dipanggil agent
    pada sesi tersebut setelah query (ditambah perbaikan label berderau historis seperti contoh 4 'whatsapp' -> waha).
-4. Hapus duplikat internal di dalam dev set serta semua duplikat & near-duplicate (Jaccard >= 2/3) terhadap set test (eval_test_clean_50.json).
-5. PENTING: Set test (eval_test_clean_50.json / eval_test_50.json) HANYA dibaca untuk pengecekan anti-duplikasi;
+4. Hapus duplikat internal di dalam dev set serta semua duplikat & near-duplicate (Jaccard >= 2/3) terhadap set test (eval_test_clean_44.json).
+5. PENTING: Set test (eval_test_clean_44.json / eval_test_50.json) HANYA dibaca untuk pengecekan anti-duplikasi;
    isi file set test TIDAK diubah dan TIDAK dijalankan evaluasi retrieval apa pun di atasnya.
 """
 
@@ -19,10 +19,10 @@ from collections import defaultdict
 
 PROJECT_DIR = "/home/biezz/Documents/Project/coding/All-Agent-Route"
 DB_PATH = os.path.expanduser("~/.hermes/state.db")
-DEV_100_IN_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_100.json")
-TEST_50_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_test_clean_50.json")
+DEV_100_IN_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_91.json")
+TEST_50_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_test_clean_44.json")
 DEV_44_OUT_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_44.json")
-DEV_100_OUT_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_100.json")
+DEV_100_OUT_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/eval_dev_clean_91.json")
 REPORT_OUT_PATH = os.path.join(PROJECT_DIR, "benchmarks/sprint0/raw/day5_stepC_dataset_report.json")
 
 BUILTIN_DEFERRED_NAMES = {

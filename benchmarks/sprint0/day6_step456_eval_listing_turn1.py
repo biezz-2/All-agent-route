@@ -3,9 +3,9 @@
 Hari 6 - Butir 4, 5, dan 6:
 - Butir 4: Evaluasi ablasi bertahap (Baseline -> Day 5 -> +4a -> +4b -> +4c -> +4d)
   dengan Validasi Silang Berbasis Sesi (5-Fold GroupKFold per session_id) pada Dev Set
-  (eval_dev_clean_100.json: 91 item lintas 47 sesi), baik terhadap Label Utama (primary_target /
+  (eval_dev_clean_91.json: 91 item lintas 47 sesi), baik terhadap Label Utama (primary_target /
   same_turn_tools) maupun Label Sekunder (secondary_targets / session set), ditambah replay
-  bayangan 180 sub-query historis. TIDAK menyentuh eval_test_clean_50.json.
+  bayangan 180 sub-query historis. TIDAK menyentuh eval_test_clean_44.json.
 - Butir 5: Perhitungan offline token bentuk 'full' vs 'names' jika listing_max_tokens dinaikkan
   (tanpa mengubah config) dan pembuktian apakah array tools termasuk prefiks yang di-cache (cache_read).
 - Butir 6: Sampel usage.prompt_tokens pada Turn-1 (api_call_count=1) dari sesi 7 hari terakhir
@@ -39,8 +39,8 @@ from benchmarks.sprint0.redactor import redact_object, redact_text
 from hermes_search_fix.tools import tool_search_catalog as tsc
 
 DB_PATH = os.path.expanduser("~/.hermes/state.db")
-DEV_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_dev_clean_100.json")
-TEST_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_test_clean_50.json")
+DEV_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_dev_clean_91.json")
+TEST_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/eval_test_clean_44.json")
 REPORT_PATH = os.path.join(PROJECT_ROOT, "benchmarks/sprint0/raw/day6_step456_report.json")
 EXPECTED_TEST_SHA256 = "046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e"
 
@@ -118,7 +118,7 @@ def is_unrelated_post_empty_noise(it: dict) -> tuple[bool, str]:
     2) Agent beralih tugas di turn otonom panjang yang sama dan memanggil tool dari keluarga berbeda
        (misal mencari 'langgraph memory' -> panggil 'vision_analyze', mencari 'agent board update card status'
        -> panggil 'mcp__github_biezz_2__get_file_contents', mencari 'figma' -> panggil 'composio_search_tools').
-    Catatan: Dataset eval_dev_clean_100.json SAMA SEKALI TIDAK DIUBAH; fungsi ini hanya memberikan
+    Catatan: Dataset eval_dev_clean_91.json SAMA SEKALI TIDAK DIUBAH; fungsi ini hanya memberikan
     diagnostik terpisah di laporan agar pembaca melihat baik angka mekanis mentah 91 item maupun
     angka pada subset query yang label historisnya selaras dengan maksud query.
     """
