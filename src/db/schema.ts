@@ -72,6 +72,10 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
       annotations_json TEXT,
       approved_hash TEXT NOT NULL,
       pending_hash TEXT,
+      pending_schema_json TEXT,
+      pending_description_full TEXT,
+      pending_description_compact TEXT,
+      pending_annotations_json TEXT,
       schema_diff_json TEXT,
       tier INTEGER DEFAULT 1,
       is_pinned INTEGER DEFAULT 0,
@@ -125,6 +129,23 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_artifacts_expires ON artifacts(expires_at);
     CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
   `);
+
+  // Migration: add pending_* columns to pre-existing tools tables (v2.1 -> v2.2)
+  const pendingColumns = [
+    'pending_schema_json TEXT',
+    'pending_description_full TEXT',
+    'pending_description_compact TEXT',
+    'pending_annotations_json TEXT',
+  ];
+  const existingCols = new Set(
+    (db.prepare("PRAGMA table_info(tools)").all() as Array<{ name: string }>).map((c) => c.name)
+  );
+  for (const colDef of pendingColumns) {
+    const colName = colDef.split(' ')[0];
+    if (!existingCols.has(colName)) {
+      db.exec(`ALTER TABLE tools ADD COLUMN ${colDef}`);
+    }
+  }
 
   return db;
 }

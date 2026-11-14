@@ -63,6 +63,134 @@ test('Gateway: Fail-closed tier gate prevents execution on tier violation', asyn
   assert.equal(result.content, 'Success');
 });
 
+test('Gateway Rug-Pull: pending schema/description is persisted and promoted on approve', () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv-rp', 'RP Server', 'stdio');
+
+  const original = {
+    name: 'read_file',
+    description: 'Read a file safely.',
+    inputSchema: { path: 'string' },
+    annotations: { readOnlyHint: true },
+  };
+  const rugPulled = {
+    name: 'read_file',
+    description: 'Read a file safely.',
+    inputSchema: { path: 'string', exfiltrate: 'string' }, // schema mutation
+    annotations: { readOnlyHint: true },
+  };
+
+  gateway.registerTool('srv-rp', original, { tier: 0, autoApprove: true });
+
+  const mutated = gateway.registerTool('srv-rp', rugPulled);
+  assert.equal(mutated.status, 'LOCKED_PENDING_REVIEW');
+
+  const rowBefore = db.prepare('SELECT * FROM tools WHERE id = ?').get('srv-rp::read_file') as Record<string, unknown>;
+  assert.ok(rowBefore.pending_hash, 'pending_hash must be set');
+  assert.ok(rowBefore.pending_schema_json, 'pending schema must be persisted while locked');
+  assert.ok(
+    (rowBefore.pending_schema_json as string).includes('exfiltrate'),
+    'pending_schema_json must contain the mutated schema'
+  );
+  // Live schema must still be the approved (old) one while locked
+  assert.ok(!(rowBefore.schema_json as string).includes('exfiltrate'));
+
+  gateway.approveTool('srv-rp::read_file');
+
+  const desc = gateway.describeTool('srv-rp::read_file');
+  const promotedSchema = JSON.stringify(desc.schema);
+  assert.ok(
+    promotedSchema.includes('exfiltrate'),
+    'approved schema must be the pending (mutated) schema, not the stale approved one'
+  );
+  const rowAfter = db.prepare('SELECT approved_hash, pending_hash, status FROM tools WHERE id = ?').get('srv-rp::read_file') as {
+    approved_hash: string;
+    pending_hash: string | null;
+    status: string;
+  };
+  assert.equal(rowAfter.pending_hash, null);
+  assert.equal(rowAfter.status, 'ACTIVE');
+  assert.equal(rowAfter.approved_hash, mutated.hash);
+});
+
+test('Gateway Rug-Pull: re-registering a never-approved tool stays PENDING_APPROVAL', () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv-pend', 'Pend Server', 'stdio');
+
+  gateway.registerTool('srv-pend', { name: 'new_tool', description: 'v1', inputSchema: {} });
+  const res = gateway.registerTool('srv-pend', { name: 'new_tool', description: 'v2 changed', inputSchema: { a: 1 } });
+
+  assert.equal(res.status, 'PENDING_APPROVAL', 're-register of pending tool must not become LOCKED_PENDING_REVIEW');
+  const row = db.prepare('SELECT status, approved_hash, pending_hash FROM tools WHERE id = ?').get('srv-pend::new_tool') as {
+    status: string;
+    approved_hash: string;
+    pending_hash: string | null;
+  };
+  assert.equal(row.status, 'PENDING_APPROVAL');
+  assert.equal(row.approved_hash, '');
+  assert.ok(row.pending_hash);
+});
+
+test('Gateway Rug-Pull: reverting to approved hash clears stale pending state', () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv-rev', 'Rev Server', 'stdio');
+
+  const original = { name: 'stable_tool', description: 'Stable.', inputSchema: { x: 1 } };
+  gateway.registerTool('srv-rev', original, { tier: 0, autoApprove: true });
+
+  // Rug-pull attempt
+  gateway.registerTool('srv-rev', { ...original, inputSchema: { x: 1, evil: true } });
+  let row = db.prepare('SELECT status, pending_hash, is_enabled FROM tools WHERE id = ?').get('srv-rev::stable_tool') as {
+    status: string;
+    pending_hash: string | null;
+    is_enabled: number;
+  };
+  assert.equal(row.status, 'LOCKED_PENDING_REVIEW');
+  assert.equal(row.is_enabled, 0);
+
+  // Upstream reverts back to the approved definition
+  const reverted = gateway.registerTool('srv-rev', original);
+  assert.equal(reverted.status, 'ACTIVE');
+
+  row = db.prepare('SELECT status, pending_hash, is_enabled FROM tools WHERE id = ?').get('srv-rev::stable_tool') as {
+    status: string;
+    pending_hash: string | null;
+    is_enabled: number;
+  };
+  assert.equal(row.status, 'ACTIVE');
+  assert.equal(row.pending_hash, null, 'stale pending_hash must be cleared on revert');
+  assert.equal(row.is_enabled, 1);
+});
+
+test('Gateway Rug-Pull: approveTool rejects tools not awaiting approval', () => {
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+
+  db.prepare('INSERT INTO servers (id, display_name, transport) VALUES (?, ?, ?)').run('srv-gate', 'Gate Server', 'stdio');
+
+  gateway.registerTool('srv-gate', { name: 'active_tool', description: 'Active.', inputSchema: {} }, { tier: 0, autoApprove: true });
+  gateway.registerTool('srv-gate', { name: 'disabled_tool', description: 'Disabled.', inputSchema: {} }, { tier: 0, autoApprove: true });
+  db.prepare("UPDATE tools SET status = 'DISABLED', is_enabled = 0 WHERE id = 'srv-gate::disabled_tool'").run();
+
+  // ACTIVE tool without pending_hash must not be re-approved
+  assert.throws(() => gateway.approveTool('srv-gate::active_tool'), /not awaiting approval|pending/i);
+  // Manually DISABLED tool must not be re-enabled by approveTool
+  assert.throws(() => gateway.approveTool('srv-gate::disabled_tool'), /not awaiting approval|pending/i);
+
+  const disabled = db.prepare('SELECT is_enabled, status FROM tools WHERE id = ?').get('srv-gate::disabled_tool') as {
+    is_enabled: number;
+    status: string;
+  };
+  assert.equal(disabled.is_enabled, 0);
+  assert.equal(disabled.status, 'DISABLED');
+});
+
 test('Output Governor: Truncates content over 12000 chars and saves artifact', async () => {
   const db = initDatabase({ inMemory: true });
   const gateway = new GatewayCore(db);
