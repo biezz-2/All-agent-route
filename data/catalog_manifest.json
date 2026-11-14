@@ -1,0 +1,146 @@
+{
+  "manifest_version": "1.0",
+  "built_at_utc": "2026-11-14T18:55:31.404760+00:00",
+  "purpose": "Pin the ACTIVE-server tool catalog used by the sprint0 eval (day6_step3_shadow_replay.build_full_catalog) so eval results are reproducible. The unpinned builder also ingests inactive/stale servers from mcp_schema_cache.json.",
+  "catalog_scope": "active_servers_only",
+  "sources": {
+    "raw_request_payload": {
+      "path": "/home/biezz/Documents/Project/coding/All-Agent-Route-wt/A8/benchmarks/sprint0/raw/raw_request_payload.json",
+      "sha256": "a629104b9eb8e4376cb1ce8509be7c4e3b7768f93b74e231033c7c4e6598ef77",
+      "role": "authoritative list of active servers (mcp_tools_active) and their tool schemas"
+    },
+    "mcp_schema_cache": {
+      "path": "/home/biezz/.hermes/cache/mcp_schema_cache.json",
+      "sha256": "e5889e22bc1d54287eb936a8f211e2b4f50b7a4b25b6132f24954f86d7b4b35d",
+      "role": "schema cache; only server keys present in mcp_tools_active are included"
+    },
+    "core_tools_hardcoded": {
+      "count": 7,
+      "names": [
+        "cronjob_manage",
+        "process_manage",
+        "browser_wait",
+        "mixture_of_agents",
+        "tts_speak",
+        "vision_analyze",
+        "session_search"
+      ],
+      "note": "hardcoded in day6_step3_shadow_replay.py; not a file source"
+    }
+  },
+  "cross_check_evidence": {
+    "state_db": {
+      "path": "/home/biezz/.hermes/state.db",
+      "access": "read-only",
+      "sha256": null
+    },
+    "agent_log": {
+      "path": "/home/biezz/.hermes/logs/agent.log",
+      "access": "read-only",
+      "sha256": null
+    },
+    "note": "agent.log (~/.hermes/logs/agent.log) contains historical tool-call mentions for cache-only servers (e.g. waha, openrig, graphiti); these reflect past sessions, not the active catalog pinned here."
+  },
+  "active_servers": [
+    {
+      "server": "canva",
+      "payload_tool_count": 50,
+      "cache_tool_count": 50
+    },
+    {
+      "server": "coding_agent",
+      "payload_tool_count": 10,
+      "cache_tool_count": 10
+    },
+    {
+      "server": "composio",
+      "payload_tool_count": 12,
+      "cache_tool_count": 12
+    },
+    {
+      "server": "figma",
+      "payload_tool_count": 46,
+      "cache_tool_count": 48
+    },
+    {
+      "server": "github-biezz-2",
+      "payload_tool_count": 26,
+      "cache_tool_count": 26
+    },
+    {
+      "server": "jules",
+      "payload_tool_count": 10,
+      "cache_tool_count": 10
+    },
+    {
+      "server": "langgraph-memory",
+      "payload_tool_count": 41,
+      "cache_tool_count": 41
+    },
+    {
+      "server": "mirofish",
+      "payload_tool_count": 22,
+      "cache_tool_count": 22
+    },
+    {
+      "server": "ouroboros",
+      "payload_tool_count": 40,
+      "cache_tool_count": 41
+    },
+    {
+      "server": "pencil",
+      "payload_tool_count": 5,
+      "cache_tool_count": 5
+    },
+    {
+      "server": "searxng",
+      "payload_tool_count": 6,
+      "cache_tool_count": 6
+    },
+    {
+      "server": "stitch",
+      "payload_tool_count": 18,
+      "cache_tool_count": 20
+    },
+    {
+      "server": "supabase",
+      "payload_tool_count": 11,
+      "cache_tool_count": 11
+    },
+    {
+      "server": "ui-skills",
+      "payload_tool_count": 2,
+      "cache_tool_count": 2
+    },
+    {
+      "server": "wisprflow",
+      "payload_tool_count": 15,
+      "cache_tool_count": 16
+    }
+  ],
+  "inactive_cache_only_servers": [
+    "davinci-resolve",
+    "github-osissmaitfi",
+    "graphiti",
+    "openrig",
+    "termul",
+    "waha"
+  ],
+  "counts": {
+    "active_server_count": 15,
+    "payload_tools_total": 314,
+    "core_tools": 7,
+    "core_tools_added": [
+      "cronjob_manage",
+      "process_manage",
+      "browser_wait",
+      "mixture_of_agents",
+      "tts_speak",
+      "vision_analyze",
+      "session_search"
+    ],
+    "catalog_tool_count": 305
+  },
+  "catalog_canonical_sha256": "db36367b107b3a1ec0e6edc315baf41c88e0ab88afedcb7b7cb37ee587f9e682",
+  "catalog_canonicalization": "json.dumps(sort_keys=True, separators=(',',':'), ensure_ascii=False) over the deduplicated OpenAI-style tool list"
+}
