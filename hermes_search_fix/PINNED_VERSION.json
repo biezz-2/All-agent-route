@@ -1,11 +1,29 @@
 {
   "upstream_repo": "/home/biezz/.hermes/hermes-agent",
-  "pinned_commit_sha": "b200f5bc60e31588ba2cb60e288029c4a54ba5fa",
-  "feature_flag": "tools.tool_search.relaxed_gate (default: true; set false for legacy strict df=0 gate)",
+  "pinned_commit_sha": "d4d2ab7b5d104166e7e22a02cafd12f1fe456a31",
+  "previous_pinned_commit_sha": "b200f5bc60e31588ba2cb60e288029c4a54ba5fa",
+  "upstream_ref": "origin/main",
+  "vendored_pristine_copies": [
+    "hermes_search_fix/upstream_main/tool_search.py",
+    "hermes_search_fix/upstream_main/tool_search_catalog.py"
+  ],
+  "feature_flags": [
+    "tools.tool_search.relaxed_gate (default: true; set false for legacy strict df=0 gate)",
+    "tools.tool_search.name_weight (default: true)",
+    "tools.tool_search.server_routing (default: true)",
+    "tools.tool_search.consistent_stemming (default: true)",
+    "tools.tool_search.empty_fallback (default: true)"
+  ],
+  "patches_ported": [
+    "relaxed_gate",
+    "name_weight",
+    "server_routing",
+    "consistent_stemming",
+    "empty_fallback"
+  ],
   "files_tracked": [
     "tools/tool_search_catalog.py",
     "tools/tool_search.py"
   ],
   "running_hermes_modified": false
 }
-
