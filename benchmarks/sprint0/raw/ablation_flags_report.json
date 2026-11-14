@@ -1,0 +1,249 @@
+{
+  "dev_items": 91,
+  "catalog_size": 534,
+  "variants": {
+    "stage3_measured_confounded": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": false,
+        "empty_fallback": false,
+        "camel_split": true
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.2637,
+          "recall_at_3": 0.5385,
+          "recall_at_5": 0.5824,
+          "mrr": 0.4005,
+          "hits_at_5": 53,
+          "failures_count": 38
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.2637,
+          "recall_at_3": 0.5604,
+          "recall_at_5": 0.6154,
+          "mrr": 0.4143,
+          "hits_at_5": 56,
+          "failures_count": 35
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.2857,
+          "recall_at_3": 0.5824,
+          "recall_at_5": 0.6264,
+          "mrr": 0.4322,
+          "hits_at_5": 57,
+          "failures_count": 34
+        }
+      }
+    },
+    "stage3_true_baseline": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": false,
+        "empty_fallback": false,
+        "camel_split": false
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.3077,
+          "recall_at_3": 0.5824,
+          "recall_at_5": 0.6154,
+          "mrr": 0.4381,
+          "hits_at_5": 56,
+          "failures_count": 35
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.3077,
+          "recall_at_3": 0.5934,
+          "recall_at_5": 0.6374,
+          "mrr": 0.4463,
+          "hits_at_5": 58,
+          "failures_count": 33
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.3297,
+          "recall_at_3": 0.6044,
+          "recall_at_5": 0.6484,
+          "mrr": 0.4647,
+          "hits_at_5": 59,
+          "failures_count": 32
+        }
+      }
+    },
+    "stage4_measured_confounded": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": true,
+        "empty_fallback": false,
+        "camel_split": true
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.2637,
+          "recall_at_3": 0.5275,
+          "recall_at_5": 0.5714,
+          "mrr": 0.3974,
+          "hits_at_5": 52,
+          "failures_count": 39
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.2637,
+          "recall_at_3": 0.5495,
+          "recall_at_5": 0.6044,
+          "mrr": 0.4112,
+          "hits_at_5": 55,
+          "failures_count": 36
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.2857,
+          "recall_at_3": 0.5714,
+          "recall_at_5": 0.6264,
+          "mrr": 0.4313,
+          "hits_at_5": 57,
+          "failures_count": 34
+        }
+      }
+    },
+    "stage4_fallback_only": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": true,
+        "empty_fallback": false,
+        "camel_split": false
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.3077,
+          "recall_at_3": 0.5714,
+          "recall_at_5": 0.6044,
+          "mrr": 0.4344,
+          "hits_at_5": 55,
+          "failures_count": 36
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.3077,
+          "recall_at_3": 0.5824,
+          "recall_at_5": 0.6264,
+          "mrr": 0.4427,
+          "hits_at_5": 57,
+          "failures_count": 34
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.3297,
+          "recall_at_3": 0.5934,
+          "recall_at_5": 0.6484,
+          "mrr": 0.4632,
+          "hits_at_5": 59,
+          "failures_count": 32
+        }
+      }
+    },
+    "stage5_full_camel_on": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": true,
+        "empty_fallback": true,
+        "camel_split": true
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.2857,
+          "recall_at_3": 0.5495,
+          "recall_at_5": 0.5934,
+          "mrr": 0.4194,
+          "hits_at_5": 54,
+          "failures_count": 37
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.2857,
+          "recall_at_3": 0.5714,
+          "recall_at_5": 0.6264,
+          "mrr": 0.4332,
+          "hits_at_5": 57,
+          "failures_count": 34
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.3077,
+          "recall_at_3": 0.5934,
+          "recall_at_5": 0.6484,
+          "mrr": 0.4533,
+          "hits_at_5": 59,
+          "failures_count": 32
+        }
+      }
+    },
+    "stage5_full_camel_off": {
+      "flags": {
+        "relaxed_gate": true,
+        "name_weight": true,
+        "server_routing": true,
+        "consistent_stemming": true,
+        "empty_fallback": true,
+        "camel_split": false
+      },
+      "metrics": {
+        "primary_strict": {
+          "n": 91,
+          "recall_at_1": 0.3297,
+          "recall_at_3": 0.5934,
+          "recall_at_5": 0.6264,
+          "mrr": 0.4564,
+          "hits_at_5": 57,
+          "failures_count": 34
+        },
+        "same_turn": {
+          "n": 91,
+          "recall_at_1": 0.3297,
+          "recall_at_3": 0.6044,
+          "recall_at_5": 0.6484,
+          "mrr": 0.4647,
+          "hits_at_5": 59,
+          "failures_count": 32
+        },
+        "secondary_session": {
+          "n": 91,
+          "recall_at_1": 0.3516,
+          "recall_at_3": 0.6154,
+          "recall_at_5": 0.6703,
+          "mrr": 0.4852,
+          "hits_at_5": 61,
+          "failures_count": 30
+        }
+      }
+    }
+  },
+  "deltas": {
+    "stage4_vs_stage3_measured_same_turn_R5": -0.011,
+    "stage4_vs_stage3_measured_same_turn_MRR": -0.0031,
+    "camel_split_effect_stage3_same_turn_R5": -0.022,
+    "camel_split_effect_stage3_same_turn_MRR": -0.032,
+    "fallback_only_effect_no_camel_same_turn_R5": -0.011,
+    "full_4c_effect_same_turn_R5": -0.033,
+    "full_4c_effect_same_turn_MRR": -0.0351
+  }
+}
