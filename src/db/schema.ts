@@ -30,7 +30,7 @@ import os from 'node:os';
  *  - Index `idx_audit_client_tool` on `audit_logs(client_id, tool_id)`.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Reserved client_tokens.id used for internal/system-initiated calls. */
 export const SYSTEM_CLIENT_ID = 'system';
@@ -70,6 +70,11 @@ function seedSystemClient(db: Database.Database): void {
  * ADD a CHECK via ALTER TABLE). Harmless on fresh DBs (double enforcement).
  */
 const LEGACY_CHECK_TRIGGERS = `
+  DROP TRIGGER IF EXISTS trg_tools_tier_check;
+  DROP TRIGGER IF EXISTS trg_tools_status_check;
+  DROP TRIGGER IF EXISTS trg_audit_action_tier_check;
+  DROP TRIGGER IF EXISTS trg_audit_status_check;
+
   CREATE TRIGGER IF NOT EXISTS trg_tools_tier_check
   BEFORE INSERT ON tools
   WHEN NEW.tier IS NOT NULL AND NEW.tier NOT IN (0, 1, 2)
@@ -77,17 +82,18 @@ const LEGACY_CHECK_TRIGGERS = `
 
   CREATE TRIGGER IF NOT EXISTS trg_tools_status_check
   BEFORE INSERT ON tools
-  WHEN NEW.status IS NOT NULL AND NEW.status NOT IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW')
+  WHEN NEW.status IS NOT NULL AND NEW.status NOT IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW', 'DISABLED')
   BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: tools.status invalid'); END;
 
   CREATE TRIGGER IF NOT EXISTS trg_audit_action_tier_check
   BEFORE INSERT ON audit_logs
-  WHEN NEW.action_tier NOT IN ('READ', 'WRITE', 'DESTRUCTIVE')
+  WHEN NEW.action_tier NOT IN ('READ', 'WRITE', 'DESTRUCTIVE', 'ADMIN')
   BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: audit_logs.action_tier invalid'); END;
 
   CREATE TRIGGER IF NOT EXISTS trg_audit_status_check
   BEFORE INSERT ON audit_logs
-  WHEN NEW.status NOT IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')
+  WHEN NEW.status NOT IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED')
+     AND NEW.status NOT LIKE '%:AUDIT_SERIALIZE_FAIL'
   BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: audit_logs.status invalid'); END;
 `;
 
@@ -96,46 +102,61 @@ interface Migration {
   up: (db: Database.Database) => void;
 }
 
+// Widened audit enums: lifecycle events (register/approve/rug-pull) are audited
+// with action_tier='ADMIN' and statuses REGISTERED/APPROVED/RUG_PULL_DETECTED.
+// Degraded serialization rows carry a ':AUDIT_SERIALIZE_FAIL' status suffix.
+const AUDIT_ACTION_TIER_CHECK =
+  "CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE', 'ADMIN'))";
+const AUDIT_STATUS_CHECK =
+  "CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED') " +
+  "OR status LIKE '%:AUDIT_SERIALIZE_FAIL')";
+
+/**
+ * Rebuild audit_logs (SQLite cannot ALTER CHECK/FK clauses).
+ * foreign_keys must be toggled outside a transaction to take effect.
+ */
+function rebuildAuditLogs(db: Database.Database): void {
+  db.pragma('foreign_keys = OFF');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS audit_logs_v2 (
+      id TEXT PRIMARY KEY,
+      session_id TEXT,
+      client_id TEXT REFERENCES client_tokens(id),
+      tool_id TEXT,
+      action_tier TEXT NOT NULL ${AUDIT_ACTION_TIER_CHECK},
+      args_hash TEXT NOT NULL,
+      masked_args_json TEXT,
+      status TEXT NOT NULL ${AUDIT_STATUS_CHECK},
+      latency_ms REAL NOT NULL,
+      output_chars INTEGER,
+      artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    INSERT INTO audit_logs_v2 (
+      id, session_id, client_id, tool_id, action_tier, args_hash,
+      masked_args_json, status, latency_ms, output_chars, artifact_id,
+      created_at
+    )
+    SELECT
+      id, session_id, client_id, tool_id, action_tier, args_hash,
+      masked_args_json, status, latency_ms, output_chars, artifact_id,
+      created_at
+    FROM audit_logs;
+
+    DROP TABLE audit_logs;
+    ALTER TABLE audit_logs_v2 RENAME TO audit_logs;
+  `);
+  db.pragma('foreign_keys = ON');
+}
+
 const MIGRATIONS: Migration[] = [
   {
     // v1 -> v2: unique token_hash, seed 'system' client, rebuild audit_logs
     // with ON DELETE SET NULL artifact FK, add audit client/tool index.
-    version: SCHEMA_VERSION,
+    version: 2,
     up: (db) => {
-      // SQLite cannot ALTER a FK clause — rebuild audit_logs.
-      // foreign_keys must be toggled outside a transaction to take effect.
-      db.pragma('foreign_keys = OFF');
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS audit_logs_v2 (
-          id TEXT PRIMARY KEY,
-          session_id TEXT,
-          client_id TEXT REFERENCES client_tokens(id),
-          tool_id TEXT,
-          action_tier TEXT NOT NULL CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE')),
-          args_hash TEXT NOT NULL,
-          masked_args_json TEXT,
-          status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')),
-          latency_ms REAL NOT NULL,
-          output_chars INTEGER,
-          artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
-
-        INSERT INTO audit_logs_v2 (
-          id, session_id, client_id, tool_id, action_tier, args_hash,
-          masked_args_json, status, latency_ms, output_chars, artifact_id,
-          created_at
-        )
-        SELECT
-          id, session_id, client_id, tool_id, action_tier, args_hash,
-          masked_args_json, status, latency_ms, output_chars, artifact_id,
-          created_at
-        FROM audit_logs;
-
-        DROP TABLE audit_logs;
-        ALTER TABLE audit_logs_v2 RENAME TO audit_logs;
-      `);
-      db.pragma('foreign_keys = ON');
+      rebuildAuditLogs(db);
 
       db.exec(`
         CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
@@ -144,6 +165,20 @@ const MIGRATIONS: Migration[] = [
           ON audit_logs(client_id, tool_id);
       `);
       seedSystemClient(db);
+    },
+  },
+  {
+    // v2 -> v3: widen audit_logs CHECK enums for lifecycle/degraded statuses.
+    // Rebuild drops indexes on audit_logs — recreate them afterwards.
+    version: SCHEMA_VERSION,
+    up: (db) => {
+      rebuildAuditLogs(db);
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
+          ON client_tokens(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_audit_client_tool
+          ON audit_logs(client_id, tool_id);
+      `);
     },
   },
 ];
@@ -222,7 +257,7 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
       is_pinned INTEGER DEFAULT 0,
       is_enabled INTEGER DEFAULT 0,
       status TEXT DEFAULT 'PENDING_APPROVAL'
-        CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW')),
+        CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'LOCKED_PENDING_REVIEW', 'DISABLED')),
       embedding BLOB,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -256,10 +291,10 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
       session_id TEXT,
       client_id TEXT REFERENCES client_tokens(id),
       tool_id TEXT,
-      action_tier TEXT NOT NULL CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE')),
+      action_tier TEXT NOT NULL ${AUDIT_ACTION_TIER_CHECK},
       args_hash TEXT NOT NULL,
       masked_args_json TEXT,
-      status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED')),
+      status TEXT NOT NULL ${AUDIT_STATUS_CHECK},
       latency_ms REAL NOT NULL,
       output_chars INTEGER,
       artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,

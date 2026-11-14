@@ -168,7 +168,11 @@ test('E2E-2: audit_logs rows are persisted for success and tier-blocked executio
     /E_TIER_VIOLATION_READ_ONLY/
   );
 
-  const rows = auditRows(db, 'mock-upstream::write_file');
+  // Lifecycle REGISTERED row (client 'system') also exists — filter to the
+  // two execution rows under test.
+  const rows = auditRows(db, 'mock-upstream::write_file').filter(
+    (r) => r.client_id === 'test-client'
+  );
   assert.equal(rows.length, 2, 'expected exactly 2 audit rows (SUCCESS + BLOCKED_TIER)');
 
   const statuses = rows.map((r) => r.status).sort();
@@ -191,10 +195,10 @@ test('E2E-2: audit_logs rows are persisted for success and tier-blocked executio
   assert.deepEqual(JSON.parse(blockedRow.masked_args_json as string), { path: '/tmp/b.txt' });
 });
 
-test('E2E-2b BUG-DOC: audit row for default clientId "system" is silently dropped by FK violation', async () => {
+test('E2E-2b FIXED: audit row for default clientId "system" now persists (C9 seeds system client)', async () => {
   const { db, gateway } = freshGateway();
   seedServer(db);
-  seedClient(db, 'test-client'); // NOTE: 'system' client is NOT seeded — mirrors production default
+  seedClient(db, 'test-client');
 
   gateway.registerTool(
     'mock-upstream',
@@ -204,18 +208,13 @@ test('E2E-2b BUG-DOC: audit row for default clientId "system" is silently droppe
 
   await gateway.executeTool(0, 'mock-upstream', 'ping', {}, async () => 'pong'); // default clientId='system'
 
-  // BUG (documented, not fixed): audit_logs.client_id REFERENCES client_tokens(id)
-  // and PRAGMA foreign_keys = ON. GatewayCore.executeTool defaults clientId to
-  // 'system', which has no client_tokens row, so the INSERT fails and logAudit's
-  // empty catch{} swallows it -> ZERO audit rows for the default path.
-  // This test asserts CURRENT (buggy) behavior so the suite stays green while
-  // documenting the defect. Expected-correct behavior: 1 row.
-  const rows = auditRows(db, 'mock-upstream::ping');
-  assert.equal(
-    rows.length,
-    0,
-    'BUG: expected 1 audit row for default client "system", got 0 — FK violation silently swallowed by logAudit catch{}'
-  );
+  // FIXED (C9+C10): initDatabase seeds the 'system' client row, so the audit
+  // INSERT for the default clientId='system' path now satisfies the FK and
+  // persists. Audit failures are also counted via getAuditFailureCount().
+  const rows = auditRows(db, 'mock-upstream::ping').filter((r) => r.status === 'SUCCESS');
+  assert.equal(rows.length, 1, 'expected 1 SUCCESS audit row for default client "system"');
+  assert.equal(rows[0].client_id, 'system');
+  assert.equal(gateway.getAuditFailureCount(), 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -264,7 +263,7 @@ test('E2E-3: secrets in args are masked in audit_logs.masked_args_json but reach
   // Upstream executor MUST receive raw args (masking is audit-only)
   assert.deepEqual(upstreamArgs, args, 'executor must receive unmasked args');
 
-  const row = auditRows(db, 'mock-upstream::call_api')[0];
+  const row = auditRows(db, 'mock-upstream::call_api').find((r) => r.status === 'SUCCESS');
   assert.ok(row, 'audit row must exist');
   const maskedJson = row.masked_args_json as string;
   const masked = JSON.parse(maskedJson) as Record<string, unknown>;
@@ -285,7 +284,7 @@ test('E2E-3: secrets in args are masked in audit_logs.masked_args_json but reach
   );
 });
 
-test('E2E-3b BUG-DOC: secrets embedded mid-string in non-sensitive keys leak into audit_logs', async () => {
+test('E2E-3b FIXED: mid-string Bearer token in non-sensitive key is masked in audit_logs (C11)', async () => {
   const { db, gateway } = freshGateway();
   seedServer(db);
   seedClient(db);
@@ -301,18 +300,16 @@ test('E2E-3b BUG-DOC: secrets embedded mid-string in non-sensitive keys leak int
 
   await gateway.executeTool(1, 'mock-upstream', 'log_note', args, async () => 'ok', 'test-client');
 
-  const row = auditRows(db, 'mock-upstream::log_note')[0];
+  const row = auditRows(db, 'mock-upstream::log_note').find((r) => r.status === 'SUCCESS');
+  assert.ok(row, 'SUCCESS audit row must exist');
   const maskedJson = row.masked_args_json as string;
 
-  // BUG (documented, not fixed): maskSensitiveArgs only redacts by KEY name, or
-  // by value patterns ANCHORED at the start of the string (^Bearer\s+...).
-  // A Bearer token embedded mid-string under a benign key ('note') is stored
-  // verbatim in audit_logs.masked_args_json — a real secret leak into the
-  // audit trail. This test asserts CURRENT (buggy) behavior; correct behavior
-  // would be maskedJson NOT containing bearerToken.
+  // FIXED (C11): maskSensitiveArgs applies SENSITIVE_VALUE_PATTERN anywhere in
+  // the string (not just anchored at start), so the mid-string Bearer token is
+  // redacted before persistence.
   assert.ok(
-    maskedJson.includes(bearerToken),
-    'expected leak: mid-string Bearer token should currently be persisted unmasked (bug)'
+    !maskedJson.includes(bearerToken),
+    'mid-string Bearer token must NOT be persisted unmasked in audit_logs'
   );
 });
 

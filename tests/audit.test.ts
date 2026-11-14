@@ -14,8 +14,9 @@ import { GatewayCore } from '../src/core/gateway.js';
  * getAuditFailureCount() instead of being written.
  */
 function seedClient(db: ReturnType<typeof initDatabase>, id: string): void {
+  // OR IGNORE: initDatabase already seeds the 'system' client (C9).
   db.prepare(
-    'INSERT INTO client_tokens (id, client_name, token_hash) VALUES (?, ?, ?)'
+    'INSERT OR IGNORE INTO client_tokens (id, client_name, token_hash) VALUES (?, ?, ?)'
   ).run(id, `client-${id}`, `hash-${id}`);
 }
 
@@ -146,7 +147,8 @@ test('Audit: circular/BigInt args no longer escape logAudit — degraded row per
 
 test('Audit: audit_logs insert failure (FK violation) is counted + reported, not thrown', async () => {
   const db = initDatabase({ inMemory: true });
-  // Deliberately do NOT seed client_tokens: client_id FK will reject the insert.
+  // 'system' client IS seeded by initDatabase, so the REGISTERED lifecycle row
+  // persists; only the 'ghost-client' executeTool row hits the FK violation.
   const gateway = new GatewayCore(db);
   seedServerAndTool(gateway, db);
 
@@ -160,11 +162,9 @@ test('Audit: audit_logs insert failure (FK violation) is counted + reported, not
   );
   assert.equal(result.content, 'ok', 'execution must not break on audit failure');
 
-  const rows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get() as { n: number };
-  // REGISTERED lifecycle row for 'system' also fails FK (no 'system' client seeded)
-  // plus the executeTool row — both counted.
-  assert.equal(rows.n, 0, 'no rows should persist without client_tokens rows');
-  assert.ok(gateway.getAuditFailureCount() >= 2, 'FK failures must be counted');
+  const rows = db.prepare("SELECT * FROM audit_logs WHERE client_id = 'system'").all() as unknown[];
+  assert.equal(rows.length, 1, 'only the seeded-system REGISTERED row should persist');
+  assert.ok(gateway.getAuditFailureCount() >= 1, 'FK failures must be counted');
 });
 
 test('Audit: registerTool / approveTool lifecycle events are audited', () => {

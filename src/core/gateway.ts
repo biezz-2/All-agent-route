@@ -373,7 +373,7 @@ export class GatewayCore {
       client_id: 'system',
       tool_id: toolId,
       action_tier: 'ADMIN',
-      args: { approved_hash: hashToApprove, tier: tierToSet },
+      args: { approved_hash: existing.pending_hash, tier: tierToSet },
       status: 'APPROVED',
       latency_ms: 0,
     });
