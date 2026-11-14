@@ -121,3 +121,59 @@ test('Security 4: Truncated JSON returns valid parseable JSON metadata', () => {
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('Security 5 (C11): maskSensitiveArgs handles cycles, arrays of strings, key variants, and more value patterns', () => {
+  // 1. Circular reference must not stack-overflow
+  const circular: Record<string, unknown> = { name: 'root' };
+  circular.self = circular;
+  circular.deep = { back: circular };
+  let maskedCircular: any;
+  assert.doesNotThrow(() => {
+    maskedCircular = maskSensitiveArgs(circular);
+  }, 'Circular args must not crash');
+  assert.equal(maskedCircular.name, 'root');
+  assert.notEqual(maskedCircular.deep.back, undefined);
+
+  // 2. Secrets inside plain string arrays must be masked
+  const arrArgs = {
+    tags: ['REMOVED_API_KEY', 'plain-tag', 'prefix REMOVED_GITHUB_TOKEN suffix'],
+    nested_list: [['REMOVED_SLACK_TOKEN'], 'safe'],
+  };
+  const maskedArr = maskSensitiveArgs(arrArgs) as any;
+  assert.equal(maskedArr.tags[0], '***REDACTED_BY_VALUE***');
+  assert.equal(maskedArr.tags[1], 'plain-tag');
+  assert.equal(maskedArr.tags[2], '***REDACTED_BY_VALUE***', 'substring secret must be masked');
+  assert.equal(maskedArr.nested_list[0][0], '***REDACTED_BY_VALUE***');
+  assert.equal(maskedArr.nested_list[1], 'safe');
+
+  // 3. Key pattern variants: apikey, api-key, apiKey, accessToken
+  const keyArgs = {
+    apikey: 'plainvalue1',
+    'api-key': 'plainvalue2',
+    apiKey: 'plainvalue3',
+    accessToken: 'plainvalue4',
+    monkey: 'not-a-secret',
+  };
+  const maskedKeys = maskSensitiveArgs(keyArgs) as any;
+  assert.equal(maskedKeys.apikey, '***REDACTED***');
+  assert.equal(maskedKeys['api-key'], '***REDACTED***');
+  assert.equal(maskedKeys.apiKey, '***REDACTED***');
+  assert.equal(maskedKeys.accessToken, '***REDACTED***');
+  assert.equal(maskedKeys.monkey, 'not-a-secret');
+
+  // 4. Extended value patterns (substring scan, not anchored)
+  const valueArgs = {
+    pat: 'REMOVED_GITHUB_PAT',
+    oauth: 'token=REMOVED_GITHUB_TOKEN here',
+    slack: 'REMOVED_SLACK_TOKEN',
+    aws: 'REMOVED_AWS_ACCESS_KEY',
+    aws2: 'creds REMOVED_AWS_ACCESS_KEY end',
+    jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c',
+    safe: 'hello world',
+  };
+  const maskedVals = maskSensitiveArgs(valueArgs) as any;
+  for (const k of ['pat', 'oauth', 'slack', 'aws', 'aws2', 'jwt']) {
+    assert.equal(maskedVals[k], '***REDACTED_BY_VALUE***', `${k} should be masked`);
+  }
+  assert.equal(maskedVals.safe, 'hello world');
+});
