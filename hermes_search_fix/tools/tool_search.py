@@ -54,7 +54,8 @@ class ToolSearchConfig:
     relaxed_gate: bool = True  # True = ignore df=0 in _gate_token + multi-term fallback; False = legacy strict gate
     name_weight: bool = True  # Mechanism 4(a): tool name field weight + normalized exact name match
     server_routing: bool = True  # Mechanism 4(b): server prefix routing
-    consistent_stemming: bool = True  # Mechanism 4(c): camelCase splitting + server domain token propagation
+    consistent_stemming: bool = True  # Mechanism 4(c) query-time half: gate-bearing fallback pass only
+    camel_split: bool = True  # Mechanism 4(c) index/query-time half: camelCase split + server domain propagation
     empty_fallback: bool = True  # Mechanism 4(d): fallback to composio_search_tools + server groups when empty
 
     @property
@@ -91,6 +92,7 @@ class ToolSearchConfig:
             name_weight=bool(raw.get("name_weight", True)),
             server_routing=bool(raw.get("server_routing", True)),
             consistent_stemming=bool(raw.get("consistent_stemming", True)),
+            camel_split=bool(raw.get("camel_split", True)),
             empty_fallback=bool(raw.get("empty_fallback", True)))
 
 
@@ -463,7 +465,7 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     raw_limit = args.get("limit")
     limit = (config.search_default_limit if raw_limit is None
              else _clamped_int(raw_limit, config.search_default_limit, 1, config.max_search_limit))
-    catalog = build_catalog(_deferrable_in(current_tool_defs))
+    catalog = build_catalog(_deferrable_in(current_tool_defs), camel_split=config.camel_split)
     remote_entries: list[list[CatalogEntry]] = [[] for _ in queries]
     hosted_failure: Optional[str] = None
     if connections_in_scope(current_tool_defs):
@@ -484,6 +486,7 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
             server_routing=config.server_routing,
             consistent_stemming=config.consistent_stemming,
             empty_fallback=config.empty_fallback,
+            camel_split=config.camel_split,
         )
         for h in hits:
             tools_map.setdefault(h.name, _shared_tool_record(h))

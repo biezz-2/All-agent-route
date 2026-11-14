@@ -34,6 +34,7 @@ class CatalogEntry:
     source_name: str  # toolset name, e.g. "mcp-github" or "kanban"
     _tokens: list[str] = field(default_factory=list)  # pre-tokenized for BM25
     _name_tokens: list[str] = field(default_factory=list)  # pre-tokenized tool name tokens
+    _server_tokens: set[str] = field(default_factory=set)  # pre-tokenized MCP server prefix tokens
 
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
@@ -51,13 +52,14 @@ def _stem(token: str) -> str:
     return _thread_local.stemmer.stemWord(token)
 
 
-def _tokenize(text: str) -> list[str]:
+def _tokenize(text: str, *, split_camel: bool = True) -> list[str]:
     """Lowercase alphanumeric tokens, splitting camelCase/snake_case boundaries before
     Snowball stemming (English); shared by the index and query paths so ``chatId`` and
-    ``chats`` both stem to ``chat``."""
+    ``chats`` both stem to ``chat``. ``split_camel=False`` reproduces the pre-mechanism-4(c)
+    tokenizer (no camelCase expansion) for ablation."""
     if not text:
         return []
-    expanded = _CAMEL_RE.sub(r"\1 \2", text)
+    expanded = _CAMEL_RE.sub(r"\1 \2", text) if split_camel else text
     return [_stem(token.lower()) for token in _TOKEN_RE.findall(expanded)]
 
 
@@ -112,14 +114,18 @@ def _entry_name_tokens(entry: CatalogEntry) -> list[str]:
     return _tokenize(clean_name)
 
 
-def _entry_server_tokens(entry: CatalogEntry) -> set[str]:
-    """Return tokenized MCP server prefix tokens (e.g. mcp__github_biezz_2__... -> {'github', 'biezz', '2'})."""
+def _entry_server_tokens(entry: CatalogEntry, *, split_camel: bool = True) -> set[str]:
+    """Return tokenized MCP server prefix tokens (e.g. mcp__github_biezz_2__... -> {'github', 'biezz', '2'}).
+    Entries built by :func:`build_catalog` carry precomputed ``_server_tokens``; the lazy path
+    (connector entries built outside ``build_catalog``) tokenizes on demand."""
+    if entry._server_tokens:
+        return entry._server_tokens
     if entry.name.startswith("mcp__"):
         parts = entry.name.split("__")
         if len(parts) >= 3:
-            return set(_tokenize(re.sub(r"[_.:-]+", " ", parts[1])))
+            return set(_tokenize(re.sub(r"[_.:-]+", " ", parts[1]), split_camel=split_camel))
     if entry.source_name:
-        return set(_tokenize(re.sub(r"[_.:-]+", " ", entry.source_name.removeprefix("mcp-"))))
+        return set(_tokenize(re.sub(r"[_.:-]+", " ", entry.source_name.removeprefix("mcp-")), split_camel=split_camel))
     return set()
 
 
@@ -164,8 +170,13 @@ def _propagate_server_domain_tokens(catalog: list[CatalogEntry]) -> None:
                     entry._tokens.append(dt)
 
 
-def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
-    """Build the deferred-tool catalog from the deferrable subset of tool-defs."""
+def build_catalog(tool_defs: list[dict[str, Any]], *, camel_split: bool = True) -> list[CatalogEntry]:
+    """Build the deferred-tool catalog from the deferrable subset of tool-defs.
+
+    ``camel_split`` gates the index-time half of mechanism 4(c) — camelCase boundary splitting in
+    ``_tokenize`` AND ``_propagate_server_domain_tokens`` — so ablations can separate it from the
+    query-time ``consistent_stemming`` fallback pass in :func:`search_catalog`. ``search_catalog``
+    must be called with the same ``camel_split`` value the catalog was built with."""
     catalog: list[CatalogEntry] = []
     for td in tool_defs:
         fn = _fn(td)
@@ -176,12 +187,15 @@ def build_catalog(tool_defs: list[dict[str, Any]]) -> list[CatalogEntry]:
         # Index the human-facing label ("linear", not "mcp-linear").
         source_label = _listing_group_label(source_name) if source_name else ""
         name_words = re.sub(r"[_.:-]+", " ", name.removeprefix("mcp__"))
-        catalog.append(CatalogEntry(
+        entry = CatalogEntry(
             name=name, description=fn.get("description", "") or "", schema=td, source=source,
             source_name=source_name,
-            _tokens=_tokenize(_entry_search_text(td, source_label)),
-            _name_tokens=_tokenize(name_words)))
-    _propagate_server_domain_tokens(catalog)
+            _tokens=_tokenize(_entry_search_text(td, source_label), split_camel=camel_split),
+            _name_tokens=_tokenize(name_words, split_camel=camel_split))
+        entry._server_tokens = _entry_server_tokens(entry, split_camel=camel_split)
+        catalog.append(entry)
+    if camel_split:
+        _propagate_server_domain_tokens(catalog)
     return catalog
 
 
@@ -256,7 +270,7 @@ NAME_FIELD_BOOST = 4.0
 
 
 def _is_exact_name_match(entry: CatalogEntry, query_raw: str, q_token_set: set[str], *,
-                         name_weight: bool = True) -> bool:
+                         name_weight: bool = True, split_camel: bool = True) -> bool:
     """Check whether query matches the tool's full name, action name, or exact name token set."""
     if entry.name.lower() == query_raw:
         return True
@@ -269,7 +283,7 @@ def _is_exact_name_match(entry: CatalogEntry, query_raw: str, q_token_set: set[s
         return True
     if q_token_set and len(q_token_set) >= 2:
         name_tok_set = set(_entry_name_tokens(entry))
-        action_tok_set = set(_tokenize(e_action.replace("_", " ")))
+        action_tok_set = set(_tokenize(e_action.replace("_", " "), split_camel=split_camel))
         if q_token_set == name_tok_set or q_token_set == action_tok_set:
             return True
     return False
@@ -338,7 +352,8 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
                    name_weight: bool = True,
                    server_routing: bool = True,
                    consistent_stemming: bool = True,
-                   empty_fallback: bool = True) -> list[CatalogEntry]:
+                   empty_fallback: bool = True,
+                   camel_split: bool = True) -> list[CatalogEntry]:
     """Top-``limit`` catalog entries for ``query`` by BM25 (exact name match ranks first).
 
     Admission is by the query's rarest answerable token (:func:`_gate_token`), not by ``score > 0``:
@@ -346,8 +361,13 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
     ``score > 0`` admits one-token matches and fills every slot with them. When ``relaxed_gate``
     is enabled (default), ``df=0`` tokens are ignored by ``_gate_token`` and if strict gate
     admission is empty or underfills ``limit``, a multi-term coverage fallback admits documents
-    matching ``max(2, required_terms)`` answerable query tokens."""
-    query_tokens = _tokenize(query) if catalog and limit > 0 else []
+    matching ``max(2, required_terms)`` answerable query tokens.
+
+    ``camel_split`` must match the flag the catalog was built with (:func:`build_catalog`): it
+    controls camelCase splitting of the QUERY tokens so query and index tokenization stay
+    consistent. It is deliberately independent of ``consistent_stemming``, which gates only the
+    gate-bearing fallback pass below — the two halves of "mechanism 4(c)" ablate separately."""
+    query_tokens = _tokenize(query, split_camel=camel_split) if catalog and limit > 0 else []
     if not query_tokens:
         return []
     corpus_stats = corpus_stats or _corpus_stats(catalog)
@@ -360,7 +380,7 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
 
     def _admitted(entry: CatalogEntry) -> bool:
         """Carries the intent word AND enough of the answerable terms (exact name is exempt)."""
-        if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight):
+        if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight, split_camel=camel_split):
             return True
         if relaxed_gate and name_weight and len(q_token_set & set(_entry_name_tokens(entry))) >= max(2, required_terms):
             return True
@@ -370,7 +390,7 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
         return gate in tokens and sum(1 for t in answerable if t in tokens) >= required_terms
 
     scored = [
-        (float("inf") if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight)
+        (float("inf") if _is_exact_name_match(entry, exact_name, q_token_set, name_weight=name_weight, split_camel=camel_split)
          else _score_entry_with_name_weight(entry, query_tokens, corpus_stats, name_weight=name_weight), entry)
         for entry in catalog if _admitted(entry)]
     scored.sort(key=lambda x: x[0], reverse=True)
@@ -384,7 +404,7 @@ def search_catalog(catalog: list[CatalogEntry], query: str, limit: int = 5, *,
             if matching_srv:
                 routed = [
                     (
-                        float("inf") if _is_exact_name_match(e, exact_name, q_token_set, name_weight=name_weight)
+                        float("inf") if _is_exact_name_match(e, exact_name, q_token_set, name_weight=name_weight, split_camel=camel_split)
                         else (
                             100.0
                             + 10.0 * len(set(e._tokens) & rest_answerable)
