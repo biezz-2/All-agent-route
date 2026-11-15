@@ -104,3 +104,10 @@ DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
   (total tree ~1GB untuk 19 upstream). HTTP mode share satu set untuk semua
   klien — stdio mode spawn ulang per klien.
 - Session Streamable HTTP belum punya idle-reaper/max-session cap (skeleton).
+
+## Skills catalog (Supabase)
+
+Skills kini punya katalog canonical di Supabase (schema `skills`,
+versioning penuh per `SKILL.md`) — `registerSkills` menyajikan skill tools
+dari DB, fallback filesystem bila Supabase down. Migrasi di `db/skills/`,
+sync manual: `node dist/index.js --sync-skills`. Detail: `docs/SKILLS_SUPABASE.md`.
