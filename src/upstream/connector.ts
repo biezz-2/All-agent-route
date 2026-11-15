@@ -42,6 +42,11 @@ export interface UpstreamBaseConfig {
   defaultTier?: ToolTier;
   /** Jika true, tool langsung ACTIVE (untuk sumber tepercaya seperti config Hermes). */
   autoApprove?: boolean;
+  /**
+   * Timeout per-request MCP (initialize/listTools/callTool) dalam ms.
+   * Default: stdio 120s (uvx/npx cold start), http 60s.
+   */
+  requestTimeoutMs?: number;
 }
 
 export interface StdioUpstreamConfig extends UpstreamBaseConfig {
@@ -72,7 +77,10 @@ export interface UpstreamToolInfo {
 }
 
 export interface UpstreamClient {
-  listTools(params?: { cursor?: string }): Promise<{ tools: UpstreamToolInfo[]; nextCursor?: string }>;
+  listTools(
+    params?: { cursor?: string },
+    options?: { timeout?: number }
+  ): Promise<{ tools: UpstreamToolInfo[]; nextCursor?: string }>;
   callTool(
     params: { name: string; arguments?: Record<string, unknown> },
     resultSchema?: unknown,
@@ -129,6 +137,19 @@ export class UpstreamConnector {
     this.clientFactory = options.clientFactory;
     this.debounceMs = options.listChangedDebounceMs ?? 250;
     this.serverId = config.id ?? UpstreamConnector.deriveServerId(config);
+  }
+
+  /** Tipe transport config ('stdio' | 'streamable-http') — untuk timeout policy. */
+  public get transportType(): 'stdio' | 'streamable-http' {
+    return this.config.type;
+  }
+
+  /** Timeout per-request MCP; stdio upstreams cold-start jauh lebih lambat. */
+  private requestTimeoutMs(): number {
+    return (
+      this.config.requestTimeoutMs ??
+      (this.config.type === 'stdio' ? 120_000 : 60_000)
+    );
   }
 
   /** Derivasi ID stabil & aman (charset identifier gateway) dari konfigurasi. */
@@ -193,7 +214,7 @@ export class UpstreamConnector {
       { name: 'omnigate-upstream', version: '0.1.0' },
       { capabilities: {} }
     );
-    await client.connect(transport);
+    await client.connect(transport, { timeout: this.requestTimeoutMs() });
     return client as unknown as UpstreamClient;
   }
 
@@ -253,7 +274,9 @@ export class UpstreamConnector {
     const fallbackTier = (this.config.defaultTier ?? 1) as ToolTier;
 
     do {
-      const page = await this.client.listTools(cursor ? { cursor } : undefined);
+      const page = await this.client.listTools(cursor ? { cursor } : undefined, {
+        timeout: this.requestTimeoutMs(),
+      });
       for (const info of page.tools ?? []) {
         if (!info.name) continue;
         seen.add(info.name);
@@ -303,7 +326,11 @@ export class UpstreamConnector {
     if (!this.client || !this.connected) {
       throw new Error(`E_UPSTREAM_NOT_CONNECTED: Connector '${this.serverId}' belum connect.`);
     }
-    const res = await this.client.callTool({ name: toolName, arguments: args });
+    const res = await this.client.callTool(
+      { name: toolName, arguments: args },
+      undefined,
+      { timeout: this.requestTimeoutMs() }
+    );
     const text = (res.content ?? [])
       .map((c) => (c.type === 'text' ? (c.text ?? '') : `[${c.type}]`))
       .join('\n');

@@ -1,9 +1,11 @@
 /**
  * Loader konfigurasi upstream MCP servers.
  *
- * Sumber (urutan prioritas, digabung — id bentrok: entry file menang):
- *   1. `omnigate.servers.yaml` di cwd (opsional, format bebas)
- *   2. `~/.hermes/config.yaml` → section `mcp_servers` (read-only)
+ * Sumber (urutan prioritas, digabung — id bentrok: file terakhir menang):
+ *   1. `~/.hermes/config.yaml` → section `mcp_servers` (read-only)
+ *   2. `omnigate.servers.yaml` di cwd (opsional)
+ *   3. `~/.omnigate/servers.yaml` (opsional — sumber kanonik untuk daemon;
+ *      dipakai saat upstream sengaja di-disable di config klien)
  *
  * Hanya server dengan `enabled !== false` yang diambil. Server dengan
  * `auth: oauth` tetap diambil — koneksi gagal akan menandai DEGRADED.
@@ -31,7 +33,7 @@ interface HermesServerEntry {
 }
 
 interface OmniGateServersFile {
-  servers?: Record<string, HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string }>;
+  servers?: Record<string, HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string; requestTimeoutMs?: number }>;
 }
 
 /**
@@ -86,13 +88,14 @@ function expandEnvDeep<T>(v: T): T {
   return v;
 }
 
-function entryToConfig(key: string, e: HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string }): UpstreamServerConfig | null {
+function entryToConfig(key: string, e: HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string; requestTimeoutMs?: number }): UpstreamServerConfig | null {
   if (e.enabled === false) return null;
   const base = {
     id: (e.id ?? key).replace(/[^a-zA-Z0-9._\-]/g, '_').slice(0, 128),
     displayName: e.displayName ?? key,
     defaultTier: e.defaultTier as ToolTier | undefined,
     autoApprove: e.autoApprove,
+    requestTimeoutMs: e.requestTimeoutMs,
   };
   if (e.command) {
     return { ...base, type: 'stdio', command: e.command, args: e.args, env: e.env, cwd: e.cwd };
@@ -142,11 +145,15 @@ export async function loadUpstreamConfigs(options: {
     }
   }
 
-  const extraPath =
-    options.extraConfigPath === undefined
-      ? path.join(process.cwd(), 'omnigate.servers.yaml')
-      : options.extraConfigPath;
-  if (extraPath && fs.existsSync(extraPath)) {
+  const extraPaths: string[] = [];
+  if (options.extraConfigPath !== undefined) {
+    if (options.extraConfigPath) extraPaths.push(options.extraConfigPath);
+  } else {
+    extraPaths.push(path.join(process.cwd(), 'omnigate.servers.yaml'));
+    extraPaths.push(path.join(os.homedir(), '.omnigate', 'servers.yaml'));
+  }
+  for (const extraPath of extraPaths) {
+    if (!fs.existsSync(extraPath)) continue;
     try {
       const raw = parseYaml(fs.readFileSync(extraPath, 'utf8')) as OmniGateServersFile;
       for (const [key, entry] of Object.entries(raw.servers ?? {})) {

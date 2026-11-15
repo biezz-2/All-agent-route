@@ -10,7 +10,10 @@ import { loadUpstreamConfigs } from './config/upstreamServers.js';
 import { registerSkills, skillExecutor, SKILLS_SERVER_ID } from './skills/registry.js';
 import { startHttpTransport } from './transport/http.js';
 
-const CONNECT_TIMEOUT_MS = 30_000;
+const CONNECT_TIMEOUT_HTTP_MS = 150_000;
+// stdio upstream (uvx/npx cold start) bisa butuh waktu lama — jangan diputus.
+// Harus > requestTimeoutMs initialize + listTools (2 x 120s) + margin.
+const CONNECT_TIMEOUT_STDIO_MS = 300_000;
 
 interface Boot {
   db: ReturnType<typeof initDatabase>;
@@ -78,32 +81,60 @@ async function bootstrap(): Promise<Boot> {
  * Connect seluruh upstream secara sequential di background.
  * Server gagal -> DEGRADED (diblokir gate C6), tidak mematikan daemon.
  */
-function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']): void {
-  void (async () => {
-    for (const [id, conn] of connectors) {
+async function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']): Promise<void> {
+  const failed = new Map<string, Error>();
+  for (const [id, conn] of connectors) {
+    const timeoutMs = conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
+    try {
+      const timeout = new Promise<never>((_, rej) =>
+        setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
+      );
+      await Promise.race([conn.connect(), timeout]);
+      process.stderr.write(`[OmniGate] upstream '${id}' connected.\n`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[OmniGate] upstream '${id}' FAILED: ${msg}\n`);
+      failed.set(id, err instanceof Error ? err : new Error(msg));
       try {
-        const timeout = new Promise<never>((_, rej) =>
-          setTimeout(() => rej(new Error(`connect timeout ${CONNECT_TIMEOUT_MS}ms`)), CONNECT_TIMEOUT_MS)
-        );
-        await Promise.race([conn.connect(), timeout]);
-        process.stderr.write(`[OmniGate] upstream '${id}' connected.\n`);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[OmniGate] upstream '${id}' FAILED: ${msg}\n`);
-        try {
-          await conn.disconnect();
-          db.prepare(
-            `INSERT INTO servers (id, display_name, transport, status)
-             VALUES (?, ?, 'unknown', 'DEGRADED')
-             ON CONFLICT(id) DO UPDATE SET status = 'DEGRADED', updated_at = CURRENT_TIMESTAMP`
-          ).run(id, id);
-        } catch {
-          // abaikan — server mungkin belum pernah upsert
-        }
+        await conn.disconnect();
+        db.prepare(
+          `INSERT INTO servers (id, display_name, transport, status)
+           VALUES (?, ?, 'unknown', 'DEGRADED')
+           ON CONFLICT(id) DO UPDATE SET status = 'DEGRADED', updated_at = CURRENT_TIMESTAMP`
+        ).run(id, id);
+      } catch {
+        // abaikan — server mungkin belum pernah upsert
       }
     }
-    process.stderr.write('[OmniGate] upstream sync complete.\n');
-  })();
+  }
+
+  // Satu retry pass untuk upstream gagal (server remote kadang cold-start
+  // atau restart — mis. supabase docker, ouroboros uvx resolve environment).
+  if (failed.size > 0) {
+    process.stderr.write(`[OmniGate] retrying ${failed.size} failed upstream(s) once...\n`);
+    await new Promise((r) => setTimeout(r, 10_000));
+    for (const [id] of failed) {
+      const conn = connectors.get(id);
+      if (!conn) continue;
+      try {
+        const timeoutMs = conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
+        const timeout = new Promise<never>((_, rej) =>
+          setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
+        );
+        await Promise.race([conn.connect(), timeout]);
+        process.stderr.write(`[OmniGate] upstream '${id}' connected on retry.\n`);
+        db.prepare(`UPDATE servers SET status='ACTIVE', updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[OmniGate] upstream '${id}' retry FAILED: ${msg}\n`);
+      }
+    }
+  }
+  process.stderr.write('[OmniGate] upstream sync complete.\n');
+}
+
+function connectUpstreamsBackground(db: Boot['db'], connectors: Boot['connectors']): void {
+  void connectUpstreams(db, connectors);
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +212,7 @@ async function main() {
       createMcpServer: boot.createMcpServer,
       port,
     });
-    connectUpstreams(boot.db, boot.connectors);
+    connectUpstreamsBackground(boot.db, boot.connectors);
     process.stderr.write(
       `[OmniGate] HTTP daemon on http://127.0.0.1:${port}/mcp ` +
         `(${boot.connectors.size} upstreams, ${boot.skillCount} skills). ` +
@@ -201,7 +232,7 @@ async function main() {
       `${boot.skillCount} local skills registered.\n`
   );
 
-  connectUpstreams(boot.db, boot.connectors);
+  connectUpstreamsBackground(boot.db, boot.connectors);
 }
 
 main().catch((err) => {
