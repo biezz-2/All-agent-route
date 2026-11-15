@@ -134,7 +134,58 @@ async function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']):
 }
 
 function connectUpstreamsBackground(db: Boot['db'], connectors: Boot['connectors']): void {
-  void connectUpstreams(db, connectors);
+  void connectUpstreams(db, connectors).then(() => startDegradedReaper(db, connectors));
+}
+
+/**
+ * Reaper: upstream yang DEGRADED (cold start, upstream restart, network
+ * flaky) dicoba ulang berkala — maks 2 concurrent agar tidak spawn-storm.
+ * Sukses -> connector upsert ACTIVE sendiri; gagal -> tetap DEGRADED.
+ */
+const REAPER_INTERVAL_MS = 5 * 60_000;
+const REAPER_CONCURRENCY = 2;
+
+function startDegradedReaper(db: Boot['db'], connectors: Boot['connectors']): void {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const degraded = db
+        .prepare(`SELECT id FROM servers WHERE status = 'DEGRADED'`)
+        .all() as Array<{ id: string }>;
+      const queue = degraded
+        .map((r) => connectors.get(r.id))
+        .filter((c): c is UpstreamConnector => Boolean(c));
+      let idx = 0;
+      const worker = async () => {
+        while (idx < queue.length) {
+          const conn = queue[idx++];
+          const timeoutMs =
+            conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
+          try {
+            await conn.disconnect();
+            const timeout = new Promise<never>((_, rej) =>
+              setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
+            );
+            await Promise.race([conn.connect(), timeout]);
+            process.stderr.write(`[OmniGate] reaper: upstream '${conn.serverId}' recovered.\n`);
+          } catch (err) {
+            process.stderr.write(
+              `[OmniGate] reaper: upstream '${conn.serverId}' still failing: ${err instanceof Error ? err.message : String(err)}\n`
+            );
+          }
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(REAPER_CONCURRENCY, queue.length) }, () => worker())
+      );
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), REAPER_INTERVAL_MS);
+  timer.unref();
 }
 
 // ---------------------------------------------------------------------------
