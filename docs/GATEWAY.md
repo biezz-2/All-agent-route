@@ -51,12 +51,29 @@ hanya 6 meta-tools, bukan ~300 schema — pengurangan konteks sesuai tujuan gate
 
 ```bash
 npm install && npm run build
-npm start          # stdio MCP server (daemon)
+npm start          # stdio MCP server (satu instance per klien)
 npm run dev        # watch mode
 ```
 
+### Mode HTTP daemon (production, PM2)
+
+```bash
+OMNIGATE_TRANSPORT=http OMNIGATE_PORT=8640 node dist/index.js
+# atau via PM2:
+pm2 start ecosystem.config.cjs && pm2 save
+```
+
+- Endpoint: `http://127.0.0.1:8640/mcp` (Streamable HTTP) + `/sse` legacy.
+- Auth: `Authorization: Bearer <token>` — token di `~/.omnigate/http-tokens.json`
+  (mode 0600): `agent` (permission AGENT, untuk /mcp) dan `admin` (ADMIN,
+  untuk /admin/*). Hash disimpan di `client_tokens`.
+- Satu daemon melayani SEMUA klien & sesi — upstream connectors dishare,
+  jauh lebih hemat resource daripada stdio-per-klien.
+- Admin API: `GET /admin/servers`, `GET /admin/tools`,
+  `POST /admin/tools/:id/approve|reject`, `POST /admin/servers/:id/enable|disable`.
+
 DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
-`~/.omnigate/artifacts/`.
+`~/.omnigate/artifacts/`. Log PM2: `~/.omnigate/pm2-*.log`.
 
 ## Batasan jujur
 
@@ -68,5 +85,7 @@ DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
   (dim mitigasi lock-file 30s).
 - Skills diekspos sebagai tool yang mengembalikan konten SKILL.md (bukan
   eksekusi skill) — klien memuat instruksi lalu berjalan sendiri.
-- HTTP transport (Fastify, `src/transport/http.ts`) ada sebagai skeleton
-  teruji-terpisah; `index.ts` saat ini stdio only.
+- Resource: daemon ~150MB RSS; tiap upstream stdio server menambah ~50–100MB
+  (total tree ~1GB untuk 19 upstream). HTTP mode share satu set untuk semua
+  klien — stdio mode spawn ulang per klien.
+- Session Streamable HTTP belum punya idle-reaper/max-session cap (skeleton).

@@ -1,14 +1,30 @@
-import { initDatabase } from './db/schema.js';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { initDatabase, getOmniGateDir } from './db/schema.js';
 import { GatewayCore } from './core/gateway.js';
 import { createOmniGateMcpServer } from './mcp/server.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { UpstreamConnector, type UpstreamServerConfig } from './upstream/connector.js';
+import { UpstreamConnector } from './upstream/connector.js';
 import { loadUpstreamConfigs } from './config/upstreamServers.js';
-import { registerSkills, skillExecutor, SKILLS_SERVER_ID, type SkillEntry } from './skills/registry.js';
+import { registerSkills, skillExecutor, SKILLS_SERVER_ID } from './skills/registry.js';
+import { startHttpTransport } from './transport/http.js';
 
 const CONNECT_TIMEOUT_MS = 30_000;
 
-async function main() {
+interface Boot {
+  db: ReturnType<typeof initDatabase>;
+  gateway: GatewayCore;
+  connectors: Map<string, UpstreamConnector>;
+  skillCount: number;
+  createMcpServer: () => ReturnType<typeof createOmniGateMcpServer>;
+}
+
+/**
+ * Bootstrap bersama untuk mode stdio dan http: DB, gateway, upstream
+ * connectors, skill registry, dan factory MCP server per-sesi.
+ */
+async function bootstrap(): Promise<Boot> {
   const db = initDatabase();
   const gateway = new GatewayCore(db);
 
@@ -29,7 +45,7 @@ async function main() {
   const { registered: skillCount, skills } = registerSkills(gateway, db);
   const skillExec = skillExecutor(skills);
 
-  // --- Executor dispatcher ---
+  // --- Executor dispatcher (shared oleh semua sesi/koneksi) ---
   const upstreamExecutor = async (
     serverId: string,
     toolName: string,
@@ -49,17 +65,20 @@ async function main() {
     return res.text;
   };
 
-  const mcpServer = createOmniGateMcpServer(gateway, upstreamExecutor);
-  const transport = new StdioServerTransport();
-  await mcpServer.connect(transport);
+  return {
+    db,
+    gateway,
+    connectors,
+    skillCount,
+    createMcpServer: () => createOmniGateMcpServer(gateway, upstreamExecutor),
+  };
+}
 
-  process.stderr.write(
-    `[OmniGate] Daemon started on stdio. ${configs.length} upstream MCP servers configured, ` +
-      `${skillCount} local skills registered.\n`
-  );
-
-  // Connect upstreams di background — gateway langsung melayani stdio;
-  // server yang gagal connect ditandai DEGRADED (diblokir C6 gate).
+/**
+ * Connect seluruh upstream secara sequential di background.
+ * Server gagal -> DEGRADED (diblokir gate C6), tidak mematikan daemon.
+ */
+function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']): void {
   void (async () => {
     for (const [id, conn] of connectors) {
       try {
@@ -71,8 +90,6 @@ async function main() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[OmniGate] upstream '${id}' FAILED: ${msg}\n`);
-        // Pastikan baris servers ada dan berstatus DEGRADED agar C6 gate
-        // memblokir eksekusi tool dari server yang gagal connect.
         try {
           await conn.disconnect();
           db.prepare(
@@ -87,6 +104,104 @@ async function main() {
     }
     process.stderr.write('[OmniGate] upstream sync complete.\n');
   })();
+}
+
+// ---------------------------------------------------------------------------
+// HTTP mode: bearer token issuance
+// ---------------------------------------------------------------------------
+
+interface HttpTokens {
+  agent: string;
+  admin: string;
+}
+
+const AGENT_CLIENT_ID = 'omnigate-http-agent';
+const ADMIN_CLIENT_ID = 'omnigate-http-admin';
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function upsertToken(db: Boot['db'], id: string, name: string, token: string, permissions: string): void {
+  db.prepare(
+    `INSERT INTO client_tokens (id, client_name, token_hash, permissions)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       client_name = excluded.client_name,
+       token_hash = excluded.token_hash,
+       permissions = excluded.permissions`
+  ).run(id, name, hashToken(token), permissions);
+}
+
+/**
+ * Pastikan token HTTP ada: baca ~/.omnigate/http-tokens.json bila ada,
+ * kalau tidak generate pasangan baru (agent=AGENT, admin=ADMIN), simpan
+ * hash ke client_tokens, dan tulis plaintext ke file mode 0600.
+ * File hanya ditulis saat generate — token tidak bisa dipulihkan dari hash.
+ */
+function ensureHttpTokens(db: Boot['db']): HttpTokens {
+  const file = path.join(getOmniGateDir(), 'http-tokens.json');
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<HttpTokens>;
+    if (saved.agent && saved.admin) {
+      upsertToken(db, AGENT_CLIENT_ID, 'OmniGate HTTP Agent', saved.agent, 'AGENT');
+      upsertToken(db, ADMIN_CLIENT_ID, 'OmniGate HTTP Admin', saved.admin, 'ADMIN');
+      return { agent: saved.agent, admin: saved.admin };
+    }
+  } catch {
+    // file belum ada / korup -> generate baru
+  }
+
+  const tokens: HttpTokens = {
+    agent: `ogn_${crypto.randomBytes(24).toString('base64url')}`,
+    admin: `ogn_${crypto.randomBytes(24).toString('base64url')}`,
+  };
+  upsertToken(db, AGENT_CLIENT_ID, 'OmniGate HTTP Agent', tokens.agent, 'AGENT');
+  upsertToken(db, ADMIN_CLIENT_ID, 'OmniGate HTTP Admin', tokens.admin, 'ADMIN');
+  fs.writeFileSync(file, JSON.stringify(tokens, null, 2) + '\n', { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+  return tokens;
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+async function main() {
+  const mode =
+    process.env.OMNIGATE_TRANSPORT ?? (process.argv.includes('--http') ? 'http' : 'stdio');
+  const boot = await bootstrap();
+
+  if (mode === 'http') {
+    const tokens = ensureHttpTokens(boot.db);
+    const port = Number(process.env.OMNIGATE_PORT ?? '8640');
+    await startHttpTransport({
+      db: boot.db,
+      gateway: boot.gateway,
+      createMcpServer: boot.createMcpServer,
+      port,
+    });
+    connectUpstreams(boot.db, boot.connectors);
+    process.stderr.write(
+      `[OmniGate] HTTP daemon on http://127.0.0.1:${port}/mcp ` +
+        `(${boot.connectors.size} upstreams, ${boot.skillCount} skills). ` +
+        `Tokens: ${getOmniGateDir()}/http-tokens.json\n`
+    );
+    void tokens; // token ada di DB + file; tidak di-print ke log
+    return; // Fastify listen menjaga proses tetap hidup
+  }
+
+  // --- Mode stdio (default): satu instance per klien ---
+  const mcpServer = boot.createMcpServer();
+  const transport = new StdioServerTransport();
+  await mcpServer.connect(transport);
+
+  process.stderr.write(
+    `[OmniGate] Daemon started on stdio. ${boot.connectors.size} upstream MCP servers configured, ` +
+      `${boot.skillCount} local skills registered.\n`
+  );
+
+  connectUpstreams(boot.db, boot.connectors);
 }
 
 main().catch((err) => {
