@@ -77,12 +77,22 @@ const httpConfig: UpstreamServerConfig = {
 };
 
 test('Connector: lazy — transport/client tidak dibuat sebelum connect()', async () => {
-  const { connector } = setup(stdioConfig);
+  const db = initDatabase({ inMemory: true });
+  const gateway = new GatewayCore(db);
+  let factoryCalls = 0;
+  const connector = new UpstreamConnector(stdioConfig, {
+    gateway,
+    db,
+    clientFactory: () => {
+      factoryCalls++;
+      return makeFakeClient([]);
+    },
+  });
   // Tidak ada API publik untuk inspeksi transport; kontrak lazy diverifikasi
-  // dengan memastikan tidak ada koneksi/side-effect sebelum connect().
-  assert.equal(connector.serverId.length > 0, true);
-  // Setelah implementasi: assert factory belum dipanggil.
-  await assert.rejects(() => connector.connect(), /E_UPSTREAM|NOT_IMPLEMENTED/);
+  // dengan memastikan clientFactory belum dipanggil sebelum connect().
+  assert.equal(factoryCalls, 0);
+  await connector.connect();
+  assert.equal(factoryCalls, 1);
 });
 
 test('Connector(stdio): connect -> upsert servers + registerTool tiap tools/list', async () => {

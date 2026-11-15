@@ -1,32 +1,32 @@
 /**
- * UpstreamConnector — desain konektor MCP upstream (stdio spawn + streamable-http).
+ * UpstreamConnector — konektor MCP upstream (stdio spawn + streamable-http).
  *
- * TUJUAN
- *   Menghubungkan OmniGate ke server MCP eksternal, lalu mem-populate tabel
- *   `servers` dan `tools` (via GatewayCore.registerTool) dan meneruskan
- *   pemanggilan tools/call ke upstream.
+ * Menghubungkan OmniGate ke server MCP eksternal, mem-populate tabel
+ * `servers` dan `tools` (via GatewayCore.registerTool), dan meneruskan
+ * pemanggilan tools/call ke upstream.
  *
  * TRANSPORT
- *   - `stdio`: lazy spawn child process via StdioClientTransport dari
- *     @modelcontextprotocol/sdk. Proses TIDAK di-spawn sampai connect() pertama.
+ *   - `stdio`: lazy spawn child process via StdioClientTransport.
+ *     Proses TIDAK di-spawn sampai connect() pertama.
  *   - `streamable-http`: StreamableHTTPClientTransport ke URL upstream.
  *
  * SINKRONISASI TOOLS
- *   1. connect() -> handshake MCP (initialize) -> upsert baris `servers`.
- *   2. client.listTools() (dengan paginasi cursor) -> untuk tiap tool,
- *      konversi ke ToolDefinition lalu gateway.registerTool(serverId, def).
- *      Hash kanonik SHA-256 dihitung di gateway -> status PENDING_APPROVAL
- *      (fail-closed) kecuali autoApprove.
- *   3. client.setNotificationHandler(ToolListChangedNotificationSchema, ...)
- *      -> debounce -> syncTools() ulang. Rug-pull path: jika hash approved
- *      berubah, gateway menandai LOCKED_PENDING_REVIEW + is_enabled=0.
- *
- * STATUS: SKELETON — buildTransport() belum diimplementasikan (test merah).
+ *   connect() -> handshake MCP -> upsert `servers` -> listTools (paginasi)
+ *   -> registerTool per tool (fail-closed PENDING_APPROVAL kecuali
+ *   autoApprove) -> handler notifications/tools/list_changed (debounced)
+ *   -> syncTools() ulang. Rug-pull: hash approved berubah -> gateway
+ *   menandai LOCKED_PENDING_REVIEW + is_enabled=0.
  */
 
 import type Database from 'better-sqlite3';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import type { ToolListChangedNotification } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ToolListChangedNotificationSchema,
+  type ToolListChangedNotification,
+} from '@modelcontextprotocol/sdk/types.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { GatewayCore } from '../core/gateway.js';
 import type { ToolDefinition, ToolTier } from '../core/security.js';
 
@@ -38,9 +38,9 @@ export interface UpstreamBaseConfig {
   /** ID stabil untuk baris `servers`. Default: derivasi dari transport+target. */
   id?: string;
   displayName?: string;
-  /** Tier default yang diberikan ke semua tool server ini (fail-closed default 1). */
+  /** Tier default untuk tool tanpa sinyal tier dari anotasi (fail-closed 1). */
   defaultTier?: ToolTier;
-  /** Jika true, tool langsung ACTIVE (HANYA untuk dev/test tepercaya). */
+  /** Jika true, tool langsung ACTIVE (untuk sumber tepercaya seperti config Hermes). */
   autoApprove?: boolean;
 }
 
@@ -83,6 +83,17 @@ export interface UpstreamClient {
 }
 
 // ---------------------------------------------------------------------------
+// Tier derivation dari anotasi MCP
+// ---------------------------------------------------------------------------
+
+function deriveTier(info: UpstreamToolInfo, fallback: ToolTier): ToolTier {
+  const ann = info.annotations as { readOnlyHint?: boolean; destructiveHint?: boolean } | undefined;
+  if (ann?.destructiveHint === true) return 2;
+  if (ann?.readOnlyHint === true) return 0;
+  return fallback;
+}
+
+// ---------------------------------------------------------------------------
 // Connector
 // ---------------------------------------------------------------------------
 
@@ -91,7 +102,7 @@ export interface UpstreamConnectorOptions {
   db: Database.Database;
   /**
    * Test seam: factory yang menerima Transport dan mengembalikan client.
-   * Produksi: default = new Client(...) dari SDK.
+   * Produksi: default = SDK Client + handshake connect().
    */
   clientFactory?: (transport: Transport) => UpstreamClient;
   /** Debounce untuk re-sync setelah notifications/tools/list_changed. */
@@ -120,13 +131,13 @@ export class UpstreamConnector {
     this.serverId = config.id ?? UpstreamConnector.deriveServerId(config);
   }
 
-  /** Derivasi ID stabil & aman (tanpa '::') dari konfigurasi transport. */
+  /** Derivasi ID stabil & aman (charset identifier gateway) dari konfigurasi. */
   public static deriveServerId(config: UpstreamServerConfig): string {
     const raw =
       config.type === 'stdio'
         ? `stdio:${config.command}:${(config.args ?? []).join(' ')}`
         : `http:${config.url}`;
-    return raw.replace(/[^a-zA-Z0-9._:\/-]/g, '_').slice(0, 128);
+    return raw.replace(/[^a-zA-Z0-9._\-]/g, '_').slice(0, 128);
   }
 
   /**
@@ -136,47 +147,73 @@ export class UpstreamConnector {
   public async connect(): Promise<UpstreamClient> {
     if (this.client && this.connected) return this.client;
 
-    // TODO(F1): buildTransport() belum diimplementasikan -> test merah.
     const transport = await this.buildTransport(this.config);
     this.transport = transport;
 
-    const client = this.clientFactory
-      ? this.clientFactory(transport)
-      : this.defaultClientFactory(transport);
+    let client: UpstreamClient;
+    if (this.clientFactory) {
+      client = this.clientFactory(transport);
+    } else {
+      client = await this.defaultClientFactory(transport);
+    }
     this.client = client;
 
-    // TODO(F1): setelah transport+client dibuat, client riil perlu handshake
-    // (client.connect(transport) dari SDK). Hingga buildTransport diimplementasi,
-    // jalur ini tidak akan tercapai.
     this.registerListChangedHandler(client);
-    this.upsertServerRow();
-    await this.syncTools();
+    this.upsertServerRow('ACTIVE');
+    try {
+      await this.syncTools();
+    } catch (err) {
+      this.upsertServerRow('DEGRADED');
+      throw err;
+    }
 
     this.connected = true;
     return client;
   }
 
-  /** Bangun transport SDK sesuai tipe config. BELUM DIIMPLEMENTASIKAN (skeleton). */
-  private async buildTransport(_config: UpstreamServerConfig): Promise<Transport> {
-    throw new Error('E_UPSTREAM_TRANSPORT_NOT_IMPLEMENTED: UpstreamConnector.buildTransport is a skeleton.');
+  /** Bangun transport SDK sesuai tipe config. */
+  private async buildTransport(config: UpstreamServerConfig): Promise<Transport> {
+    if (config.type === 'stdio') {
+      return new StdioClientTransport({
+        command: config.command,
+        args: config.args ?? [],
+        env: { ...getDefaultEnvironment(), ...(config.env ?? {}) },
+        cwd: config.cwd,
+        stderr: 'pipe',
+      });
+    }
+    return new StreamableHTTPClientTransport(new URL(config.url), {
+      requestInit: { headers: config.headers ?? {} },
+    });
   }
 
-  private defaultClientFactory(transport: Transport): UpstreamClient {
-    // TODO(F1): instantiate `new Client({name:'omnigate-upstream',version}, {capabilities:{}})`
-    // dan hubungkan ke transport.
-    throw new Error('E_UPSTREAM_CLIENT_NOT_IMPLEMENTED');
+  /** Produksi: SDK Client + handshake connect(transport). */
+  private async defaultClientFactory(transport: Transport): Promise<UpstreamClient> {
+    const client = new Client(
+      { name: 'omnigate-upstream', version: '0.1.0' },
+      { capabilities: {} }
+    );
+    await client.connect(transport);
+    return client as unknown as UpstreamClient;
   }
 
-  /** Pasang handler notifications/tools/list_changed -> debounced re-sync (rug-pull path). */
+  /** Handler notifications/tools/list_changed -> debounced re-sync (rug-pull path). */
   private registerListChangedHandler(client: UpstreamClient): void {
-    // TODO(F1): client.setNotificationHandler(ToolListChangedNotificationSchema, ...)
-    // dengan debounce `debounceMs` lalu this.syncTools().
-    void client;
-    void this.debounceMs;
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      if (this.resyncTimer) clearTimeout(this.resyncTimer);
+      this.resyncTimer = setTimeout(() => {
+        this.resyncTimer = null;
+        void this.syncTools().catch((err) => {
+          process.stderr.write(
+            `[omnigate:upstream] resync failed for '${this.serverId}': ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        });
+      }, this.debounceMs);
+    });
   }
 
   /** Upsert baris `servers` agar tools.server_id FK valid. */
-  private upsertServerRow(): void {
+  private upsertServerRow(status: 'ACTIVE' | 'DEGRADED'): void {
     const cfg = this.config;
     const transport = cfg.type;
     const command = cfg.type === 'stdio' ? cfg.command : null;
@@ -187,28 +224,75 @@ export class UpstreamConnector {
     this.db
       .prepare(
         `INSERT INTO servers (id, display_name, transport, command, args, url, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            display_name = excluded.display_name,
            transport = excluded.transport,
            command = excluded.command,
            args = excluded.args,
            url = excluded.url,
+           status = excluded.status,
            updated_at = CURRENT_TIMESTAMP`
       )
-      .run(this.serverId, displayName, transport, command, argsJson, url);
+      .run(this.serverId, displayName, transport, command, argsJson, url, status);
   }
 
   /**
    * Ambil seluruh tools via listTools (paginasi cursor) lalu registerTool
-   * satu per satu. Dipanggil saat connect DAN saat list_changed.
+   * satu per satu. Tool yang hilang dari upstream ditandai DISABLED.
    */
   public async syncTools(): Promise<{ registered: number; changed: number; removed: string[] }> {
-    // TODO(F1): iterasi client.listTools({cursor}) sampai nextCursor habis,
-    // map tiap UpstreamToolInfo -> ToolDefinition, panggil
-    // gateway.registerTool(this.serverId, def, {tier: config.defaultTier ?? 1,
-    //   autoApprove: config.autoApprove}), hitung status changed/removed.
-    throw new Error('E_UPSTREAM_SYNC_NOT_IMPLEMENTED');
+    if (!this.client) {
+      throw new Error(`E_UPSTREAM_NOT_CONNECTED: Connector '${this.serverId}' belum connect.`);
+    }
+
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    let registered = 0;
+    let changed = 0;
+    const fallbackTier = (this.config.defaultTier ?? 1) as ToolTier;
+
+    do {
+      const page = await this.client.listTools(cursor ? { cursor } : undefined);
+      for (const info of page.tools ?? []) {
+        if (!info.name) continue;
+        seen.add(info.name);
+        const def: ToolDefinition = {
+          name: info.name,
+          description: info.description ?? '',
+          inputSchema: (info.inputSchema as Record<string, unknown>) ?? {},
+          annotations: (info.annotations as Record<string, unknown>) ?? {},
+        };
+        const tier = deriveTier(info, fallbackTier);
+        const res = this.gateway.registerTool(this.serverId, def, {
+          tier,
+          autoApprove: this.config.autoApprove ?? false,
+        });
+        registered++;
+        if (res.status === 'ACTIVE' || res.status === 'LOCKED_PENDING_REVIEW') changed++;
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+
+    // Tool yang hilang dari upstream -> nonaktifkan (bukan dihapus; audit trail).
+    const existing = this.db
+      .prepare('SELECT name FROM tools WHERE server_id = ?')
+      .all(this.serverId) as Array<{ name: string }>;
+    const removed: string[] = [];
+    for (const row of existing) {
+      if (!seen.has(row.name)) {
+        this.db
+          .prepare(
+            `UPDATE tools SET is_enabled = 0, status = 'DISABLED', updated_at = CURRENT_TIMESTAMP
+             WHERE server_id = ? AND name = ?`
+          )
+          .run(this.serverId, row.name);
+        removed.push(row.name);
+      }
+    }
+    if (removed.length > 0) this.gateway.reloadIndex();
+
+    return { registered, changed, removed };
   }
 
   /** Teruskan tools/call ke upstream client. */
@@ -219,8 +303,15 @@ export class UpstreamConnector {
     if (!this.client || !this.connected) {
       throw new Error(`E_UPSTREAM_NOT_CONNECTED: Connector '${this.serverId}' belum connect.`);
     }
-    // TODO(F1): client.callTool({name, arguments: args}) -> gabung content[].text.
-    throw new Error('E_UPSTREAM_CALL_NOT_IMPLEMENTED');
+    const res = await this.client.callTool({ name: toolName, arguments: args });
+    const text = (res.content ?? [])
+      .map((c) => (c.type === 'text' ? (c.text ?? '') : `[${c.type}]`))
+      .join('\n');
+    return {
+      text: text || (res.structuredContent ? JSON.stringify(res.structuredContent) : ''),
+      isError: res.isError === true,
+      structured: res.structuredContent,
+    };
   }
 
   /** Tutup client + transport (kill proses stdio / tutup sesi http). */

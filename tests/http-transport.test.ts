@@ -123,14 +123,22 @@ test('ADMIN token can list servers and pending tools', async () => {
 
 test('ADMIN approve activates pending tool; reject marks REJECTED', async () => {
   const { app, db } = makeApp();
+  // Tool kedua untuk reject — approveTool menolak tool non-pending (C8),
+  // jadi reject dan approve harus diuji pada tool yang berbeda.
+  db.prepare(
+    `INSERT INTO tools (id, server_id, name, description_full, description_compact, schema_json,
+       approved_hash, pending_hash, tier, is_enabled, status)
+     VALUES ('srv1::reject_tool', 'srv1', 'reject_tool', 'Reject me.', 'Reject me.', '{}',
+       'oldhash', 'newhash', 1, 0, 'PENDING_APPROVAL')`
+  ).run();
 
   const rej = await app.inject({
     method: 'POST',
-    url: '/admin/tools/srv1::pending_tool/reject',
+    url: '/admin/tools/srv1::reject_tool/reject',
     headers: adminAuth,
   });
   assert.equal(rej.statusCode, 200);
-  let row = db.prepare('SELECT status, is_enabled FROM tools WHERE id = ?').get('srv1::pending_tool') as {
+  let row = db.prepare('SELECT status, is_enabled FROM tools WHERE id = ?').get('srv1::reject_tool') as {
     status: string; is_enabled: number;
   };
   assert.equal(row.status, 'REJECTED');
