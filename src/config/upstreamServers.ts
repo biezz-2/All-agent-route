@@ -16,6 +16,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { UpstreamServerConfig } from '../upstream/connector.js';
 import type { ToolTier } from '../core/security.js';
+import { resolveHermesAccessToken } from './hermesTokens.js';
 
 interface HermesServerEntry {
   command?: string;
@@ -33,8 +34,47 @@ interface OmniGateServersFile {
   servers?: Record<string, HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string }>;
 }
 
+/**
+ * Env untuk ekspansi `${VAR}`: `~/.hermes/.env` sebagai basis,
+ * `process.env` menimpa (prioritas lebih tinggi).
+ */
+function loadExpansionEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  try {
+    const dotenv = fs.readFileSync(path.join(os.homedir(), '.hermes', '.env'), 'utf8');
+    for (const line of dotenv.split('\n')) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (!m) continue;
+      let v = m[2];
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+        v = v.slice(1, -1);
+      }
+      env[m[1]] = v;
+    }
+  } catch {
+    // .env opsional
+  }
+  const merged: Record<string, string> = { ...env };
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined) merged[k] = v;
+  }
+  return merged;
+}
+
+let expansionEnv: Record<string, string> | null = null;
+function getExpansionEnv(): Record<string, string> {
+  if (!expansionEnv) expansionEnv = loadExpansionEnv();
+  return expansionEnv;
+}
+
+/** Reset cache env — hanya untuk test. */
+export function _resetExpansionEnvCache(): void {
+  expansionEnv = null;
+}
+
 function expandEnv(value: string): string {
-  return value.replace(/\$\{([A-Z0-9_]+)\}/g, (_m, name) => process.env[name] ?? '');
+  const env = getExpansionEnv();
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_m, name) => env[name] ?? '');
 }
 
 function expandEnvDeep<T>(v: T): T {
@@ -67,23 +107,33 @@ function entryToConfig(key: string, e: HermesServerEntry & { id?: string; displa
  * Muat semua upstream config. `hermesConfigPath` default
  * `~/.hermes/config.yaml`; pass null untuk men-skip Hermes.
  */
-export function loadUpstreamConfigs(options: {
+export async function loadUpstreamConfigs(options: {
   hermesConfigPath?: string | null;
   extraConfigPath?: string | null;
-} = {}): UpstreamServerConfig[] {
+} = {}): Promise<UpstreamServerConfig[]> {
   const configs = new Map<string, UpstreamServerConfig>();
+  /** Key asli (sebelum sanitasi id) -> entry, untuk resolusi token OAuth. */
+  const oauthKeys = new Map<string, string>();
 
   const hermesPath =
     options.hermesConfigPath === undefined
       ? path.join(os.homedir(), '.hermes', 'config.yaml')
       : options.hermesConfigPath;
 
+  // Server yang menunjuk kembali ke OmniGate sendiri dilewati — mencegah
+  // rekursi spawn (entry 'omnigate' di config Hermes untuk klien, bukan upstream).
+  const SELF_KEYS = new Set(['omnigate']);
+
   if (hermesPath) {
     try {
       const raw = parseYaml(fs.readFileSync(hermesPath, 'utf8')) as { mcp_servers?: Record<string, HermesServerEntry> };
       for (const [key, entry] of Object.entries(raw.mcp_servers ?? {})) {
+        if (SELF_KEYS.has(key)) continue;
         const cfg = entryToConfig(key, expandEnvDeep(entry));
-        if (cfg) configs.set(cfg.id ?? key, cfg);
+        if (cfg) {
+          configs.set(cfg.id ?? key, cfg);
+          if (entry.auth === 'oauth') oauthKeys.set(cfg.id ?? key, key);
+        }
       }
     } catch (err) {
       process.stderr.write(
@@ -92,18 +142,35 @@ export function loadUpstreamConfigs(options: {
     }
   }
 
-  const extraPath = options.extraConfigPath ?? path.join(process.cwd(), 'omnigate.servers.yaml');
+  const extraPath =
+    options.extraConfigPath === undefined
+      ? path.join(process.cwd(), 'omnigate.servers.yaml')
+      : options.extraConfigPath;
   if (extraPath && fs.existsSync(extraPath)) {
     try {
       const raw = parseYaml(fs.readFileSync(extraPath, 'utf8')) as OmniGateServersFile;
       for (const [key, entry] of Object.entries(raw.servers ?? {})) {
         const cfg = entryToConfig(key, expandEnvDeep(entry));
-        if (cfg) configs.set(cfg.id ?? key, cfg); // entry file menimpa id bentrok
+        if (cfg) {
+          configs.set(cfg.id ?? key, cfg); // entry file menimpa id bentrok
+          if (entry.auth === 'oauth') oauthKeys.set(cfg.id ?? key, key);
+        }
       }
     } catch (err) {
       process.stderr.write(
         `[omnigate:config] gagal membaca ${extraPath}: ${err instanceof Error ? err.message : String(err)}\n`
       );
+    }
+  }
+
+  // OAuth: reuse token Hermes (access_token / refresh via ~/.hermes/mcp-tokens).
+  // Header eksplisit di config tetap menang atas token injeksi.
+  for (const [id, key] of oauthKeys) {
+    const cfg = configs.get(id);
+    if (!cfg || cfg.type !== 'streamable-http') continue;
+    const token = await resolveHermesAccessToken(key);
+    if (token && !cfg.headers?.Authorization && !cfg.headers?.authorization) {
+      cfg.headers = { ...(cfg.headers ?? {}), Authorization: `Bearer ${token}` };
     }
   }
 

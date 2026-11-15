@@ -13,7 +13,7 @@ async function main() {
   const gateway = new GatewayCore(db);
 
   // --- Upstream MCP servers (Hermes config + omnigate.servers.yaml) ---
-  const configs = loadUpstreamConfigs();
+  const configs = await loadUpstreamConfigs();
   const connectors = new Map<string, UpstreamConnector>();
 
   // Sumber tepercaya (config lokal user) -> autoApprove agar langsung usable;

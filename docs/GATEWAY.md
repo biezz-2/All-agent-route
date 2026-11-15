@@ -18,8 +18,20 @@ Klien MCP (Hermes/Claude/dll)
 ## Sumber upstream
 
 1. `~/.hermes/config.yaml` → `mcp_servers` (read-only). Hanya `enabled != false`.
+   Entry `omnigate` (pointer ke gateway sendiri) otomatis di-skip — mencegah
+   rekursi spawn.
 2. `omnigate.servers.yaml` (opsional, cwd) — tambah/override; `autoApprove: false`
    untuk mewajibkan approval manual.
+
+## Autentikasi upstream
+
+- **OAuth** (`auth: oauth`): OmniGate me-*reuse* token Hermes dari
+  `~/.hermes/mcp-tokens/<key>.json`. Access token kedaluwarsa → refresh_token
+  grant ke `token_endpoint` (meta.json), hasil ditulis atomik kembali.
+  Lock `*.refresh.lock` Hermes dihormati. Token TIDAK pernah di-print.
+- **`${VAR}`** di url/headers/args/command di-expand dari `~/.hermes/.env`
+  lalu `process.env` (process.env menang).
+- **Header statis** di config tetap menang atas token injeksi.
 
 Hermes sendiri kini juga memakai OmniGate: entry `omnigate` ditambahkan ke
 `~/.hermes/config.yaml` (backup: `config.yaml.bak-pre-omnigate`). Hermes melihat
@@ -27,11 +39,13 @@ hanya 6 meta-tools, bukan ~300 schema — pengurangan konteks sesuai tujuan gate
 
 ## Status live terakhir
 
-- 15 server ACTIVE, 465 tools terdaftar (193 tier-0 / 243 tier-1 / 29 tier-2).
-- Gagal connect (perlu OAuth/token manual): composio, figma, canva, wisprflow,
-  9remote → status DEGRADED, diblokir gate.
-- Verifikasi: `invoke_read searxng::searxng_instance_info` mengembalikan data
-  nyata dari instance SearXNG lokal melalui full path gateway.
+- 19 upstream dikonfigurasi → **18 ACTIVE** (semua OAuth reuse token berhasil:
+  composio, figma, canva, wisprflow; 9remote via token `~/.9remote/state/mcpToken`).
+- ~594 tools terdaftar (266 tier-0 / 283 tier-1 / 45 tier-2) + 114 skills.
+- Satu-satunya gagal: `ouroboros` (uvx spawn timeout 30s — bisa jadi cold start
+  dependency; row sempat ACTIVE via reconnect background).
+- Verifikasi: `invoke_read searxng::searxng_instance_info` dan
+  `search_tools figma` mengembalikan data nyata lewat full path gateway.
 
 ## Menjalankan
 
@@ -47,8 +61,11 @@ DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
 ## Batasan jujur
 
 - `invoke_destructive` tetap deny-by-default (belum ada konfirmasi host).
-- OAuth upstream belum diimplementasikan — server `auth: oauth` akan DEGRADED
-  sampai token tersedia (perlu OAuth flow atau static token di config).
+- OAuth reuse token Hermes — bila refresh_token ikut kedaluwarsa/dirotasi,
+  server kembali DEGRADED sampai Hermes re-auth (jalankan flow OAuth di Hermes).
+- Token upstream dishare dengan Hermes; rotasi refresh_token dilakukan
+  write-back atomik, tapi concurrent refresh sangat rapat tetap berisiko
+  (dim mitigasi lock-file 30s).
 - Skills diekspos sebagai tool yang mengembalikan konten SKILL.md (bukan
   eksekusi skill) — klien memuat instruksi lalu berjalan sendiri.
 - HTTP transport (Fastify, `src/transport/http.ts`) ada sebagai skeleton
