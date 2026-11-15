@@ -120,7 +120,19 @@ export class GatewayCore {
   public registerTool(
     serverId: string,
     tool: ToolDefinition,
-    options: { tier?: ToolTier; isPinned?: boolean; autoApprove?: boolean } = {}
+    options: {
+      tier?: ToolTier;
+      isPinned?: boolean;
+      autoApprove?: boolean;
+      /**
+       * Reaktivasi tool DISABLED yang definisinya masih sama (hash approved
+       * cocok). Dipakai untuk registrasi terkelola (skill/upstream sync) di
+       * mana DISABLED berarti "stale", bukan keputusan admin.
+       */
+      reviveDisabled?: boolean;
+      /** Tunda reloadIndex — untuk registrasi batch; caller reload sekali di akhir. */
+      deferIndexReload?: boolean;
+    } = {}
   ): { toolId: string; status: string; hash: string } {
     const canonicalServerId = assertIdentifierComponent(serverId, 'server ID');
     const canonicalToolName = assertIdentifierComponent(tool.name, 'tool name');
@@ -135,6 +147,9 @@ export class GatewayCore {
     }
     const descriptionFull = tool.description || '';
     const assignedTier = options.tier !== undefined ? options.tier : 1; // Default fail-closed: 1 (WRITE)
+    const reload = () => {
+      if (!options.deferIndexReload) this.reloadIndex();
+    };
 
     const existing = this.db.prepare('SELECT * FROM tools WHERE id = ?').get(toolId) as ToolRecord | undefined;
 
@@ -175,7 +190,7 @@ export class GatewayCore {
           status
         );
 
-      if (isEnabled) this.reloadIndex();
+      if (isEnabled) reload();
       this.logAudit({
         client_id: 'system',
         tool_id: toolId,
@@ -216,8 +231,28 @@ export class GatewayCore {
           `)
           .run(newStatus, newEnabled, toolId);
 
-        if (restoreActive) this.reloadIndex();
+        if (restoreActive) reload();
         return { toolId, status: newStatus, hash };
+      }
+      // Registrasi terkelola (skill/upstream): DISABLED di sini berarti stale
+      // (file dihapus / tool hilang dari upstream), bukan keputusan admin —
+      // hidupkan kembali bila definisi approved masih sama.
+      if (options.reviveDisabled && existing.status === 'DISABLED' && existing.is_enabled === 0) {
+        this.db
+          .prepare(
+            `UPDATE tools SET status = 'ACTIVE', is_enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+          )
+          .run(toolId);
+        reload();
+        this.logAudit({
+          client_id: 'system',
+          tool_id: toolId,
+          action_tier: 'ADMIN',
+          args: { hash, reason: 'revive_disabled' },
+          status: 'REVIVED',
+          latency_ms: 0,
+        });
+        return { toolId, status: 'ACTIVE', hash };
       }
       // No schema change
       return { toolId, status: existing.status, hash };
@@ -257,7 +292,7 @@ export class GatewayCore {
           toolId
         );
 
-      this.reloadIndex();
+      reload();
       return { toolId, status: 'PENDING_APPROVAL', hash };
     }
 
@@ -307,7 +342,7 @@ export class GatewayCore {
         toolId
       );
 
-    this.reloadIndex();
+    reload();
     this.logAudit({
       client_id: 'system',
       tool_id: toolId,
@@ -513,6 +548,22 @@ export class GatewayCore {
     });
 
     return governed;
+  }
+
+  /**
+   * Audit internal (non-tool-call): jalur trusted seperti sync SQL internal
+   * ke upstream. Args harus sudah di-redact — JANGAN pernah kirim konten
+   * skill / SQL mentah; cukup hash + metadata.
+   */
+  public auditInternal(toolId: string, args: Record<string, unknown>, status: string): void {
+    this.logAudit({
+      client_id: 'system',
+      tool_id: toolId,
+      action_tier: 'ADMIN',
+      args,
+      status,
+      latency_ms: 0,
+    });
   }
 
   public readArtifact(id: string, offset: number = 0, limit: number = 12000) {

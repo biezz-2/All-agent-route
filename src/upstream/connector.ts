@@ -172,10 +172,19 @@ export class UpstreamConnector {
     this.transport = transport;
 
     let client: UpstreamClient;
-    if (this.clientFactory) {
-      client = this.clientFactory(transport);
-    } else {
-      client = await this.defaultClientFactory(transport);
+    try {
+      client = this.clientFactory
+        ? this.clientFactory(transport)
+        : await this.defaultClientFactory(transport);
+    } catch (err) {
+      // handshake gagal — transport (mis. stdio child) jangan bocor
+      this.transport = null;
+      try {
+        await (transport as unknown as { close?: () => Promise<void> }).close?.();
+      } catch {
+        // abaikan
+      }
+      throw err;
     }
     this.client = client;
 
@@ -185,6 +194,15 @@ export class UpstreamConnector {
       await this.syncTools();
     } catch (err) {
       this.upsertServerRow('DEGRADED');
+      // syncTools gagal -> client/transport setengah jadi harus ditutup,
+      // kalau tidak connect() berikutnya menumpuk transport yatim.
+      try {
+        await client.close();
+      } catch {
+        // abaikan
+      }
+      this.client = null;
+      this.transport = null;
       throw err;
     }
 
@@ -290,6 +308,11 @@ export class UpstreamConnector {
         const res = this.gateway.registerTool(this.serverId, def, {
           tier,
           autoApprove: this.config.autoApprove ?? false,
+          // Tool yang hilang-lalu-muncul lagi dengan definisi sama harus
+          // hidup kembali — DISABLED di sini stale, bukan keputusan admin.
+          reviveDisabled: true,
+          // Batch: reloadIndex sekali di akhir, bukan per tool (O(n^2) -> O(n)).
+          deferIndexReload: true,
         });
         registered++;
         if (res.status === 'ACTIVE' || res.status === 'LOCKED_PENDING_REVIEW') changed++;
@@ -313,7 +336,7 @@ export class UpstreamConnector {
         removed.push(row.name);
       }
     }
-    if (removed.length > 0) this.gateway.reloadIndex();
+    if (registered > 0 || removed.length > 0) this.gateway.reloadIndex();
 
     return { registered, changed, removed };
   }
@@ -339,6 +362,11 @@ export class UpstreamConnector {
       isError: res.isError === true,
       structured: res.structuredContent,
     };
+  }
+
+  /** Status koneksi live — untuk gating pekerjaan background (mis. skills sync). */
+  public get isConnected(): boolean {
+    return this.connected && this.client !== null;
   }
 
   /** Tutup client + transport (kill proses stdio / tutup sesi http). */

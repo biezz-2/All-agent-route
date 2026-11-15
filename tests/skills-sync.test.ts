@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { scanSkills } from '../src/skills/registry.js';
 import {
+  assignSkillSlugs,
   computeContentHash,
   deriveSkillMeta,
+  skillSlug,
   syncSkillsToSupabase,
 } from '../src/skills/supabaseSync.js';
 
@@ -77,7 +79,7 @@ function fakeStore(failMarker?: string) {
       const content = String(
         input.content ?? input.markdown ?? input.body ?? input.text ?? blob
       );
-      const hash = computeContentHash(content);
+      const hash = input.contentHash ?? computeContentHash(content);
       const prev = byKey.get(key);
       if (prev && prev.hash === hash) {
         return { slug: input.slug ?? key, version: prev.version, changed: false };
@@ -86,6 +88,7 @@ function fakeStore(failMarker?: string) {
       byKey.set(key, { version, hash });
       return { slug: input.slug ?? key, version, changed: true };
     },
+    softDeleteSkills: async (slugs: string[]) => slugs.length,
   };
   return store;
 }
@@ -154,4 +157,68 @@ test('syncSkillsToSupabase: kegagalan per-skill masuk failed[], skill lain tetap
   assert.ok(result.failed[0].error, 'failed[] harus punya error');
   // skill 'two' tetap berhasil dibuat
   assert.equal(result.created, 1, `skill sehat harus tetap created, dapat: ${JSON.stringify(result)}`);
+});
+
+test('assignSkillSlugs: skillId berbeda yang slugify sama -> sufiks hash unik <=80', () => {
+  // Dua path panjang yang hanya beda setelah char 80 -> skillSlug() identik.
+  const prefix = 'hermes:' + 'x'.repeat(100) + '/';
+  const a = { skillId: `${prefix}one` };
+  const b = { skillId: `${prefix}two` };
+  assert.equal(skillSlug(a.skillId), skillSlug(b.skillId), 'prasyarat: slug dasar memang bertabrakan');
+  const map = assignSkillSlugs([b, a]); // urutan sengaja dibalik
+  const sa = map.get(a.skillId)!;
+  const sb = map.get(b.skillId)!;
+  assert.notEqual(sa, sb, 'slug final harus unik');
+  assert.ok(sa.length <= 80 && sb.length <= 80, 'slug <= 80 char');
+  // deterministik: skillId lebih kecil ('...one' < '...two') memegang slug dasar
+  assert.equal(sa, skillSlug(a.skillId));
+  assert.match(sb, /-[0-9a-f]{6}$/);
+});
+
+test('syncSkillsToSupabase: file hilang -> soft-delete; upload & source tak-ter-scan aman', async () => {
+  const { skillsDir } = makeSkillsDir();
+  const skills = scanSkills([skillsDir]);
+  const slugMap = assignSkillSlugs(skills);
+  const activeA = slugMap.get(skills[0].skillId)!;
+  const activeB = slugMap.get(skills[1].skillId)!;
+
+  const store = fakeStore();
+  const deleted: string[] = [];
+  store.listSkills = async () => [
+    { slug: activeA, source: 'hermes' }, // masih ada -> jangan dihapus
+    { slug: 'hermes-sudah-hilang', source: 'hermes' }, // file dihapus -> prune
+    { slug: 'upload-manual', source: 'upload' }, // upload -> tidak pernah di-prune
+    { slug: 'claude-lain', source: 'claude' }, // source tak ter-scan -> aman
+  ] as any[];
+  store.softDeleteSkills = async (slugs: string[]) => {
+    deleted.push(...slugs);
+    return slugs.length;
+  };
+
+  const r = await syncSkillsToSupabase(skills, store as any);
+  assert.equal(r.failed.length, 0);
+  assert.deepEqual(deleted, ['hermes-sudah-hilang']);
+  assert.equal(r.pruned, 1);
+});
+
+test('syncSkillsToSupabase: skill yang upsert gagal TIDAK ikut ter-prune', async () => {
+  const { skillsDir, files } = makeSkillsDir();
+  fs.writeFileSync(files.one, fs.readFileSync(files.one, 'utf8') + '\nFAILME\n');
+  const skills = scanSkills([skillsDir]);
+  const slugMap = assignSkillSlugs(skills);
+  const slugOne = slugMap.get(skills.find((s) => s.filePath === files.one)!.skillId)!;
+
+  const store = fakeStore('FAILME');
+  const deleted: string[] = [];
+  // Katalog sudah berisi skill 'one' dari sync sebelumnya; upsert gagal run ini
+  // tapi file masih ada -> slug TETAP aktif dan tidak boleh di-prune.
+  store.listSkills = async () => [{ slug: slugOne, source: 'hermes' }] as any[];
+  store.softDeleteSkills = async (slugs: string[]) => {
+    deleted.push(...slugs);
+    return slugs.length;
+  };
+
+  const r = await syncSkillsToSupabase(skills, store as any);
+  assert.equal(r.failed.length, 1);
+  assert.deepEqual(deleted, [], 'skill dengan file ada tidak boleh di-prune walau upsert gagal');
 });

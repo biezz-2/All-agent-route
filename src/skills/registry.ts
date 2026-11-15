@@ -13,7 +13,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { GatewayCore } from '../core/gateway.js';
 import type { SupabaseSkillStore, SkillCatalogRow } from './supabaseStore.js';
-import { skillSlug } from './supabaseSync.js';
+import { assignSkillSlugs, skillSlug } from './supabaseSync.js';
 
 export const SKILLS_SERVER_ID = 'local-skills';
 export const SUPABASE_SKILLS_SERVER_ID = 'supabase-skills';
@@ -59,7 +59,13 @@ function parseFrontmatter(content: string): { name?: string; description?: strin
 }
 
 function sanitizeToolName(raw: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9._-]/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+  let cleaned = raw
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-|-$/g, '');
+  // Kontrak identifier gateway: harus diawali alfanumerik — nama seperti
+  // '.hidden'/'..' akan dilempar E_INVALID_IDENTIFIER dan membunuh bootstrap.
+  if (cleaned && !/^[A-Za-z0-9]/.test(cleaned)) cleaned = `s-${cleaned}`;
   return (cleaned || 'skill').slice(0, 100);
 }
 
@@ -113,15 +119,23 @@ export function scanSkills(dirs: string[] = DEFAULT_SKILL_DIRS): SkillEntry[] {
   return skills;
 }
 
-/** Ambil katalog Supabase; error -> stderr sekali + [] (fallback lokal). */
-async function fetchSupabaseCatalog(store: SupabaseSkillStore | null | undefined): Promise<SkillCatalogRow[]> {
-  if (!store) return [];
+/**
+ * Ambil katalog Supabase.
+ * ok=true  -> katalog valid (boleh kosong); ok=false -> fetch GAGAL.
+ * Bila fetch gagal, caller TIDAK boleh men-disable tool supabase-skills yang
+ * sudah ada — katalog kosong karena error bukan berarti semua skill dihapus.
+ * ok=true juga bila tidak ada store (fitur nonaktif -> disableStale wajar).
+ */
+async function fetchSupabaseCatalog(
+  store: SupabaseSkillStore | null | undefined
+): Promise<{ rows: SkillCatalogRow[]; ok: boolean }> {
+  if (!store) return { rows: [], ok: true };
   try {
-    return await store.listSkills();
+    return { rows: await store.listSkills(), ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     process.stderr.write(`[omnigate:skills] supabase catalog unavailable: ${msg}\n`);
-    return [];
+    return { rows: [], ok: false };
   }
 }
 
@@ -149,9 +163,15 @@ export async function registerSkills(
   db: Database.Database,
   dirs?: string[],
   options?: RegisterSkillsOptions
-): Promise<{ registered: number; skills: SkillEntry[]; supabaseTools: SupabaseSkillToolEntry[] }> {
+): Promise<{
+  registered: number;
+  skills: SkillEntry[];
+  supabaseTools: SupabaseSkillToolEntry[];
+  /** false = fetch katalog gagal; supabaseTools=[] tapi tool lama JANGAN di-disable. */
+  catalogOk: boolean;
+}> {
   const skills = scanSkills(dirs);
-  const catalog = await fetchSupabaseCatalog(options?.supabaseStore);
+  const { rows: catalog, ok: catalogOk } = await fetchSupabaseCatalog(options?.supabaseStore);
 
   db.prepare(
     `INSERT INTO servers (id, display_name, transport, status)
@@ -177,8 +197,12 @@ export async function registerSkills(
   // Skill yang sudah ada di katalog Supabase (slug cocok) tidak didaftarkan
   // ulang dari filesystem — Supabase canonical yang melayani (hindari duplikat).
   const catalogSlugs = new Set(catalog.map((r) => r.slug));
-  const localServed = skills.filter((s) => catalogSlugs.has(skillSlug(s.skillId)));
-  const localOnly = skills.filter((s) => !catalogSlugs.has(skillSlug(s.skillId)));
+  // Slug anti-tumbukan harus SAMA dengan yang dipakai syncSkillsToSupabase —
+  // assignSkillSlugs() deterministik untuk himpunan skillId yang sama.
+  const slugBySkillId = assignSkillSlugs(skills);
+  const slugOf = (s: SkillEntry) => slugBySkillId.get(s.skillId) ?? skillSlug(s.skillId);
+  const localServed = skills.filter((s) => catalogSlugs.has(slugOf(s)));
+  const localOnly = skills.filter((s) => !catalogSlugs.has(slugOf(s)));
   if (localServed.length > 0) {
     process.stderr.write(
       `[omnigate:skills] ${localServed.length} skill dilayani dari katalog Supabase (canonical).\n`
@@ -194,8 +218,29 @@ export async function registerSkills(
     }
   }
 
+  // Satu skill rusak (nama aneh, dsb.) tidak boleh membunuh seluruh bootstrap.
+  const safeRegister = (
+    serverId: string,
+    def: Parameters<GatewayCore['registerTool']>[1],
+    opts: Parameters<GatewayCore['registerTool']>[2]
+  ) => {
+    try {
+      gateway.registerTool(serverId, def, opts);
+    } catch (err) {
+      process.stderr.write(
+        `[omnigate:skills] skip tool '${serverId}::${def.name}': ${err instanceof Error ? err.message : String(err)}\n`
+      );
+    }
+  };
+  const skillRegOpts = {
+    tier: 0 as const,
+    autoApprove: true,
+    reviveDisabled: true,
+    deferIndexReload: true,
+  };
+
   for (const s of localOnly) {
-    gateway.registerTool(
+    safeRegister(
       SKILLS_SERVER_ID,
       {
         name: s.toolName,
@@ -203,7 +248,7 @@ export async function registerSkills(
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         annotations: { readOnlyHint: true },
       },
-      { tier: 0, autoApprove: true }
+      skillRegOpts
     );
   }
 
@@ -215,7 +260,7 @@ export async function registerSkills(
     ).run(SUPABASE_SKILLS_SERVER_ID);
 
     for (const t of supabaseTools) {
-      gateway.registerTool(
+      safeRegister(
         SUPABASE_SKILLS_SERVER_ID,
         {
           name: t.toolName,
@@ -223,13 +268,15 @@ export async function registerSkills(
           inputSchema: { type: 'object', properties: {}, additionalProperties: false },
           annotations: { readOnlyHint: true },
         },
-        { tier: 0, autoApprove: true }
+        skillRegOpts
       );
     }
   }
 
   // Nonaktifkan tool skill yang tidak lagi terdaftar (file dihapus / pindah
   // ke canonical Supabase) — cegah baris stale tetap enabled di katalog.
+  // PENTING: disableStale untuk supabase-skills hanya bila katalog BERHASIL
+  // di-fetch — fetch gagal != semua skill dihapus.
   const disableStale = (serverId: string, keep: string[]) => {
     if (keep.length === 0) {
       db.prepare(
@@ -238,17 +285,29 @@ export async function registerSkills(
       ).run(serverId);
       return;
     }
-    const placeholders = keep.map(() => '?').join(',');
+    // json_each: satu parameter JSON — aman dari batas SQLITE_MAX_VARIABLE_NUMBER.
     db.prepare(
       `UPDATE tools SET is_enabled = 0, status = 'DISABLED', updated_at = CURRENT_TIMESTAMP
-       WHERE server_id = ? AND is_enabled = 1 AND name NOT IN (${placeholders})`
-    ).run(serverId, ...keep);
+       WHERE server_id = ? AND is_enabled = 1
+         AND name NOT IN (SELECT value FROM json_each(?))`
+    ).run(serverId, JSON.stringify(keep));
   };
   disableStale(SKILLS_SERVER_ID, localOnly.map((s) => s.toolName));
-  disableStale(SUPABASE_SKILLS_SERVER_ID, supabaseTools.map((t) => t.toolName));
+  if (catalogOk) {
+    disableStale(SUPABASE_SKILLS_SERVER_ID, supabaseTools.map((t) => t.toolName));
+  } else {
+    process.stderr.write(
+      '[omnigate:skills] catalog fetch gagal — tool supabase-skills yang ada dibiarkan (tidak di-disable).\n'
+    );
+  }
 
   gateway.reloadIndex();
-  return { registered: localOnly.length + supabaseTools.length, skills, supabaseTools };
+  return {
+    registered: localOnly.length + supabaseTools.length,
+    skills,
+    supabaseTools,
+    catalogOk,
+  };
 }
 
 /** Executor untuk tool skill: kembalikan konten SKILL.md apa adanya. */
@@ -263,25 +322,26 @@ export function skillExecutor(skills: SkillEntry[]) {
 
 /**
  * Executor untuk tool dari katalog Supabase: kembalikan `content` skill
- * via store.getSkillContent(slug). Cache in-memory per-proses (slug ->
- * content), tidak pernah di-invalidate — aman untuk umur proses daemon.
+ * via store.getSkillContent(slug). Cache in-memory per-proses dengan TTL
+ * (default 15 menit) — konten bisa berubah via sync tanpa restart daemon.
  */
 export function supabaseSkillExecutor(
   store: SupabaseSkillStore,
-  tools: SupabaseSkillToolEntry[]
+  tools: SupabaseSkillToolEntry[],
+  ttlMs = 15 * 60_000
 ) {
   const slugByTool = new Map(tools.map((t) => [t.toolName, t.slug]));
-  const cache = new Map<string, string>();
+  const cache = new Map<string, { content: string; expires: number }>();
   return async (_serverId: string, toolName: string): Promise<string> => {
     const slug = slugByTool.get(toolName);
     if (!slug) throw new Error(`E_SKILL_NOT_FOUND: skill '${toolName}' tidak terdaftar.`);
     const hit = cache.get(slug);
-    if (hit !== undefined) return hit;
+    if (hit && hit.expires > Date.now()) return hit.content;
     const content = await store.getSkillContent(slug);
     if (!content) {
       throw new Error(`E_SKILL_NOT_FOUND: skill '${slug}' tidak ada di katalog Supabase.`);
     }
-    cache.set(slug, content.content);
+    cache.set(slug, { content: content.content, expires: Date.now() + ttlMs });
     return content.content;
   };
 }

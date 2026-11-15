@@ -109,5 +109,9 @@ DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
 
 Skills kini punya katalog canonical di Supabase (schema `skills`,
 versioning penuh per `SKILL.md`) — `registerSkills` menyajikan skill tools
-dari DB, fallback filesystem bila Supabase down. Migrasi di `db/skills/`,
-sync manual: `node dist/index.js --sync-skills`. Detail: `docs/SKILLS_SUPABASE.md`.
+dari DB sebagai `supabase-skills::*` (tier-0), fallback filesystem
+`local-skills::*` bila Supabase down; fetch katalog gagal tidak men-disable
+tool yang ada, dan recovery supabase (reaper) auto-refresh katalog + sync.
+Migrasi di `db/skills/` (wajib s/d `003_sync_hardening.sql`), sync manual:
+`node dist/index.js --sync-skills` (exit 1 bila ada gagal). Detail:
+`docs/SKILLS_SUPABASE.md`.

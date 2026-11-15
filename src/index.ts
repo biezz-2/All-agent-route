@@ -24,6 +24,11 @@ const CONNECT_TIMEOUT_HTTP_MS = 150_000;
 // stdio upstream (uvx/npx cold start) bisa butuh waktu lama — jangan diputus.
 // Harus > requestTimeoutMs initialize + listTools (2 x 120s) + margin.
 const CONNECT_TIMEOUT_STDIO_MS = 300_000;
+// Pre-connect supabase di bootstrap: jangan biarkan Supabase hang menahan
+// kesiapan transport utama (HTTP listen / stdio initialize).
+const SUPABASE_PRECONNECT_TIMEOUT_MS = 20_000;
+
+type SkillExecutorFn = (serverId: string, toolName: string) => Promise<string>;
 
 interface Boot {
   db: ReturnType<typeof initDatabase>;
@@ -33,6 +38,10 @@ interface Boot {
   skills: SkillEntry[];
   skillStore: SupabaseSkillStore | null;
   supabaseTools: SupabaseSkillToolEntry[];
+  /** Hasil fetch katalog saat bootstrap — false = supabase-skills mode lokal-saja. */
+  catalogOkAtBoot: boolean;
+  /** Executor yang bisa di-rebuild saat katalog supabase di-refresh. */
+  execRef: { local: SkillExecutorFn; supabase: SkillExecutorFn | null };
   createMcpServer: () => ReturnType<typeof createOmniGateMcpServer>;
 }
 
@@ -63,19 +72,49 @@ async function bootstrap(): Promise<Boot> {
   // connect() idempotent — connectUpstreams() nanti mengembalikan client sama.
   if (supabaseConn) {
     try {
-      await supabaseConn.connect();
+      const timeout = new Promise<never>((_, rej) =>
+        setTimeout(
+          () => rej(new Error(`pre-connect timeout ${SUPABASE_PRECONNECT_TIMEOUT_MS}ms`)),
+          SUPABASE_PRECONNECT_TIMEOUT_MS
+        )
+      );
+      await Promise.race([supabaseConn.connect(), timeout]);
     } catch (err) {
       process.stderr.write(
         `[OmniGate] supabase upstream pre-connect failed: ${err instanceof Error ? err.message : String(err)}\n`
       );
+      try {
+        await supabaseConn.disconnect();
+      } catch {
+        // abaikan
+      }
     }
   }
-  const skillStore = supabaseConn ? createSupabaseSkillStore(supabaseConn) : null;
-  const { registered: skillCount, skills, supabaseTools } = await registerSkills(gateway, db, undefined, {
-    supabaseStore: skillStore,
-  });
-  const skillExec = skillExecutor(skills);
-  const supabaseExec = skillStore ? supabaseSkillExecutor(skillStore, supabaseTools) : null;
+  // Jalur internal trusted: bypass tier gate, TAPI tetap diaudit —
+  // auditInternal mencatat sha256+bytes per query, bukan konten.
+  const skillStore = supabaseConn
+    ? createSupabaseSkillStore(supabaseConn, 'supabase', (e) => {
+        try {
+          gateway.auditInternal(
+            'supabase::execute_sql',
+            { sha256: e.queryHash, bytes: e.queryBytes, attempts: e.attempts },
+            e.ok ? 'SUCCESS' : 'ERROR'
+          );
+        } catch {
+          // audit tidak boleh menjatuhkan sync
+        }
+      })
+    : null;
+  const { registered: skillCount, skills, supabaseTools, catalogOk } = await registerSkills(
+    gateway,
+    db,
+    undefined,
+    { supabaseStore: skillStore }
+  );
+  const execRef: Boot['execRef'] = {
+    local: skillExecutor(skills),
+    supabase: skillStore ? supabaseSkillExecutor(skillStore, supabaseTools) : null,
+  };
 
   // --- Executor dispatcher (shared oleh semua sesi/koneksi) ---
   const upstreamExecutor = async (
@@ -84,10 +123,10 @@ async function bootstrap(): Promise<Boot> {
     args: Record<string, unknown>
   ): Promise<string> => {
     if (serverId === SKILLS_SERVER_ID) {
-      return skillExec(serverId, toolName);
+      return execRef.local(serverId, toolName);
     }
-    if (serverId === SUPABASE_SKILLS_SERVER_ID && supabaseExec) {
-      return supabaseExec(serverId, toolName);
+    if (serverId === SUPABASE_SKILLS_SERVER_ID && execRef.supabase) {
+      return execRef.supabase(serverId, toolName);
     }
     const conn = connectors.get(serverId);
     if (!conn) {
@@ -108,6 +147,8 @@ async function bootstrap(): Promise<Boot> {
     skills,
     skillStore,
     supabaseTools,
+    catalogOkAtBoot: catalogOk,
+    execRef,
     createMcpServer: () => createOmniGateMcpServer(gateway, upstreamExecutor),
   };
 }
@@ -118,13 +159,57 @@ async function bootstrap(): Promise<Boot> {
  */
 function syncSkillsBackground(boot: Boot): void {
   if (!boot.skillStore) return;
+  const conn = boot.connectors.get('supabase');
+  if (conn && !conn.isConnected) {
+    process.stderr.write('[OmniGate] skills sync skipped: supabase connector not connected.\n');
+    return;
+  }
   void syncSkillsToSupabase(boot.skills, boot.skillStore)
-    .then((r) => process.stderr.write(`${formatSkillsSyncSummary(r)}\n`))
+    .then((r) => {
+      process.stderr.write(`${formatSkillsSyncSummary(r)}\n`);
+      for (const f of r.failed.slice(0, 20)) {
+        process.stderr.write(`[OmniGate]   failed ${f.slug}: ${f.error}\n`);
+      }
+    })
     .catch((err) =>
       process.stderr.write(
         `[OmniGate] skills sync failed: ${err instanceof Error ? err.message : String(err)}\n`
       )
     );
+}
+
+let skillsRefreshInFlight = false;
+/**
+ * Re-fetch katalog Supabase + daftarkan ulang tool skill + rebuild executor.
+ * Dipanggil saat connector 'supabase' pulih (reaper) — tanpa ini daemon yang
+ * boot saat Supabase down akan stuck mode lokal-saja sampai restart.
+ */
+async function refreshSupabaseSkills(boot: Boot): Promise<void> {
+  if (!boot.skillStore || skillsRefreshInFlight) return;
+  skillsRefreshInFlight = true;
+  try {
+    const res = await registerSkills(boot.gateway, boot.db, undefined, {
+      supabaseStore: boot.skillStore,
+    });
+    boot.skills = res.skills;
+    boot.execRef.local = skillExecutor(res.skills);
+    if (res.catalogOk) {
+      boot.supabaseTools = res.supabaseTools;
+      boot.execRef.supabase = supabaseSkillExecutor(boot.skillStore, res.supabaseTools);
+      process.stderr.write(
+        `[OmniGate] supabase skills catalog refreshed: ${res.supabaseTools.length} tools.\n`
+      );
+      syncSkillsBackground(boot);
+    } else {
+      process.stderr.write('[OmniGate] supabase catalog refresh failed; keeping previous tools.\n');
+    }
+  } catch (err) {
+    process.stderr.write(
+      `[OmniGate] supabase skills refresh failed: ${err instanceof Error ? err.message : String(err)}\n`
+    );
+  } finally {
+    skillsRefreshInFlight = false;
+  }
 }
 
 /**
@@ -186,12 +271,19 @@ async function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']):
 function connectUpstreamsBackground(
   db: Boot['db'],
   connectors: Boot['connectors'],
-  after?: () => void
+  after?: () => void,
+  onRecovered?: (serverId: string) => void
 ): void {
-  void connectUpstreams(db, connectors).then(() => {
-    after?.();
-    startDegradedReaper(db, connectors);
-  });
+  void connectUpstreams(db, connectors)
+    .then(() => {
+      after?.();
+      startDegradedReaper(db, connectors, onRecovered);
+    })
+    .catch((err) =>
+      process.stderr.write(
+        `[OmniGate] connectUpstreams background failed: ${err instanceof Error ? err.message : String(err)}\n`
+      )
+    );
 }
 
 /**
@@ -202,7 +294,11 @@ function connectUpstreamsBackground(
 const REAPER_INTERVAL_MS = 5 * 60_000;
 const REAPER_CONCURRENCY = 2;
 
-function startDegradedReaper(db: Boot['db'], connectors: Boot['connectors']): void {
+function startDegradedReaper(
+  db: Boot['db'],
+  connectors: Boot['connectors'],
+  onRecovered?: (serverId: string) => void
+): void {
   let running = false;
   const tick = async () => {
     if (running) return;
@@ -227,6 +323,7 @@ function startDegradedReaper(db: Boot['db'], connectors: Boot['connectors']): vo
             );
             await Promise.race([conn.connect(), timeout]);
             process.stderr.write(`[OmniGate] reaper: upstream '${conn.serverId}' recovered.\n`);
+            onRecovered?.(conn.serverId);
           } catch (err) {
             process.stderr.write(
               `[OmniGate] reaper: upstream '${conn.serverId}' still failing: ${err instanceof Error ? err.message : String(err)}\n`
@@ -311,31 +408,95 @@ async function main() {
     process.env.OMNIGATE_TRANSPORT ?? (process.argv.includes('--http') ? 'http' : 'stdio');
   const boot = await bootstrap();
 
+  // Graceful shutdown: PM2 stop/restart jangan meng-yatim-kan upstream
+  // stdio child process atau memutus sync di tengah jalan.
+  let shuttingDown = false;
+  const baseShutdown = async (code: number) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    process.stderr.write('[OmniGate] shutting down...\n');
+    try {
+      await Promise.allSettled(
+        [...boot.connectors.values()].map((c) => c.disconnect())
+      );
+    } catch {
+      // abaikan
+    }
+    try {
+      boot.db.close();
+    } catch {
+      // abaikan
+    }
+    process.exit(code);
+  };
+  // http mode membungkus baseShutdown dengan close fastify.
+  let shutdown = baseShutdown;
+  process.on('SIGINT', () => void shutdown(0));
+  process.on('SIGTERM', () => void shutdown(0));
+
+  // Dipanggil setelah connectUpstreams: bila supabase baru connect di pass
+  // biasa/retry (pre-connect bootstrap gagal), katalog + tool belum pernah
+  // di-fetch ulang — refresh sekarang, baru sync.
+  const afterConnect = () => {
+    const conn = boot.connectors.get('supabase');
+    if (!boot.catalogOkAtBoot && conn?.isConnected) {
+      void refreshSupabaseSkills(boot);
+    } else {
+      syncSkillsBackground(boot);
+    }
+  };
+  // Dipanggil reaper saat upstream 'supabase' pulih dari DEGRADED.
+  const onRecovered = (serverId: string) => {
+    if (serverId === 'supabase') void refreshSupabaseSkills(boot);
+  };
+
   // --- One-shot mode: --sync-skills -> sync ke Supabase lalu exit ---
   if (process.argv.includes('--sync-skills')) {
-    await connectUpstreams(boot.db, boot.connectors);
-    if (!boot.skillStore) {
+    const conn = boot.connectors.get('supabase');
+    if (!boot.skillStore || !conn) {
       process.stderr.write('[OmniGate] no supabase upstream configured; nothing to sync.\n');
-    } else {
-      const r = await syncSkillsToSupabase(boot.skills, boot.skillStore);
-      process.stderr.write(`${formatSkillsSyncSummary(r)}\n`);
-      for (const f of r.failed.slice(0, 10)) {
-        process.stderr.write(`[OmniGate]   failed ${f.slug}: ${f.error}\n`);
-      }
+      await shutdown(1);
+      return;
     }
-    process.exit(0);
+    try {
+      const timeout = new Promise<never>((_, rej) =>
+        setTimeout(() => rej(new Error('connect timeout 60s')), 60_000)
+      );
+      await Promise.race([conn.connect(), timeout]);
+    } catch (err) {
+      process.stderr.write(
+        `[OmniGate] supabase connect failed: ${err instanceof Error ? err.message : String(err)}\n`
+      );
+      await shutdown(1);
+      return;
+    }
+    const r = await syncSkillsToSupabase(boot.skills, boot.skillStore);
+    process.stderr.write(`${formatSkillsSyncSummary(r)}\n`);
+    for (const f of r.failed.slice(0, 10)) {
+      process.stderr.write(`[OmniGate]   failed ${f.slug}: ${f.error}\n`);
+    }
+    await shutdown(r.failed.length > 0 || r.aborted ? 1 : 0);
+    return;
   }
 
   if (mode === 'http') {
     const tokens = ensureHttpTokens(boot.db);
     const port = Number(process.env.OMNIGATE_PORT ?? '8640');
-    await startHttpTransport({
+    const httpTransport = await startHttpTransport({
       db: boot.db,
       gateway: boot.gateway,
       createMcpServer: boot.createMcpServer,
       port,
     });
-    connectUpstreamsBackground(boot.db, boot.connectors, () => syncSkillsBackground(boot));
+    shutdown = async (code: number) => {
+      try {
+        await httpTransport.close();
+      } catch {
+        // abaikan
+      }
+      await baseShutdown(code);
+    };
+    connectUpstreamsBackground(boot.db, boot.connectors, afterConnect, onRecovered);
     process.stderr.write(
       `[OmniGate] HTTP daemon on http://127.0.0.1:${port}/mcp ` +
         `(${boot.connectors.size} upstreams, ${boot.skillCount} skills). ` +
@@ -355,7 +516,7 @@ async function main() {
       `${boot.skillCount} local skills registered.\n`
   );
 
-  connectUpstreamsBackground(boot.db, boot.connectors, () => syncSkillsBackground(boot));
+  connectUpstreamsBackground(boot.db, boot.connectors, afterConnect, onRecovered);
 }
 
 main().catch((err) => {

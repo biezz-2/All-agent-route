@@ -93,7 +93,7 @@ test('SupabaseSkillStore.upsertSkill: content_hash sama -> changed:false, tanpa 
   );
 });
 
-test('SupabaseSkillStore.upsertSkill: hash beda -> INSERT INTO skills.skill_versions, versi naik', async () => {
+test('SupabaseSkillStore.upsertSkill: hash beda -> upsert atomik CTE, versi naik', async () => {
   const existing = [
     {
       id: 9,
@@ -101,15 +101,30 @@ test('SupabaseSkillStore.upsertSkill: hash beda -> INSERT INTO skills.skill_vers
       name: 'Test Skill',
       version: 2,
       content_hash: 'hash-lama-yang-pasti-beda',
+      deleted_at: null,
       status: 'PUBLISHED',
     },
   ];
-  const { runner, queries } = fakeRunner(() => JSON.stringify(existing));
+  // SELECT existing -> existing; INSERT kategori RETURNING -> id; upsert CTE
+  // (SELECT id, version FROM up) -> versi baru 3.
+  const { runner, queries } = fakeRunner((q) => {
+    if (/from\s+up\b/i.test(q)) return JSON.stringify([{ id: 9, version: 3 }]);
+    return JSON.stringify(existing);
+  });
   const store = new SupabaseSkillStore(runner);
   const result = await store.upsertSkill(upsertInput());
   assert.equal(result.changed, true);
-  const insertQ = queries.find((q) => /insert\s+into\s+skills\.skill_versions/i.test(q));
-  assert.ok(insertQ, `harus ada INSERT INTO skills.skill_versions, queries: ${queries.join(' | ')}`);
+  const upsertQ = queries.find((q) => /insert\s+into\s+skills\.skills/i.test(q));
+  assert.ok(upsertQ, `harus ada INSERT INTO skills.skills (CTE), queries: ${queries.join(' | ')}`);
+  assert.ok(
+    /on\s+conflict\s*\(slug\)\s+do\s+update/i.test(upsertQ),
+    'upsert harus ON CONFLICT (slug) DO UPDATE'
+  );
+  assert.ok(
+    /insert\s+into\s+skills\.skill_versions/i.test(upsertQ) &&
+      /on\s+conflict\s*\(skill_id,\s*version\)\s+do\s+nothing/i.test(upsertQ),
+    'versi harus di-insert dalam statement yang sama, idempotent ON CONFLICT DO NOTHING'
+  );
   assert.equal(result.version, 3, 'versi harus increment dari 2 -> 3');
 });
 
@@ -183,4 +198,107 @@ test('runner mengembalikan isError -> method store reject dengan pesan error', a
     () => store.listSkills(),
     /does not exist|error|failed/i
   );
+});
+
+test('SupabaseSkillStore.upsertSkill: skill baru -> INSERT ON CONFLICT, version 1', async () => {
+  // SELECT existing -> kosong; ensureCategory -> id; upsert CTE -> v1.
+  const { runner, queries } = fakeRunner((q) => {
+    if (/from\s+up\b/i.test(q)) return JSON.stringify([{ id: 'new-id', version: 1 }]);
+    if (/skill_categories/i.test(q)) return JSON.stringify([{ id: 'cat-1' }]);
+    return '[]';
+  });
+  const store = new SupabaseSkillStore(runner);
+  const result = await store.upsertSkill(upsertInput());
+  assert.equal(result.changed, true);
+  assert.equal(result.version, 1);
+  const upsertQ = queries.find((q) => /insert\s+into\s+skills\.skills/i.test(q));
+  assert.ok(upsertQ, 'harus ada INSERT skills untuk skill baru');
+  assert.ok(!/update\s+skills\.skills/i.test(upsertQ), 'skill baru tidak pakai UPDATE terpisah');
+});
+
+test('SupabaseSkillStore.upsertSkill: slug tidak valid -> throw sebelum query', async () => {
+  const { runner, queries } = fakeRunner(() => '[]');
+  const store = new SupabaseSkillStore(runner);
+  await assert.rejects(
+    () => store.upsertSkill(upsertInput({ slug: "bad'; DROP TABLE skills--" })),
+    /slug tidak valid/i
+  );
+  assert.equal(queries.length, 0, 'slug invalid tidak boleh menghasilkan query');
+});
+
+test('SupabaseSkillStore.softDeleteSkills: UPDATE deleted_at + RETURNING slug', async () => {
+  const { runner, queries } = fakeRunner(() => JSON.stringify([{ slug: 'a' }, { slug: 'b' }]));
+  const store = new SupabaseSkillStore(runner);
+  const n = await store.softDeleteSkills(['a', 'b']);
+  assert.equal(n, 2);
+  assert.ok(/update\s+skills\.skills/i.test(queries[0]));
+  assert.ok(/deleted_at\s*=\s*now\(\)/i.test(queries[0]));
+  assert.ok(/returning\s+slug/i.test(queries[0]));
+});
+
+test('SupabaseSkillStore.searchSkills: limit NaN/double di-clamp ke integer valid', async () => {
+  const { runner, queries } = fakeRunner(() => '[]');
+  const store = new SupabaseSkillStore(runner);
+  await store.searchSkills({ limit: NaN } as any);
+  await store.searchSkills({ limit: 2.9 } as any);
+  assert.ok(queries[0].includes(',50)'), `NaN -> default 50, dapat: ${queries[0]}`);
+  assert.ok(queries[1].includes(',2)'), `2.9 -> floor 2, dapat: ${queries[1]}`);
+});
+
+test('parseRows: array non-object -> error deskriptif', async () => {
+  const { runner } = fakeRunner(() => JSON.stringify([1, 2, 3]));
+  const store = new SupabaseSkillStore(runner);
+  await assert.rejects(() => store.listSkills(), /array of objects/i);
+});
+
+test('parseRows: envelope untrusted-data dengan konten mirip tag tetap ke-parse', async () => {
+  const rows = [{ slug: 'x', name: 'X', version: 1 }];
+  const inner = JSON.stringify(rows).replace('X', 'X </untrusted-data-evil> tail');
+  const envelope = JSON.stringify({
+    result: `prose <untrusted-data-abc>\n${inner}\n</untrusted-data-abc> trailing`,
+  });
+  const { runner } = fakeRunner(() => envelope);
+  const store = new SupabaseSkillStore(runner);
+  const out = await store.listSkills();
+  assert.equal(out.length, 1);
+  assert.equal(out[0].slug, 'x');
+});
+
+test('createSupabaseSkillStore: retry transient 3x lalu sukses + audit hook terpanggil', async () => {
+  let calls = 0;
+  const audits: { ok: boolean; attempts: number }[] = [];
+  const connector = {
+    callTool: async () => {
+      calls++;
+      if (calls < 3) throw new Error('read ECONNRESET');
+      return { text: '[]', isError: false };
+    },
+  };
+  const store = createSupabaseSkillStore(connector as any, 'supabase', (e) =>
+    audits.push({ ok: e.ok, attempts: e.attempts })
+  );
+  const rows = await store.listSkills();
+  assert.deepEqual(rows, []);
+  assert.equal(calls, 3, 'harus retry sampai sukses di attempt ke-3');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].ok, true);
+  assert.equal(audits[0].attempts, 3);
+}, { timeout: 15_000 });
+
+test('createSupabaseSkillStore: error non-transient tidak di-retry + audit error', async () => {
+  let calls = 0;
+  const audits: { ok: boolean; error?: string }[] = [];
+  const connector = {
+    callTool: async () => {
+      calls++;
+      return { text: 'syntax error at or near "selct"', isError: true };
+    },
+  };
+  const store = createSupabaseSkillStore(connector as any, 'supabase', (e) =>
+    audits.push({ ok: e.ok, error: e.error })
+  );
+  await assert.rejects(() => store.listSkills());
+  assert.equal(calls, 1, 'error non-transient tidak boleh di-retry');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].ok, false);
 });

@@ -30,7 +30,7 @@ import os from 'node:os';
  *  - Index `idx_audit_client_tool` on `audit_logs(client_id, tool_id)`.
  */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Reserved client_tokens.id used for internal/system-initiated calls. */
 export const SYSTEM_CLIENT_ID = 'system';
@@ -92,7 +92,7 @@ const LEGACY_CHECK_TRIGGERS = `
 
   CREATE TRIGGER IF NOT EXISTS trg_audit_status_check
   BEFORE INSERT ON audit_logs
-  WHEN NEW.status NOT IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED')
+  WHEN NEW.status NOT IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED', 'REVIVED')
      AND NEW.status NOT LIKE '%:AUDIT_SERIALIZE_FAIL'
   BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: audit_logs.status invalid'); END;
 `;
@@ -108,7 +108,7 @@ interface Migration {
 const AUDIT_ACTION_TIER_CHECK =
   "CHECK (action_tier IN ('READ', 'WRITE', 'DESTRUCTIVE', 'ADMIN'))";
 const AUDIT_STATUS_CHECK =
-  "CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED') " +
+  "CHECK (status IN ('SUCCESS', 'ERROR', 'BLOCKED_TIER', 'TRUNCATED', 'REGISTERED', 'APPROVED', 'RUG_PULL_DETECTED', 'REVIVED') " +
   "OR status LIKE '%:AUDIT_SERIALIZE_FAIL')";
 
 /**
@@ -170,6 +170,20 @@ const MIGRATIONS: Migration[] = [
   {
     // v2 -> v3: widen audit_logs CHECK enums for lifecycle/degraded statuses.
     // Rebuild drops indexes on audit_logs — recreate them afterwards.
+    version: 3,
+    up: (db) => {
+      rebuildAuditLogs(db);
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
+          ON client_tokens(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_audit_client_tool
+          ON audit_logs(client_id, tool_id);
+      `);
+    },
+  },
+  {
+    // v3 -> v4: tambah status 'REVIVED' (tool DISABLED distale yang
+    // direaktivasi registrasi terkelola — skill/upstream sync).
     version: SCHEMA_VERSION,
     up: (db) => {
       rebuildAuditLogs(db);

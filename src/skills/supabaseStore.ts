@@ -5,7 +5,10 @@
  *
  * Kontrak DB: schema `skills`, tabel skill_categories/skills/skill_versions,
  * function list_skills/get_skill_content/search_skills.
+ * Butuh migrasi db/skills/003_sync_hardening.sql (kolom deleted_at).
  */
+
+import crypto from 'node:crypto';
 
 export interface SkillCatalogRow {
   slug: string;
@@ -41,6 +44,19 @@ export interface UpsertSkillInput {
 
 export type SqlRunner = (query: string) => Promise<string>;
 
+/** Audit hook opsional — dipanggil sekali per query dengan hash+metadata saja. */
+export interface SqlAuditEntry {
+  queryHash: string;
+  queryBytes: number;
+  attempts: number;
+  ok: boolean;
+  error?: string;
+}
+export type SqlAuditHook = (entry: SqlAuditEntry) => void;
+
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const MAX_CONTENT_BYTES = 512 * 1024;
+
 function esc(v: string): string {
   return v.replace(/'/g, "''");
 }
@@ -58,36 +74,47 @@ function textArray(tags: string[]): string {
   return `ARRAY[${tags.map((t) => `'${esc(t)}'`).join(',')}]::text[]`;
 }
 
+function assertSlug(slug: string, what: string): void {
+  if (!SLUG_RE.test(slug)) {
+    throw new Error(`SupabaseSkillStore: ${what} slug tidak valid: ${JSON.stringify(slug.slice(0, 100))}`);
+  }
+}
+
 /**
  * execute_sql membungkus hasil dalam JSON envelope:
  * {"result":"...<untrusted-data-UUID>\n<rows JSON>\n</untrusted-data-UUID>..."}
- * Ekstrak payload di antara tag pembuka pertama dan tag penutup TERAKHIR
- * (payload bisa memuat teks yang mirip tag di dalam string JSON).
+ * Payload diekstrak dari tag pembuka/penutup; konten skill bisa memuat teks
+ * mirip tag di dalam string JSON, jadi kandidat diambil dari beberapa
+ * strategi dan JSON.parse dicoba per kandidat.
  */
-function extractPayload(text: string): string {
+function payloadCandidates(text: string): string[] {
   const t = text.trim();
-  const closeIdx = t.lastIndexOf('</untrusted-data-');
-  if (closeIdx === -1) return t;
-  // Prosa pembungkus juga menyebut tag yang sama ("below <untrusted-data-..>
-  // boundaries") — blok data adalah tag pembuka TERAKHIR sebelum penutup.
-  const openIdx = t.lastIndexOf('<untrusted-data-', closeIdx);
-  if (openIdx === -1) return t;
-  const payloadStart = t.indexOf('>', openIdx) + 1;
-  return t.slice(payloadStart, closeIdx).trim();
+  const out: string[] = [t];
+  const slice = (openIdx: number, closeIdx: number): string | null => {
+    if (openIdx === -1 || closeIdx === -1) return null;
+    const payloadStart = t.indexOf('>', openIdx) + 1;
+    if (payloadStart <= 0) return null;
+    return t.slice(payloadStart, closeIdx).trim();
+  };
+  // Strategi 1: tag penutup TERAKHIR + tag pembuka terakhir sebelumnya
+  // (prosa pembungkus ikut menyebut tag yang sama).
+  const closeLast = t.lastIndexOf('</untrusted-data-');
+  if (closeLast !== -1) {
+    const open = t.lastIndexOf('<untrusted-data-', closeLast);
+    const p = slice(open, closeLast);
+    if (p && p !== t) out.push(p);
+  }
+  // Strategi 2: pasangan pertama (cadangan bila konten memuat close-tag palsu).
+  const openFirst = t.indexOf('<untrusted-data-');
+  if (openFirst !== -1) {
+    const close = t.indexOf('</untrusted-data-', openFirst);
+    const p = slice(openFirst, close);
+    if (p && p !== t && !out.includes(p)) out.push(p);
+  }
+  return out;
 }
 
-function parseRows(text: string, what: string): Record<string, unknown>[] {
-  let payload = text.trim();
-  // execute_sql envelope: JSON object {"result":"...<untrusted-data-..>ROWS</untrusted-data-..>..."}
-  try {
-    const outer = JSON.parse(payload) as unknown;
-    if (outer && typeof outer === 'object' && typeof (outer as { result?: unknown }).result === 'string') {
-      payload = extractPayload((outer as { result: string }).result);
-    }
-  } catch {
-    // bukan JSON envelope — coba extract tag langsung (bare array / plain rows)
-    payload = extractPayload(payload);
-  }
+function tryParseRows(payload: string, what: string): Record<string, unknown>[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -97,7 +124,32 @@ function parseRows(text: string, what: string): Record<string, unknown>[] {
   if (!Array.isArray(parsed)) {
     throw new Error(`SupabaseSkillStore: ${what} — expected JSON array, got ${typeof parsed}`);
   }
+  if (!parsed.every((r) => r !== null && typeof r === 'object' && !Array.isArray(r))) {
+    throw new Error(`SupabaseSkillStore: ${what} — expected array of objects`);
+  }
   return parsed as Record<string, unknown>[];
+}
+
+function parseRows(text: string, what: string): Record<string, unknown>[] {
+  let payload = text.trim();
+  // execute_sql envelope: JSON object {"result":"...<untrusted-data-..>ROWS</untrusted-data-..>..."}
+  try {
+    const outer = JSON.parse(payload) as unknown;
+    if (outer && typeof outer === 'object' && typeof (outer as { result?: unknown }).result === 'string') {
+      payload = (outer as { result: string }).result;
+    }
+  } catch {
+    // bukan JSON envelope — coba extract tag langsung (bare array / plain rows)
+  }
+  let lastErr: unknown;
+  for (const candidate of payloadCandidates(payload)) {
+    try {
+      return tryParseRows(candidate, what);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
 function toCatalogRow(r: Record<string, unknown>): SkillCatalogRow {
@@ -115,6 +167,8 @@ function toCatalogRow(r: Record<string, unknown>): SkillCatalogRow {
 }
 
 export class SupabaseSkillStore {
+  private readonly categoryIds = new Map<string, string>();
+
   constructor(private readonly runner: SqlRunner) {}
 
   async listSkills(): Promise<SkillCatalogRow[]> {
@@ -123,6 +177,7 @@ export class SupabaseSkillStore {
   }
 
   async getSkillContent(slug: string): Promise<SkillContent | null> {
+    assertSlug(slug, 'getSkillContent');
     const text = await this.runner(
       `SELECT * FROM skills.get_skill_content('${esc(slug)}')`
     );
@@ -147,12 +202,16 @@ export class SupabaseSkillStore {
     source?: string;
     limit?: number;
   } = {}): Promise<SkillCatalogRow[]> {
+    const rawLimit = opts.limit ?? 50;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(1000, Math.floor(rawLimit)))
+      : 50;
     const args = [
       escOrNull(opts.query ?? null),
       escOrNull(opts.category ?? null),
       escOrNull(opts.tag ?? null),
       escOrNull(opts.source ?? null),
-      String(Math.max(1, Math.min(1000, opts.limit ?? 50))),
+      String(limit),
     ];
     const text = await this.runner(
       `SELECT * FROM skills.search_skills(${args.join(',')})`
@@ -161,32 +220,56 @@ export class SupabaseSkillStore {
   }
 
   async ensureCategory(slug: string, name: string): Promise<string | null> {
+    assertSlug(slug, 'ensureCategory');
+    const cached = this.categoryIds.get(slug);
+    if (cached) return cached;
+    const displayName = slug
+      .split('-')
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+      .join(' ');
     const text = await this.runner(
       `INSERT INTO skills.skill_categories (slug, name)
-       VALUES ('${esc(slug)}', '${esc(name)}')
+       VALUES ('${esc(slug)}', '${esc(displayName)}')
        ON CONFLICT (slug) DO NOTHING
        RETURNING id`
     );
     const rows = parseRows(text, 'ensureCategory');
-    const id = rows[0]?.id;
-    if (id) return String(id);
-    const existing = await this.runner(
-      `SELECT id FROM skills.skill_categories WHERE slug = '${esc(slug)}'`
-    );
-    const id2 = parseRows(existing, 'ensureCategory-lookup')[0]?.id;
-    return id2 ? String(id2) : null;
+    let id = rows[0]?.id ? String(rows[0].id) : null;
+    if (!id) {
+      const existing = await this.runner(
+        `SELECT id FROM skills.skill_categories WHERE slug = '${esc(slug)}'`
+      );
+      const id2 = parseRows(existing, 'ensureCategory-lookup')[0]?.id;
+      id = id2 ? String(id2) : null;
+    }
+    if (id) this.categoryIds.set(slug, id);
+    return id;
   }
 
+  /**
+   * Upsert atomik per skill:
+   *  - SELECT existing (id, version, content_hash, deleted_at)
+   *  - hash sama & tidak deleted -> heal cek versi yatim -> unchanged
+   *  - selain itu SATU statement CTE: INSERT..ON CONFLICT(slug) DO UPDATE
+   *    (version = lama + 1) + INSERT skill_versions ON CONFLICT DO NOTHING.
+   *    Atomic dalam satu execute_sql dan idempotent terhadap retry
+   *    (unique violation mustahil; write yang sama bisa diulang aman).
+   */
   async upsertSkill(input: UpsertSkillInput): Promise<{ slug: string; version: number; changed: boolean }> {
+    assertSlug(input.slug, 'upsertSkill');
+    if (Buffer.byteLength(input.content, 'utf8') > MAX_CONTENT_BYTES) {
+      throw new Error(`SupabaseSkillStore: konten '${input.slug}' melebihi ${MAX_CONTENT_BYTES} bytes`);
+    }
     const existingText = await this.runner(
-      `SELECT id, version, content_hash FROM skills.skills WHERE slug = '${esc(input.slug)}'`
+      `SELECT id, version, content_hash, deleted_at FROM skills.skills WHERE slug = '${esc(input.slug)}'`
     );
     const existing = parseRows(existingText, 'upsertSkill-select')[0] as
-      | { id: string; version: number; content_hash: string }
+      | { id: string; version: number; content_hash: string; deleted_at: string | null }
       | undefined;
+    const resurrect = existing?.deleted_at != null;
 
-    if (existing && existing.content_hash === input.contentHash) {
-      // Heal: upsert sebelumnya bisa gagal setelah INSERT skills tapi sebelum
+    if (existing && existing.content_hash === input.contentHash && !resurrect) {
+      // Heal: upsert sebelumnya bisa gagal setelah UPDATE skills tapi sebelum
       // INSERT skill_versions — hash cocok tapi konten versi belum tentu ada.
       const versionCheck = await this.runner(
         `SELECT 1 AS ok FROM skills.skill_versions
@@ -199,50 +282,66 @@ export class SupabaseSkillStore {
       return { slug: input.slug, version: Number(existing.version), changed: false };
     }
 
-    const version = existing ? Number(existing.version) + 1 : 1;
-    const categoryId = input.categorySlug ? await this.ensureCategory(input.categorySlug, input.categorySlug) : null;
-    const skillId = existing
-      ? String(existing.id)
-      : await this.insertSkillRow(input, version, categoryId);
+    const categoryId = input.categorySlug
+      ? await this.ensureCategory(input.categorySlug, input.categorySlug)
+      : null;
+    const catSql = categoryId ? `'${esc(categoryId)}'::uuid` : 'NULL';
+    const changeNote = escOrNull(input.changeNote ?? null);
 
-    if (!existing) {
-      await this.insertVersionRow(skillId, input, version);
-      return { slug: input.slug, version, changed: true };
-    }
-
-    await this.runner(
-      `UPDATE skills.skills SET
-         name = '${esc(input.name)}',
-         description = ${escOrNull(input.description)},
-         version = ${version},
-         content_hash = '${esc(input.contentHash)}',
-         category_id = ${categoryId ? `'${esc(categoryId)}'::uuid` : 'NULL'},
-         tags = ${textArray(input.tags)},
-         frontmatter = ${jsonb(input.frontmatter)},
-         updated_at = now()
-       WHERE id = '${esc(skillId)}'::uuid`
+    // SATU statement: upsert baris skills + insert versi baru (idempotent).
+    // `sk.version` di DO UPDATE = versi lama -> +1; INSERT baru selalu v1.
+    // ON CONFLICT (skill_id, version) DO NOTHING membuat retry pasca-commit
+    // tidak meledak unique violation.
+    const text = await this.runner(
+      `WITH up AS (
+         INSERT INTO skills.skills AS sk
+           (slug, name, description, source, version, content_hash, category_id, tags, frontmatter, updated_at, deleted_at)
+         VALUES ('${esc(input.slug)}', '${esc(input.name)}', ${escOrNull(input.description)},
+                 '${esc(input.source)}', 1, '${esc(input.contentHash)}',
+                 ${catSql}, ${textArray(input.tags)}, ${jsonb(input.frontmatter)}, now(), NULL)
+         ON CONFLICT (slug) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           source = excluded.source,
+           version = sk.version + 1,
+           content_hash = excluded.content_hash,
+           category_id = excluded.category_id,
+           tags = excluded.tags,
+           frontmatter = excluded.frontmatter,
+           updated_at = now(),
+           deleted_at = NULL
+         RETURNING id, version
+       ),
+       ver AS (
+         INSERT INTO skills.skill_versions
+           (skill_id, version, content_hash, content, frontmatter, change_note)
+         SELECT up.id, up.version, '${esc(input.contentHash)}',
+                '${esc(input.content)}', ${jsonb(input.frontmatter)}, ${changeNote}
+         FROM up
+         ON CONFLICT (skill_id, version) DO NOTHING
+       )
+       SELECT id, version FROM up`
     );
-    await this.insertVersionRow(skillId, input, version);
+    const row = parseRows(text, 'upsertSkill-upsert')[0];
+    const version = Number(row?.version ?? (existing ? Number(existing.version) + 1 : 1));
     return { slug: input.slug, version, changed: true };
   }
 
-  private async insertSkillRow(
-    input: UpsertSkillInput,
-    version: number,
-    categoryId: string | null
-  ): Promise<string> {
+  /**
+   * Soft-delete baris katalog yang filenya sudah tidak ada (slug tidak lagi
+   * discan). Hanya baris non-deleted; return jumlah baris yang ditandai.
+   */
+  async softDeleteSkills(slugs: string[]): Promise<number> {
+    if (slugs.length === 0) return 0;
+    for (const s of slugs) assertSlug(s, 'softDeleteSkills');
+    const arr = `ARRAY[${slugs.map((s) => `'${esc(s)}'`).join(',')}]::text[]`;
     const text = await this.runner(
-      `INSERT INTO skills.skills
-         (slug, name, description, source, version, content_hash, category_id, tags, frontmatter, updated_at)
-       VALUES ('${esc(input.slug)}', '${esc(input.name)}', ${escOrNull(input.description)},
-               '${esc(input.source)}', ${version}, '${esc(input.contentHash)}',
-               ${categoryId ? `'${esc(categoryId)}'::uuid` : 'NULL'},
-               ${textArray(input.tags)}, ${jsonb(input.frontmatter)}, now())
-       RETURNING id`
+      `UPDATE skills.skills
+       SET deleted_at = now(), updated_at = now()
+       WHERE deleted_at IS NULL AND slug = ANY(${arr})
+       RETURNING slug`
     );
-    const id = parseRows(text, 'upsertSkill-insert')[0]?.id;
-    if (!id) throw new Error(`SupabaseSkillStore: upsertSkill('${input.slug}') — INSERT returned no id`);
-    return String(id);
+    return parseRows(text, 'softDeleteSkills').length;
   }
 
   private async insertVersionRow(skillId: string, input: UpsertSkillInput, version: number): Promise<void> {
@@ -250,7 +349,8 @@ export class SupabaseSkillStore {
       `INSERT INTO skills.skill_versions
          (skill_id, version, content_hash, content, frontmatter, change_note)
        VALUES ('${esc(skillId)}'::uuid, ${version}, '${esc(input.contentHash)}',
-               '${esc(input.content)}', ${jsonb(input.frontmatter)}, ${escOrNull(input.changeNote ?? null)})`
+               '${esc(input.content)}', ${jsonb(input.frontmatter)}, ${escOrNull(input.changeNote ?? null)})
+       ON CONFLICT (skill_id, version) DO NOTHING`
     );
   }
 }
@@ -265,7 +365,8 @@ export function createSupabaseSkillStore(
       }
     | null
     | undefined,
-  serverId = 'supabase'
+  serverId = 'supabase',
+  audit?: SqlAuditHook
 ): SupabaseSkillStore {
   if (!connector) {
     throw new Error(`SupabaseSkillStore: upstream connector '${serverId}' not available`);
@@ -275,11 +376,16 @@ export function createSupabaseSkillStore(
     // retry transient connection errors dengan backoff pendek.
     const transient = (msg: string) =>
       /connection (termination|reset|refused)|disconnect\/reset|ECONNRESET|ETIMEDOUT|timeout/i.test(msg);
+    const queryHash = crypto.createHash('sha256').update(query, 'utf8').digest('hex');
+    const queryBytes = Buffer.byteLength(query, 'utf8');
     let lastErr: unknown;
+    let attempts = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
+      attempts = attempt + 1;
       try {
         const r = await connector.callTool('execute_sql', { query });
         if (r.isError) throw new Error(`SupabaseSkillStore execute_sql: ${r.text.slice(0, 500)}`);
+        audit?.({ queryHash, queryBytes, attempts, ok: true });
         return r.text;
       } catch (err) {
         lastErr = err;
@@ -288,6 +394,13 @@ export function createSupabaseSkillStore(
         await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
       }
     }
+    audit?.({
+      queryHash,
+      queryBytes,
+      attempts,
+      ok: false,
+      error: lastErr instanceof Error ? lastErr.message.slice(0, 300) : String(lastErr).slice(0, 300),
+    });
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
   };
   return new SupabaseSkillStore(runner);
