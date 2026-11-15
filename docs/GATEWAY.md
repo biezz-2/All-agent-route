@@ -22,6 +22,20 @@ Klien MCP (Hermes/Claude/dll)
    rekursi spawn.
 2. `omnigate.servers.yaml` (opsional, cwd) — tambah/override; `autoApprove: false`
    untuk mewajibkan approval manual.
+3. `~/.omnigate/servers.yaml` (opsional) — **sumber kanonik daemon**. Karena klien
+   (Hermes dll) men-disable upstream langsung agar tidak spawn duplikat, definisi
+   upstream untuk gateway disimpan di sini (mode 0600, tidak di-commit). Entry di
+   file ini menang atas id yang sama di sumber lain. Field opsional:
+   `requestTimeoutMs` (default stdio 120s / http 60s), `autoApprove`, `defaultTier`.
+
+## Ketahanan upstream
+
+- Koneksi upstream berjalan di background; server gagal → `DEGRADED` (diblokir
+  gate), daemon tetap melayani klien.
+- Satu retry pass setelah sync awal, lalu **reaper tiap 5 menit** mencoba ulang
+  upstream DEGRADED (maks 2 concurrent) sampai pulih.
+- Timeout per-request MCP (initialize/listTools/callTool) diatur per upstream:
+  default stdio 120s (uvx/npx cold start), http 60s; connect race stdio 300s.
 
 ## Autentikasi upstream
 
@@ -39,8 +53,9 @@ hanya 6 meta-tools, bukan ~300 schema — pengurangan konteks sesuai tujuan gate
 
 ## Status live terakhir
 
-- 19 upstream dikonfigurasi → **18 ACTIVE** (semua OAuth reuse token berhasil:
-  composio, figma, canva, wisprflow; 9remote via token `~/.9remote/state/mcpToken`).
+- 19 upstream **semuanya ACTIVE** termasuk supabase & ouroboros (uvx cold start
+  tertangani timeout stdio 120s + reaper), + local-skills. Self-entry `omnigate`
+  DISABLED by design.
 - ~594 tools terdaftar (266 tier-0 / 283 tier-1 / 45 tier-2) + 114 skills.
 - Satu-satunya gagal: `ouroboros` (uvx spawn timeout 30s — bisa jadi cold start
   dependency; row sempat ACTIVE via reconnect background).
