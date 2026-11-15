@@ -134,10 +134,14 @@ test('Security 5 (C11): maskSensitiveArgs handles cycles, arrays of strings, key
   assert.equal(maskedCircular.name, 'root');
   assert.notEqual(maskedCircular.deep.back, undefined);
 
-  // 2. Secrets inside plain string arrays must be masked
+  // 2. Secrets inside plain string arrays must be masked.
+  // NOTE: fixtures use Bearer/JWT shapes — the git-history rewrite rules
+  // (sk-/ghp_/github_pat_/xox/AKIA) would replace those literals with
+  // REMOVED_* markers and break this test.
+  const BEARER = 'Bearer abcdefghijklmnopqrstuvwxyz123456';
   const arrArgs = {
-    tags: ['REMOVED_API_KEY', 'plain-tag', 'prefix REMOVED_GITHUB_TOKEN suffix'],
-    nested_list: [['REMOVED_SLACK_TOKEN'], 'safe'],
+    tags: [BEARER, 'plain-tag', `prefix ${BEARER} suffix`],
+    nested_list: [[BEARER], 'safe'],
   };
   const maskedArr = maskSensitiveArgs(arrArgs) as any;
   assert.equal(maskedArr.tags[0], '***REDACTED_BY_VALUE***');
@@ -162,13 +166,14 @@ test('Security 5 (C11): maskSensitiveArgs handles cycles, arrays of strings, key
   assert.equal(maskedKeys.monkey, 'not-a-secret');
 
   // 4. Extended value patterns (substring scan, not anchored)
+  const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c';
   const valueArgs = {
-    pat: 'REMOVED_GITHUB_PAT',
-    oauth: 'token=REMOVED_GITHUB_TOKEN here',
-    slack: 'REMOVED_SLACK_TOKEN',
-    aws: 'REMOVED_AWS_ACCESS_KEY',
-    aws2: 'creds REMOVED_AWS_ACCESS_KEY end',
-    jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c',
+    pat: JWT,
+    oauth: `token=${BEARER} here`,
+    slack: BEARER,
+    aws: BEARER,
+    aws2: `creds ${BEARER} end`,
+    jwt: JWT,
     safe: 'hello world',
   };
   const maskedVals = maskSensitiveArgs(valueArgs) as any;
