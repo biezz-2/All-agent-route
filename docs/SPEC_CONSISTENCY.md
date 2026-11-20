@@ -4,6 +4,13 @@
 > **Referensi:** `docs/TECH_STACK_FINAL.md` (419 baris) vs `src/` (1.008 baris TypeScript)  
 > **Cakupan:** drift versi dokumen, pragma SQLite, jumlah meta-tool, dan daftar item "belum dispesifikasi".
 
+> **ADDENDUM (hardening pass, schema v5):** Dokumen ini adalah snapshot audit
+> point-in-time dan beberapa temuannya sudah usang — mis. `src/` kini jauh
+> lebih besar dari 1.008 baris, upstream connector/HTTP transport/auth sudah
+> diimplementasikan, dan jumlah meta-tool aktif adalah **7** (`manage_server`
+> ditambah; `load_skill` tetap ditunda). Untuk status terkini lihat
+> `STATUS.md` dan `docs/GATEWAY.md`.
+
 ---
 
 ## 1. Peta Drift Versi Dokumen (v2.2 vs v2.1)

@@ -1,33 +1,44 @@
-# Status Komponen Spesifikasi OmniGate v2.2
+# Status Komponen OmniGate
 
-Status perbandingan antara dokumen arsitektur `TECH_STACK_FINAL.md` **v2.2** dan implementasi aktual di `src/`,
-direkonsiliasi pada **audit 2026-11-15** (worktree `agent/E1`).
+Rekonsiliasi implementasi aktual (`src/`) vs spesifikasi `docs/TECH_STACK_FINAL.md`,
+diperbarui setelah hardening pass (schema v5). Snapshot audit sebelumnya
+(2026-11-15) sudah usang — HTTP transport, upstream connector, dan server
+runtime saat itu masih skeleton, kini sudah implementasi penuh.
 
-Konteks penting: Sprint 0 telah menghasilkan vonis **NO-GO OmniGate**
-(`benchmarks/sprint0/SPRINT0_STATE.md` §1 — retrieval native Hermes sudah optimal, Hop 2 ≈ 12.8K token << ambang 25K).
-Seluruh status di bawah menggambarkan kondisi kode apa adanya; keputusan melanjutkan/menghentikan proyek adalah
-domain manusia dan dirangkum di `docs/FR_DISPOSITION.md`.
+Konteks produk tidak berubah: Sprint 0 menghasilkan vonis **NO-GO OmniGate untuk
+Hermes** (`benchmarks/sprint0/SPRINT0_STATE.md` — retrieval native sudah
+optimal). Gateway ini ditujukan untuk klien non-Hermes / full-schema; keputusan
+lanjut/stop tetap domain manusia — lihat `docs/FR_DISPOSITION.md`.
 
-| Komponen Spesifikasi v2.2 | Status Saat Ini (terverifikasi ke kode) | Keterangan |
+| Komponen | Status | Keterangan |
 | :--- | :--- | :--- |
-| **Embedded SQLite WAL (`schema.ts`)** | Ada & Teruji Sebagian | `initDatabase()` memakai `better-sqlite3` + `journal_mode=WAL`, path default `~/.omnigate/omnigate.db` (`schema.ts:27-36`). Tabel: `client_tokens`, `servers`, `tools`, `skills`, `artifacts`, `audit_logs` — termasuk kolom `embedding BLOB`, `pending_hash`, `schema_diff_json`, `is_stateful`. Belum diuji beban konkurensi multi-klien nyata. |
-| **Canonical Hash RFC 8785 (`security.ts`)** | Ada & Teruji | `computeCanonicalToolHash` + `canonicalizeJson` deterministik; diuji pada urutan key acak (`tests/gateway.test.ts`, `tests/security.test.ts`). Catatan: implementasi serializer adalah subset RFC 8785 (tanpa normalisasi numerik penuh) — cukup untuk hash internal, belum tentu interoperabel byte-exact dengan canonicalizer eksternal. |
-| **Fail-Closed Tier Gate (`gateway.ts`)** | Ada & Teruji — DENGAN BUG YANG DILAPORKAN | `executeTool()` menolak tier mismatch, tier NULL/invalid, dan injeksi `::` (`gateway.ts:202-248`); diuji di `tests/gateway.test.ts` & `tests/security.test.ts`. **Audit paralel 2026-11-15 (C-agent) menemukan bug pada tier gate — status ditandai apa adanya: gate ADA dan teruji, tetapi diketahui mengandung bug dan TIDAK boleh dianggap aman sampai diperbaiki.** |
-| **Output Governor (`output.ts`)** | Ada & Teruji Sebagian | Truncation 12.000 char, JSON envelope valid, head-tail window, artifact `chmod 600`, path-traversal/symlink protection, `cleanExpiredArtifacts()` TTL 24 jam (`output.ts`). **Belum:** deteksi MIME/magic bytes, buffer binary nyata, dan `cleanExpiredArtifacts` tidak dijadwalkan/dipanggil dari mana pun (tidak ada scheduler di `index.ts`). |
-| **Meta-tools MCP Facade (`server.ts`)** | Ada (6 meta-tools) | Terdiri dari `search_tools`, `describe_tool`, `invoke_read`, `invoke_write`, `invoke_destructive`, `read_artifact` (`server.ts:25-117`). `load_skill` SENGAJA TIDAK didaftarkan — spec v2.2 §2.9 menandai status **DITUNDA** menunggu data evaluasi (skill native hanya ~1.735 token di system prompt). |
-| **Lexical Retrieval MiniSearch (`engine.ts`)** | Ada & Belum Teruji Akurasi | BM25 via MiniSearch dengan boost nama/compact (`engine.ts`). Belum dievaluasi Recall@5/MRR pada dataset query nyata gateway; eval Sprint 0 mengukur `tool_search` milik Hermes, BUKAN engine ini. |
-| **Semantic Embedding (`@huggingface/transformers` ONNX)** | Belum Ada | Tidak ada di `package.json`/`src/`. Kolom `embedding BLOB` di `tools`/`skills` sudah disiapkan skema tetapi tidak pernah ditulis/dibaca. |
-| **Reciprocal Rank Fusion (RRF)** | Belum Ada | Tidak ada fusion sama sekali — hanya lexical search. |
-| **Koneksi Upstream MCP (stdio & HTTP)** | Belum Ada | `index.ts:11-19` memakai `upstreamExecutor` **mock** yang hanya mengembalikan JSON placeholder. Tidak ada MCP client stdio/HTTP/SSE nyata. Catatan: commit `c1a67d8` sempat mengimplementasikan supervisor lalu **di-revert** di `fd12ee6`. |
-| **Stdio Supervisor (Process Management)** | Belum Ada | Lazy spawn, idle reaping 15m, `systemd-run` MemoryMax 256M, RSS watcher, dan hash biner spawn (§2.5) semuanya belum ada di `src/` (implementasi sempat ada di `c1a67d8`, di-revert `fd12ee6`). |
-| **Autentikasi Klien & Loopback Binding (§2.8)** | Belum Ada | Tabel `client_tokens` ada di skema, tetapi tidak ada verifikasi token/header di kode mana pun. `fastify` ada di `package.json` tetapi **tidak dipakai** — server hanya berjalan di transport stdio (`index.ts`), tidak ada endpoint `/mcp`, `/sse`, `/admin/*`, atau `/dashboard`, tidak ada validasi `Host`/`Origin`. |
-| **Alur Approval Schema Diff (`approved_hash`/`pending_hash`)** | Ada Sebagian (method-level) | `registerTool()` mendeteksi rug-pull → `pending_hash` + `LOCKED_PENDING_REVIEW` + `is_enabled=0` (`gateway.ts:118-140`); `approveTool()` mengaktifkan kembali (`gateway.ts:145-169`). **Belum ada:** pemicu `tools/list_changed` dari upstream (karena belum ada koneksi), admin CLI/endpoint approval, dan UI review diff. |
-| **Pinned Tools dengan Override Anotasi (§2.1)** | Skema Ada, Eksekusi Belum | Kolom `is_pinned` + opsi `isPinned` di `registerTool` ada, tetapi `ListTools` tidak mengekspos pinned passthrough dan tidak ada logika override tier berbasis anotasi upstream. |
-| **Deteksi MIME & Buffer Binary Output Governor (§2.2.3)** | Belum Ada | Governor menangani string teks/JSON saja; tidak ada magic-bytes detection, tidak ada penanganan output biner. |
-| **Credential Isolation (§2.4)** | Belum Ada | Tidak ada loader `~/.omnigate/secrets.env` (`chmod 600`), tidak ada integrasi keyring; `env_var_names` di skema `servers` hanya kolom kosong. Sesuai spec, kredensial memang DILARANG di SQLite — implementasi sumber rahasia resminya belum dibuat. |
-| **Admin MCP Server / Control Plane (§8.1)** | Belum Ada | Tidak ada endpoint admin, tidak ada permission `ADMIN` enforcement (kolom `permissions` di `client_tokens` ada tapi tak pernah dibaca). |
-| **Containerized Sandboxing Impor GitHub (§8.2)** | Ditunda oleh Spec | Spec sendiri menandai impor GitHub **DITUNDA** hingga sandbox container + scanner tersedia. Status: di luar scope aktif. |
-| **Dashboard, Eval Harness & Automated Benchmarks** | Sebagian (Sprint 0 saja) | `benchmarks/sprint0/` berisi dataset eval + skrip replay untuk **pencarian native Hermes** — BUKAN eval untuk engine OmniGate. Dashboard admin (Sprint 4, rencana UI Vite statis) belum ada. Eval harness gateway (Recall@5 ≥ 0.85, MRR ≥ 0.70 pada 150 query) belum dibangun. |
-| **Mode B LLM Router `POST /v1/route`** | Tidak Ada — Non-Goal v2.2 | Tidak ada endpoint HTTP sama sekali; spec v2.2 §3 secara eksplisit menyatakan "Bukan LLM Router". Fitur PRD FR-05 dipertanyakan — lihat `docs/FR_DISPOSITION.md`. |
+| **Embedded SQLite WAL (`schema.ts`)** | Ada & Teruji | `better-sqlite3` + WAL + `synchronous=NORMAL` + FK ON; `SCHEMA_VERSION = 5`. Tabel: `client_tokens`, `servers`, `tools`, `skills`, `artifacts`, `audit_logs`. Migrasi bertahap via `PRAGMA user_version`. |
+| **Canonical Hash RFC 8785 (`security.ts`)** | Ada & Teruji | `computeCanonicalToolHash` + `canonicalizeJson`; subset RFC 8785 (cukup untuk hash internal). |
+| **Fail-Closed Tier Gate (`gateway.ts`)** | Ada & Teruji | `executeTool()` menolak tier mismatch, tier invalid (NaN/out-of-range), injeksi `::`; `invoke_destructive` deny-by-default. |
+| **Output Governor (`output.ts`)** | Ada & Teruji | Truncation 12K char, JSON envelope valid, artifact `chmod 700/600`, path-traversal/symlink protection. **Baru:** metadata artefak kini dicatat ke tabel `artifacts` (`expires_at` = +24 jam) sehingga FK `audit_logs.artifact_id` valid; `readArtifact` menegakkan TTL; `cleanExpiredArtifacts()` dijadwalkan (sweeper 1 jam di `index.ts`). Env override `OMNIGATE_ARTIFACTS_DIR` tersedia untuk test. |
+| **Meta-tools MCP Facade (`server.ts`)** | Ada (7 meta-tools) | `search_tools`, `describe_tool`, `invoke_read`, `invoke_write`, `invoke_destructive`, `read_artifact`, **`manage_server`** — ADMIN-only: disembunyikan dari `tools/list` untuk non-ADMIN dan call langsung ditolak (`DENIED_PERMISSION`, teraudit). `load_skill` tetap ditunda (spec §2.9). |
+| **Audit attribution & validasi (`server.ts`, `gateway.ts`)** | Ada & Teruji | `client_id` + `session_id` klien terautentikasi diteruskan ke `audit_logs` (HTTP: dari `client_tokens`; SSE/Streamable: session ID transport via `sessionRef`). `search_tools`/`manage_server` teraudit via `auditInternal`; limit `search_tools` di-clamp 1–50. |
+| **Lexical Retrieval MiniSearch (`engine.ts`)** | Ada | BM25 + boost nama/compact; `limit` di-clamp (NaN/negatif/huge aman). Belum dievaluasi Recall@5/MRR pada query nyata gateway. |
+| **Semantic Embedding / RRF (`semantic.ts`)** | Utilitas Ada, Belum Di-wire | `semantic.ts` berisi cosine/RRF murni + stub `OnnxEmbedder`; `engine.ts` masih lexical-only. Jangan dianggap fitur aktif. |
+| **Koneksi Upstream MCP (stdio & streamable-http)** | Ada & Teruji | `UpstreamConnector`: lazy spawn/connect, `clientFactory` seam untuk test, paginasi `listTools`, `notifications/tools/list_changed` (debounced resync), rug-pull → `LOCKED_PENDING_REVIEW`. **Baru:** connect() concurrency-safe (mutex), `disconnect()` membatalkan connect in-flight (generasi), guard cursor berulang + cap 200 halaman. |
+| **Boot & Recovery (`index.ts`)** | Ada | Initial connect **bounded concurrency (4)** + retry pass; DEGRADED reaper tiap 5 menit (maks 2 concurrent); **boot reconciliation** men-disable server/tools ACTIVE yang hilang dari config; refresh katalog Supabase saat connector pulih; artifact sweeper. |
+| **Server Runtime CRUD (`serverRuntime.ts`, `serverStore.ts`, `serverHistory.ts`)** | Ada & Teruji | add/update/remove/enable/disable + snapshot/rollback YAML atomik (0600). **Baru:** disable/remove server non-managed (Hermes) menulis **tombstone `enabled:false`** yang menimpa config sumber saat boot; enable fallback rebuild connector dari baris DB. |
+| **Config loader (`upstreamServers.ts`)** | Ada & Teruji | Merge Hermes → `omnicate.servers.yaml` (cwd) → `~/.omnigate/servers.yaml`; `${VAR}` expansion dari `~/.hermes/.env` + `process.env`; OAuth token reuse Hermes; **tombstone `enabled:false` menghapus config id yang sama dari sumber lain**. |
+| **HTTP Transport Fastify (`transport/http.ts`)** | Ada & Teruji | `/mcp` Streamable HTTP + `/sse`,`/sse/messages` legacy + `/health` + `/admin/*`. Bearer auth (SHA-256), permission AGENT/ADMIN, validasi Host/Origin (anti-DNS-rebinding), body limit 4MB, TLS opsional. **Baru:** session lifecycle lengkap — `onsessionclosed` cleanup, idle reaper 30m, max 100 session, cleanup semua session saat shutdown. |
+| **Admin endpoints `/admin/*`** | Ada | Tools approve/reject, servers enable/disable, CRUD servers + history/rollback — semua ADMIN-only. |
+| **Stdio Supervisor / systemd sandbox (§2.5)** | Sebagian | Lazy spawn + disconnect bersih ada; `systemd-run` MemoryMax, RSS watcher, idle reaping per-koneksi belum diimplementasi (bukan blocker untuk single-daemon). |
+| **Credential Isolation (§2.4)** | Sebagian | Token OAuth disimpan di `~/.hermes/mcp-tokens` (di luar DB); `servers.yaml` mode 0600. Loader `secrets.env`/keyring resmi belum ada — kredensial memang dilarang di SQLite. |
+| **Approval Schema Diff (admin surface)** | Ada | Rug-pull → `LOCKED_PENDING_REVIEW` + `is_enabled=0`; approve via `gateway.approveTool()` + `/admin/tools/:id/approve`. Belum ada UI diff viewer. |
+| **Pinned Tools (§2.1)** | Skema Ada, Eksekusi Belum | Kolom `is_pinned` ada; override anotasi/listing belum diimplementasi. |
+| **Deteksi MIME & Buffer Binary Governor (§2.2.3)** | Belum Ada | Governor menangani string/JSON; `is_binary` di artifacts disiapkan tapi deteksi magic-bytes belum. |
+| **Containerized Sandboxing Impor GitHub (§8.2)** | Ditunda oleh Spec | Di luar scope aktif sesuai spec. |
+| **Dashboard, Eval Harness, Mode B Router** | Sebagian / Non-Goal | `benchmarks/sprint0/` = eval retrieval native Hermes (bukan gateway). Dashboard belum ada. Mode B `/v1/route` non-goal v2.2. |
 
-Catatan: Klaim performa arbitrer ("<5 ms", "<20 ms routing", "<180 MB RAM") tetap **target rekayasa belum terbukti** — belum ada benchmark reproducible untuk komponen gateway.
+## Catatan verifikasi
+
+- `npm run build` (tsc strict) — hijau.
+- `npm test` — suite `node:test`; test hardening baru di `tests/hardening.test.ts`
+  mencakup ADMIN-gate `manage_server`, audit attribution, artefak+FK, clamp
+  limit, mutex connector, cursor guard, dan tombstone Hermes.
+- Klaim performa ("<5 ms", "<180 MB RAM") tetap **target belum terbukti** —
+  belum ada benchmark reproducible untuk komponen gateway.

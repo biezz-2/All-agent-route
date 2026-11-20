@@ -8,8 +8,9 @@ untuk klien non-Hermes dan Hermes sendiri.
 
 ```
 Klien MCP (Hermes/Claude/dll)
-  └─ stdio → src/index.ts (6 meta-tools: search_tools, describe_tool,
-             invoke_read, invoke_write, invoke_destructive, read_artifact)
+  └─ stdio → src/index.ts (7 meta-tools: search_tools, describe_tool,
+             invoke_read, invoke_write, invoke_destructive, read_artifact,
+             manage_server [ADMIN-only])
        ├─ GatewayCore: tier gate, hash pinning, rug-pull, audit, output governor
        ├─ UpstreamConnector × N → server MCP upstream (stdio/http)
        └─ SkillRegistry → 114 SKILL.md sebagai tool tier-0
@@ -27,6 +28,18 @@ Klien MCP (Hermes/Claude/dll)
    upstream untuk gateway disimpan di sini (mode 0600, tidak di-commit). Entry di
    file ini menang atas id yang sama di sumber lain. Field opsional:
    `requestTimeoutMs` (default stdio 120s / http 60s), `autoApprove`, `defaultTier`.
+   Entry `enabled:false` di file ini berfungsi sebagai **tombstone** — menghapus
+   config id yang sama dari sumber Hermes saat load (disable persisten).
+
+## Manajemen runtime upstream
+
+`manage_server` (meta-tool, ADMIN-only) dan `/admin/servers*` (HTTP, ADMIN)
+menyediakan CRUD live: add/update/remove/enable/disable/history/rollback.
+Mutasi menulis `~/.omnigate/servers.yaml` secara atomik + snapshot ke
+`~/.omnigate/server-history/` (bisa di-rollback). Disable/remove server
+non-managed (asal Hermes) tetap persisten via tombstone; enable me-rebuild
+connector dari baris DB `servers`. Perubahan langsung sinkron: connector
+diconnect/connect live, `gateway.reloadIndex()` memperbarui retrieval.
 
 ## Ketahanan upstream
 
@@ -49,7 +62,7 @@ Klien MCP (Hermes/Claude/dll)
 
 Hermes sendiri kini juga memakai OmniGate: entry `omnigate` ditambahkan ke
 `~/.hermes/config.yaml` (backup: `config.yaml.bak-pre-omnigate`). Hermes melihat
-hanya 6 meta-tools, bukan ~300 schema — pengurangan konteks sesuai tujuan gateway.
+hanya 7 meta-tools, bukan ~300 schema — pengurangan konteks sesuai tujuan gateway.
 
 ## Status live terakhir
 
@@ -87,8 +100,37 @@ pm2 start ecosystem.config.cjs && pm2 save
 - Admin API: `GET /admin/servers`, `GET /admin/tools`,
   `POST /admin/tools/:id/approve|reject`, `POST /admin/servers/:id/enable|disable`.
 
-DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
-`~/.omnigate/artifacts/`. Log PM2: `~/.omnigate/pm2-*.log`.
+### Streamable HTTPS untuk cloud/team
+
+Untuk VPS/cloud, akses tim, atau client web/mobile, jalankan daemon dengan TLS
+direct dan bind eksplisit:
+
+```bash
+OMNIGATE_TRANSPORT=http \
+OMNIGATE_HOST=0.0.0.0 \
+OMNIGATE_PORT=8640 \
+OMNIGATE_PUBLIC_URL=https://mcp.example.com \
+OMNIGATE_TLS_CERT=/etc/omnigate/fullchain.pem \
+OMNIGATE_TLS_KEY=/etc/omnigate/privkey.pem \
+node dist/index.js
+```
+
+- `OMNIGATE_HOST` default tetap `127.0.0.1`; set `0.0.0.0` hanya saat memang
+  akan diekspos.
+- `OMNIGATE_PUBLIC_URL` adalah origin publik (`https://host[:port]`). Host dan
+  Origin header yang cocok otomatis diizinkan; loopback tetap diizinkan untuk
+  health check lokal.
+- Tambahan allowlist exact-match: `OMNIGATE_ALLOWED_HOSTS=api.example.com,mcp.example.com`
+  dan `OMNIGATE_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com`.
+- TLS opsional lain: `OMNIGATE_TLS_CA`, `OMNIGATE_TLS_PASSPHRASE`.
+- Bila TLS diterminasi di reverse proxy (Caddy/nginx), biarkan `tls` kosong,
+  tetap set `OMNIGATE_PUBLIC_URL=https://mcp.example.com`, dan pastikan proxy
+  meneruskan `Host` asli (`proxy_set_header Host $host;` untuk nginx).
+- Endpoint MCP jadi `https://mcp.example.com/mcp`; auth Bearer tetap wajib.
+
+DB: `~/.omnigate/omnigate.db` (WAL, schema v5). Artifact besar di
+`~/.omnigate/artifacts/` (metadata + `expires_at` di tabel `artifacts`,
+TTL 24 jam, sweeper tiap jam). Log PM2: `~/.omnigate/pm2-*.log`.
 
 ## Batasan jujur
 
@@ -103,7 +145,11 @@ DB: `~/.omnigate/omnigate.db` (WAL, schema v3). Artifact besar di
 - Resource: daemon ~150MB RSS; tiap upstream stdio server menambah ~50–100MB
   (total tree ~1GB untuk 19 upstream). HTTP mode share satu set untuk semua
   klien — stdio mode spawn ulang per klien.
-- Session Streamable HTTP belum punya idle-reaper/max-session cap (skeleton).
+- Session Streamable HTTP & SSE punya lifecycle: `onsessionclosed` cleanup,
+  idle reaper 30 menit, cap 100 session per transport, dan cleanup total saat
+  shutdown. `manage_server` ADMIN-only (AGENT tidak melihatnya di `tools/list`
+  dan call langsung ditolak + teraudit `DENIED_PERMISSION`). Audit mencatat
+  `client_id`/`session_id` klien riil — bukan lagi selalu `system`.
 
 ## Skills catalog (Supabase)
 
