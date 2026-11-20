@@ -92,6 +92,11 @@ export class HybridRetrievalEngine {
   public search(query: string, limit: number = 5): RetrievalResult[] {
     if (!query.trim()) return [];
 
+    // Clamp limit: NaN/negatif/huge tidak boleh membanjiri response.
+    const effectiveLimit = Number.isFinite(limit)
+      ? Math.max(1, Math.min(Math.floor(limit), 50))
+      : 5;
+
     const results = this.miniSearch.search(query);
     if (results.length === 0) return [];
 
@@ -112,7 +117,7 @@ export class HybridRetrievalEngine {
         tier: item.tier,
         score: r.score,
       });
-      if (out.length >= limit) break;
+      if (out.length >= effectiveLimit) break;
     }
     return out;
   }

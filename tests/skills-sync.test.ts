@@ -116,7 +116,7 @@ function makeSkillsDir(): { skillsDir: string; files: Record<string, string> } {
 
 test('syncSkillsToSupabase: run pertama created, run kedua unchanged, ubah file -> updated', async () => {
   const { skillsDir, files } = makeSkillsDir();
-  const skills = scanSkills([skillsDir]);
+  const skills = await scanSkills([skillsDir]);
   assert.equal(skills.length, 2, 'harus menemukan 2 SKILL.md');
 
   const store = fakeStore();
@@ -134,7 +134,7 @@ test('syncSkillsToSupabase: run pertama created, run kedua unchanged, ubah file 
 
   // ubah satu file -> konten berubah -> updated=1, sisanya unchanged
   fs.writeFileSync(files.one, fs.readFileSync(files.one, 'utf8') + '\nextra line v2\n');
-  const skills2 = scanSkills([skillsDir]);
+  const skills2 = await scanSkills([skillsDir]);
   const r3 = await syncSkillsToSupabase(skills2, store as any);
   assert.equal(r3.updated, 1, `run 3 harus updated=1, dapat: ${JSON.stringify(r3)}`);
   assert.equal(r3.unchanged, 1);
@@ -146,7 +146,7 @@ test('syncSkillsToSupabase: kegagalan per-skill masuk failed[], skill lain tetap
   const { skillsDir, files } = makeSkillsDir();
   // tandai skill 'one' agar store melempar error untuknya
   fs.writeFileSync(files.one, fs.readFileSync(files.one, 'utf8') + '\nFAILME-MARKER\n');
-  const skills = scanSkills([skillsDir]);
+  const skills = await scanSkills([skillsDir]);
 
   const store = fakeStore('FAILME-MARKER');
   const result = await syncSkillsToSupabase(skills, store as any);
@@ -177,7 +177,7 @@ test('assignSkillSlugs: skillId berbeda yang slugify sama -> sufiks hash unik <=
 
 test('syncSkillsToSupabase: file hilang -> soft-delete; upload & source tak-ter-scan aman', async () => {
   const { skillsDir } = makeSkillsDir();
-  const skills = scanSkills([skillsDir]);
+  const skills = await scanSkills([skillsDir]);
   const slugMap = assignSkillSlugs(skills);
   const activeA = slugMap.get(skills[0].skillId)!;
   const activeB = slugMap.get(skills[1].skillId)!;
@@ -204,7 +204,7 @@ test('syncSkillsToSupabase: file hilang -> soft-delete; upload & source tak-ter-
 test('syncSkillsToSupabase: skill yang upsert gagal TIDAK ikut ter-prune', async () => {
   const { skillsDir, files } = makeSkillsDir();
   fs.writeFileSync(files.one, fs.readFileSync(files.one, 'utf8') + '\nFAILME\n');
-  const skills = scanSkills([skillsDir]);
+  const skills = await scanSkills([skillsDir]);
   const slugMap = assignSkillSlugs(skills);
   const slugOne = slugMap.get(skills.find((s) => s.filePath === files.one)!.skillId)!;
 

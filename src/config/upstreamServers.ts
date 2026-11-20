@@ -79,7 +79,7 @@ function expandEnv(value: string): string {
   return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_m, name) => env[name] ?? '');
 }
 
-function expandEnvDeep<T>(v: T): T {
+export function expandEnvDeep<T>(v: T): T {
   if (typeof v === 'string') return expandEnv(v) as T;
   if (Array.isArray(v)) return v.map(expandEnvDeep) as T;
   if (v && typeof v === 'object') {
@@ -88,7 +88,7 @@ function expandEnvDeep<T>(v: T): T {
   return v;
 }
 
-function entryToConfig(key: string, e: HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string; requestTimeoutMs?: number }): UpstreamServerConfig | null {
+export function entryToConfig(key: string, e: HermesServerEntry & { id?: string; displayName?: string; defaultTier?: number; autoApprove?: boolean; type?: string; requestTimeoutMs?: number }): UpstreamServerConfig | null {
   if (e.enabled === false) return null;
   const base = {
     id: (e.id ?? key).replace(/[^a-zA-Z0-9._\-]/g, '_').slice(0, 128),
@@ -157,6 +157,15 @@ export async function loadUpstreamConfigs(options: {
     try {
       const raw = parseYaml(fs.readFileSync(extraPath, 'utf8')) as OmniGateServersFile;
       for (const [key, entry] of Object.entries(raw.servers ?? {})) {
+        // Tombstone: entry enabled:false di file OmniGate MENIMPA entry
+        // Hermes/berkutannya — server tetap nonaktif setelah restart.
+        // (entryToConfig mengembalikan null untuk enabled:false, jadi
+        // tanpa cabang ini config sumber lain akan "hidup kembali".)
+        if (entry.enabled === false) {
+          const tombstoneId = (entry.id ?? key).replace(/[^a-zA-Z0-9._\-]/g, '_').slice(0, 128);
+          configs.delete(tombstoneId);
+          continue;
+        }
         const cfg = entryToConfig(key, expandEnvDeep(entry));
         if (cfg) {
           configs.set(cfg.id ?? key, cfg); // entry file menimpa id bentrok

@@ -5,6 +5,7 @@ import { initDatabase } from '../src/db/schema.js';
 import { GatewayCore } from '../src/core/gateway.js';
 import { createOmniGateMcpServer } from '../src/mcp/server.js';
 import { buildHttpTransportServer, isAllowedHost, isAllowedOrigin } from '../src/transport/http.js';
+import type { HttpTransportDeps } from '../src/transport/http.js';
 import type { FastifyInstance } from 'fastify';
 
 const AGENT_TOKEN = 'agent-token-0123456789abcdef';
@@ -34,7 +35,7 @@ function seedDb() {
   return db;
 }
 
-function makeApp() {
+function makeApp(overrides: Partial<HttpTransportDeps> = {}) {
   const db = seedDb();
   const gateway = new GatewayCore(db);
   const upstreamExecutor = async () => JSON.stringify({ ok: true });
@@ -42,6 +43,7 @@ function makeApp() {
     db,
     gateway,
     createMcpServer: () => createOmniGateMcpServer(gateway, upstreamExecutor),
+    ...overrides,
   });
   return { app, db, gateway };
 }
@@ -66,6 +68,42 @@ test('Origin validation allows absent/loopback, rejects foreign origins', () => 
   assert.equal(isAllowedOrigin('https://evil.com'), false);
   assert.equal(isAllowedOrigin('null'), false);
   assert.equal(isAllowedOrigin('not a url'), false);
+});
+
+test('Host/Origin allowlists support exact public deployment entries', () => {
+  assert.equal(isAllowedHost('mcp.example.com', ['mcp.example.com']), true);
+  assert.equal(isAllowedHost('mcp.example.com:8443', ['mcp.example.com']), true);
+  assert.equal(isAllowedHost('sub.mcp.example.com', ['mcp.example.com']), false);
+  assert.equal(isAllowedHost('evil.com', ['mcp.example.com']), false);
+  assert.equal(isAllowedOrigin('https://app.example.com', ['https://app.example.com']), true);
+  assert.equal(isAllowedOrigin('https://app.example.com:8443', ['https://app.example.com']), false);
+  assert.equal(isAllowedOrigin('https://evil.com', ['https://app.example.com']), false);
+});
+
+test('publicUrl allows configured Host and Origin only', async () => {
+  const { app } = makeApp({ publicUrl: 'https://mcp.example.com' });
+  const ok = await app.inject({
+    method: 'GET',
+    url: '/health',
+    headers: { host: 'mcp.example.com', origin: 'https://mcp.example.com' },
+  });
+  assert.equal(ok.statusCode, 200);
+
+  const badHost = await app.inject({
+    method: 'GET',
+    url: '/health',
+    headers: { host: 'evil.example.com' },
+  });
+  assert.equal(badHost.statusCode, 403);
+  assert.equal(JSON.parse(badHost.body).error, 'E_DNS_REBINDING');
+
+  const badOrigin = await app.inject({
+    method: 'GET',
+    url: '/health',
+    headers: { host: 'mcp.example.com', origin: 'https://evil.example.com' },
+  });
+  assert.equal(badOrigin.statusCode, 403);
+  assert.equal(JSON.parse(badOrigin.body).error, 'E_BAD_ORIGIN');
 });
 
 test('rejects requests with non-loopback Host (DNS rebinding guard)', async () => {
@@ -262,10 +300,103 @@ test('/mcp rejects unauthenticated agent requests on live server', async (t) => 
   assert.equal(res.status, 401);
 });
 
+test('/mcp DELETE menutup session — session id tidak bisa dipakai ulang', async (t) => {
+  const { app } = makeApp();
+  const { port, close } = await listen(app);
+  t.after(close);
+  const base = `http://127.0.0.1:${port}`;
+  const headers = {
+    ...agentAuth,
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+  };
+
+  const initRes = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'test-client', version: '0.0.1' },
+      },
+    }),
+  });
+  assert.equal(initRes.status, 200);
+  const sessionId = initRes.headers.get('mcp-session-id');
+  assert.ok(sessionId);
+  await initRes.text();
+
+  const sessHeaders = {
+    ...headers,
+    'mcp-session-id': sessionId!,
+    'mcp-protocol-version': '2025-03-26',
+  };
+  // Lengkapi handshake: notifications/initialized wajib sebelum request lain.
+  await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: sessHeaders,
+    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+  });
+  // DELETE dengan content-type json + body kosong harus tetap tembus —
+  // parser toleran empty body (klien MCP nyata berperilaku demikian).
+  const delRes = await fetch(`${base}/mcp`, {
+    method: 'DELETE',
+    headers: { ...sessHeaders, 'content-type': 'application/json' },
+  });
+  assert.equal(delRes.status, 200);
+
+  // Session sudah ditutup: request dengan session id lama harus ditolak
+  // transport (400/404) — bukan dilayani session yatim.
+  const reuse = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: sessHeaders,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+  });
+  assert.ok([400, 404].includes(reuse.status), `expected rejection, got ${reuse.status}`);
+});
+
+test('/mcp max-session cap: inisiasi ke-101 ditolak 503', async (t) => {
+  const { app } = makeApp();
+  const { port, close } = await listen(app);
+  t.after(close);
+  const base = `http://127.0.0.1:${port}`;
+  const headers = {
+    ...agentAuth,
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+  };
+  const initBody = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'cap-test', version: '0.0.1' },
+    },
+  });
+
+  // MAX_SESSIONS = 100 -> inisiasi pertama 100 harus 200, ke-101 -> 503.
+  let lastStatus = 0;
+  for (let i = 0; i < 101; i++) {
+    const res = await fetch(`${base}/mcp`, { method: 'POST', headers, body: initBody });
+    lastStatus = res.status;
+    await res.text();
+    if (res.status === 503) break;
+  }
+  assert.equal(lastStatus, 503, 'session ke-101 harus ditolak E_SESSION_LIMIT');
+});
+
 // RED / TODO — spec items not yet implemented in the skeleton:
 //   - Legacy SSE full-duplex flow: GET /sse stream + POST /sse/messages round-trip
-//     against a live server (route exists, but session reaper/keepalive untested).
-//   - StreamableHTTP session idle-timeout reaper and max-session cap.
-//   - GET /dashboard static UI (out of scope for transport skeleton).
-test.todo('SSE legacy /sse + /sse/messages full-duplex flow (skeleton TODO)');
-test.todo('StreamableHTTP session idle reaper + max-session cap (skeleton TODO)');
+//     against a live server (route exists, session cleanup via onclose ada,
+//     tapi full-duplex belum diuji end-to-end).
+//   - StreamableHTTP idle reaper 30 menit (implementasi ada; tidak diuji
+//     karena menunggu 30 menit — diverifikasi via kode + unref timer).
+//   - GET /dashboard static UI (out of scope untuk transport).
+test.todo('SSE legacy /sse + /sse/messages full-duplex flow');
+test.todo('StreamableHTTP idle reaper 30m (timeout terlalu lama untuk test)');

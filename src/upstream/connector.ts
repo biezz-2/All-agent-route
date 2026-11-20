@@ -129,6 +129,10 @@ export class UpstreamConnector {
   private transport: Transport | null = null;
   private connected = false;
   private resyncTimer: NodeJS.Timeout | null = null;
+  /** Mutex: connect() konkuren berbagi satu promise yang sama. */
+  private connectPromise: Promise<UpstreamClient> | null = null;
+  /** Generasi koneksi — disconnect() membatalkan connect() yang sedang berjalan. */
+  private connectGen = 0;
 
   constructor(config: UpstreamServerConfig, options: UpstreamConnectorOptions) {
     this.config = config;
@@ -163,10 +167,20 @@ export class UpstreamConnector {
 
   /**
    * Lazy connect: spawn/connect TIDAK terjadi sampai method ini dipanggil.
-   * Idempotent — panggilan kedua mengembalikan client yang sama.
+   * Idempotent + concurrency-safe — panggilan konkuren berbagi connect
+   * yang sama, tidak spawn transport ganda.
    */
-  public async connect(): Promise<UpstreamClient> {
-    if (this.client && this.connected) return this.client;
+  public connect(): Promise<UpstreamClient> {
+    if (this.client && this.connected) return Promise.resolve(this.client);
+    if (this.connectPromise) return this.connectPromise;
+    this.connectPromise = this.doConnect().finally(() => {
+      this.connectPromise = null;
+    });
+    return this.connectPromise;
+  }
+
+  private async doConnect(): Promise<UpstreamClient> {
+    const gen = ++this.connectGen;
 
     const transport = await this.buildTransport(this.config);
     this.transport = transport;
@@ -185,6 +199,22 @@ export class UpstreamConnector {
         // abaikan
       }
       throw err;
+    }
+
+    // disconnect() dipanggil saat connect masih berjalan (timeout race,
+    // shutdown, reaper) -> client yang baru jadi adalah yatim; tutup.
+    if (this.connectGen !== gen || this.transport !== transport) {
+      try {
+        await client.close();
+      } catch {
+        // abaikan
+      }
+      try {
+        await (transport as unknown as { close?: () => Promise<void> }).close?.();
+      } catch {
+        // abaikan
+      }
+      throw new Error(`E_CONNECT_ABORTED: connect '${this.serverId}' dibatalkan.`);
     }
     this.client = client;
 
@@ -286,12 +316,20 @@ export class UpstreamConnector {
     }
 
     const seen = new Set<string>();
+    const seenCursors = new Set<string>();
     let cursor: string | undefined;
     let registered = 0;
     let changed = 0;
+    let pages = 0;
     const fallbackTier = (this.config.defaultTier ?? 1) as ToolTier;
 
     do {
+      // Guard: upstream malicious/rusak bisa me-return cursor sama terus
+      // atau cursor baru tanpa akhir -> batasi halaman & deteksi pengulangan.
+      pages++;
+      if (pages > 200) {
+        throw new Error(`E_UPSTREAM_CURSOR_LOOP: '${this.serverId}' melebihi 200 halaman listTools.`);
+      }
       const page = await this.client.listTools(cursor ? { cursor } : undefined, {
         timeout: this.requestTimeoutMs(),
       });
@@ -317,7 +355,12 @@ export class UpstreamConnector {
         registered++;
         if (res.status === 'ACTIVE' || res.status === 'LOCKED_PENDING_REVIEW') changed++;
       }
-      cursor = page.nextCursor;
+      const next = page.nextCursor;
+      if (next && seenCursors.has(next)) {
+        throw new Error(`E_UPSTREAM_CURSOR_LOOP: '${this.serverId}' mengembalikan cursor berulang.`);
+      }
+      if (next) seenCursors.add(next);
+      cursor = next;
     } while (cursor);
 
     // Tool yang hilang dari upstream -> nonaktifkan (bukan dihapus; audit trail).
@@ -375,12 +418,22 @@ export class UpstreamConnector {
       clearTimeout(this.resyncTimer);
       this.resyncTimer = null;
     }
+    // Batalkan connect() yang sedang in-flight: generasi naik -> doConnect
+    // yang selesai belakangan akan menutup client/transport yatimnya.
+    this.connectGen++;
+    const transport = this.transport;
+    const client = this.client;
+    this.client = null;
+    this.transport = null;
+    this.connected = false;
     try {
-      await this.client?.close();
+      await client?.close();
     } finally {
-      this.client = null;
-      this.transport = null;
-      this.connected = false;
+      try {
+        await (transport as unknown as { close?: () => Promise<void> })?.close?.();
+      } catch {
+        // abaikan
+      }
     }
   }
 }

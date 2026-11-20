@@ -10,7 +10,11 @@ module.exports = {
       cwd: '/home/biezz/Documents/Project/coding/All-Agent-Route',
       env: {
         OMNIGATE_TRANSPORT: 'http',
+        OMNIGATE_HOST: '0.0.0.0',
         OMNIGATE_PORT: '8640',
+        OMNIGATE_PUBLIC_URL: 'https://aimcp.biezz.my.id',
+        OMNIGATE_ALLOWED_HOSTS: 'allagentroute.biezz.my.id,mcp.biezz.my.id',
+        OMNIGATE_ALLOWED_ORIGINS: 'https://allagentroute.biezz.my.id,https://mcp.biezz.my.id',
         NODE_ENV: 'production',
       },
       max_memory_restart: '600M',

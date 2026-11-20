@@ -86,13 +86,18 @@ export class GatewayCore {
   constructor(db: Database.Database) {
     this.db = db;
     this.retrieval = new HybridRetrievalEngine();
-    this.governor = new OutputGovernor();
+    this.governor = new OutputGovernor(undefined, db);
     this.reloadIndex();
   }
 
   public reloadIndex(): void {
     const rows = this.db
-      .prepare("SELECT id, server_id, name, description_full, description_compact, tier FROM tools WHERE is_enabled = 1 AND status = 'ACTIVE'")
+      .prepare(
+        `SELECT t.id, t.server_id, t.name, t.description_full, t.description_compact, t.tier
+         FROM tools t
+         JOIN servers s ON s.id = t.server_id
+         WHERE t.is_enabled = 1 AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'`
+      )
       .all() as Array<{
       id: string;
       server_id: string;
@@ -453,7 +458,8 @@ export class GatewayCore {
     toolName: string,
     args: Record<string, unknown>,
     executorFn: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
-    clientId: string = 'system'
+    clientId: string = 'system',
+    sessionId?: string
   ): Promise<TruncationResult> {
     // Fail-Closed: allowedTier MUST be a valid ToolTier (0, 1, 2) before any lookup.
     // NaN / out-of-range / non-number values would make `tool.tier > allowedTier` false
@@ -503,6 +509,7 @@ export class GatewayCore {
       // Log blocked attempt to audit
       this.logAudit({
         client_id: clientId,
+        session_id: sessionId,
         tool_id: toolId,
         action_tier: allowedTier === 0 ? 'READ' : allowedTier === 1 ? 'WRITE' : 'DESTRUCTIVE',
         args,
@@ -516,13 +523,14 @@ export class GatewayCore {
     const start = Date.now();
     let rawOutput: string;
     let status = 'SUCCESS';
+    const auditSession = { client_id: clientId, session_id: sessionId };
 
     try {
       rawOutput = await executorFn(canonicalServerId, canonicalToolName, args);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logAudit({
-        client_id: clientId,
+        ...auditSession,
         tool_id: toolId,
         action_tier: allowedTier === 0 ? 'READ' : allowedTier === 1 ? 'WRITE' : 'DESTRUCTIVE',
         args,
@@ -533,11 +541,11 @@ export class GatewayCore {
     }
 
     const latencyMs = Date.now() - start;
-    const governed = this.governor.govern(rawOutput);
+    const governed = this.governor.govern(rawOutput, 'text/plain', { toolId });
     if (governed.isTruncated) status = 'TRUNCATED';
 
     this.logAudit({
-      client_id: clientId,
+      ...auditSession,
       tool_id: toolId,
       action_tier: allowedTier === 0 ? 'READ' : allowedTier === 1 ? 'WRITE' : 'DESTRUCTIVE',
       args,
@@ -555,9 +563,16 @@ export class GatewayCore {
    * ke upstream. Args harus sudah di-redact — JANGAN pernah kirim konten
    * skill / SQL mentah; cukup hash + metadata.
    */
-  public auditInternal(toolId: string, args: Record<string, unknown>, status: string): void {
+  public auditInternal(
+    toolId: string,
+    args: Record<string, unknown>,
+    status: string,
+    clientId: string = 'system',
+    sessionId?: string
+  ): void {
     this.logAudit({
-      client_id: 'system',
+      client_id: clientId,
+      session_id: sessionId,
       tool_id: toolId,
       action_tier: 'ADMIN',
       args,
@@ -570,6 +585,11 @@ export class GatewayCore {
     return this.governor.readArtifact(id, offset, limit);
   }
 
+  /** Hapus artefak kedaluwarsa (TTL 24 jam) — dipanggil scheduler di index.ts. */
+  public cleanExpiredArtifacts(ttlHours: number = 24): number {
+    return this.governor.cleanExpiredArtifacts(ttlHours);
+  }
+
   /**
    * Number of audit log writes that failed to persist (serialization or DB error).
    * Fail-closed observability: callers/tests can assert this stays 0 in healthy runs.
@@ -580,6 +600,7 @@ export class GatewayCore {
 
   private logAudit(entry: {
     client_id: string;
+    session_id?: string;
     tool_id: string;
     action_tier: string;
     args: Record<string, unknown>;
@@ -613,12 +634,13 @@ export class GatewayCore {
       this.db
         .prepare(`
           INSERT INTO audit_logs (
-            id, client_id, tool_id, action_tier, args_hash,
+            id, session_id, client_id, tool_id, action_tier, args_hash,
             masked_args_json, status, latency_ms, output_chars, artifact_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           id,
+          entry.session_id ?? null,
           entry.client_id,
           entry.tool_id,
           entry.action_tier,

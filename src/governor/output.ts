@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
+import type Database from 'better-sqlite3';
 import { getArtifactsDir } from '../db/schema.js';
 
 export interface TruncationResult {
@@ -18,15 +19,24 @@ const READ_CHUNK_BYTES = 64 * 1024; // streaming read window for readArtifact
 
 export class OutputGovernor {
   private artifactsDir: string;
+  private db?: Database.Database;
 
-  constructor(artifactsDir?: string) {
+  constructor(artifactsDir?: string, db?: Database.Database) {
     this.artifactsDir = artifactsDir || getArtifactsDir();
+    this.db = db;
   }
 
   /**
-   * Save content to artifact file with strict chmod 600 permissions
+   * Save content to artifact file with strict chmod 600 permissions.
+   * Bila db diberikan, metadata artefak dicatat ke tabel `artifacts`
+   * (expires_at = +24 jam) agar TTL enforcement dan FK audit_logs valid.
    */
-  private saveArtifact(content: string, mimeType: string, isBinary: boolean = false): { id: string; filePath: string } {
+  private saveArtifact(
+    content: string,
+    mimeType: string,
+    isBinary: boolean = false,
+    meta?: { toolId?: string; charSize?: number; byteSize?: number }
+  ): { id: string; filePath: string } {
     if (!fs.existsSync(this.artifactsDir)) {
       fs.mkdirSync(this.artifactsDir, { recursive: true, mode: 0o700 });
     } else {
@@ -37,13 +47,49 @@ export class OutputGovernor {
     const filePath = path.join(this.artifactsDir, `${id}.dat`);
 
     fs.writeFileSync(filePath, content, { mode: 0o600, encoding: isBinary ? 'binary' : 'utf8' });
+
+    if (this.db) {
+      try {
+        this.db
+          .prepare(
+            `INSERT INTO artifacts (id, tool_id, content_path, byte_size, char_size, mime_type, is_binary, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+24 hours'))`
+          )
+          .run(
+            id,
+            meta?.toolId ?? '',
+            filePath,
+            meta?.byteSize ?? Buffer.byteLength(content),
+            meta?.charSize ?? content.length,
+            mimeType,
+            isBinary ? 1 : 0
+          );
+      } catch (err) {
+        // Metadata gagal tercatat -> FK audit_logs.artifact_id akan gagal juga.
+        // Hapus file yatim agar tidak ada artefak tak terlacak, lalu lanjut
+        // tanpa artifactId (caller tetap dapat summary teks).
+        try {
+          fs.unlinkSync(filePath);
+        } catch {
+          // abaikan
+        }
+        process.stderr.write(
+          `[omnigate:governor] artifact metadata insert failed (${id}): ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return { id: '', filePath: '' };
+      }
+    }
     return { id, filePath };
   }
 
   /**
    * Process raw output from tool execution, enforcing limit and format-aware truncation
    */
-  public govern(output: string, mimeTypeHint: string = 'text/plain'): TruncationResult {
+  public govern(
+    output: string,
+    mimeTypeHint: string = 'text/plain',
+    meta?: { toolId?: string }
+  ): TruncationResult {
     const charSize = output.length;
     const byteSize = Buffer.byteLength(output, 'utf8');
 
@@ -79,7 +125,12 @@ export class OutputGovernor {
       }
     }
 
-    const { id, filePath } = this.saveArtifact(output, isJson ? 'application/json' : mimeTypeHint);
+    const { id, filePath } = this.saveArtifact(output, isJson ? 'application/json' : mimeTypeHint, false, {
+      toolId: meta?.toolId,
+      charSize,
+      byteSize,
+    });
+    const artifactUsable = id !== '';
 
     let summaryText = '';
     if (isJson && parsed && typeof parsed === 'object') {
@@ -100,8 +151,10 @@ export class OutputGovernor {
           array_length: items.length,
           item_preview: preview,
           preview_items: Math.min(preview.length, 15),
-          artifact_id: id,
-          message: 'JSON array output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.',
+          artifact_id: artifactUsable ? id : null,
+          message: artifactUsable
+            ? 'JSON array output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.'
+            : 'JSON array output exceeds 12,000 characters limit (artifact unavailable).',
         };
         summaryText = JSON.stringify(envelope, null, 2);
       } else {
@@ -113,21 +166,26 @@ export class OutputGovernor {
         byte_size: byteSize,
         root_keys: keys.slice(0, 15),
         total_keys: keys.length,
-        artifact_id: id,
-        message: 'JSON output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.',
+        artifact_id: artifactUsable ? id : null,
+        message: artifactUsable
+          ? 'JSON output exceeds 12,000 characters limit. Use read_artifact to fetch full payload chunked.'
+          : 'JSON output exceeds 12,000 characters limit (artifact unavailable).',
       };
       summaryText = JSON.stringify(envelope, null, 2);
       }
     } else {
       const head = output.slice(0, 2000);
       const tail = output.slice(-2000);
-      summaryText = `${head}\n\n[... OmniGate Output Governor: Truncated ${charSize - 4000} characters. Full artifact ID: ${id} saved at ${filePath}. Use read_artifact(artifact_id="${id}", offset=2000, limit=12000) to read remaining chunks ...]\n\n${tail}`;
+      const artifactNote = artifactUsable
+        ? `Full artifact ID: ${id} saved at ${filePath}. Use read_artifact(artifact_id="${id}", offset=2000, limit=12000) to read remaining chunks.`
+        : 'Full artifact unavailable (metadata store error).';
+      summaryText = `${head}\n\n[... OmniGate Output Governor: Truncated ${charSize - 4000} characters. ${artifactNote} ...]\n\n${tail}`;
     }
 
     return {
       isTruncated: true,
       content: summaryText,
-      artifactId: id,
+      artifactId: artifactUsable ? id : undefined,
       charSize,
       byteSize,
       mimeType: isJson ? 'application/json' : mimeTypeHint,
@@ -149,6 +207,30 @@ export class OutputGovernor {
 
     if (!resolvedPath.startsWith(resolvedBase + path.sep)) {
       throw new Error(`E_SECURITY_PATH_TRAVERSAL: Access outside artifacts directory denied.`);
+    }
+
+    // TTL enforcement: bila metadata ada di tabel artifacts, hormati expires_at.
+    // Baris tidak ada = artefak legacy (pra-persistence) -> diizinkan dibaca.
+    if (this.db) {
+      const row = this.db
+        .prepare('SELECT expires_at FROM artifacts WHERE id = ?')
+        .get(id) as { expires_at: string } | undefined;
+      if (row?.expires_at) {
+        const expMs = Date.parse(`${row.expires_at.replace(' ', 'T')}Z`);
+        if (Number.isFinite(expMs) && Date.now() > expMs) {
+          try {
+            fs.unlinkSync(resolvedPath);
+          } catch {
+            // abaikan
+          }
+          try {
+            this.db.prepare('DELETE FROM artifacts WHERE id = ?').run(id);
+          } catch {
+            // abaikan
+          }
+          throw new Error(`E_ARTIFACT_EXPIRED: Artifact '${id}' telah melewati TTL 24 jam.`);
+        }
+      }
     }
 
     if (!fs.existsSync(resolvedPath)) {
@@ -230,8 +312,48 @@ export class OutputGovernor {
     const maxAgeMs = ttlHours * 3600 * 1000;
     let deleted = 0;
 
+    // 1) Artefak terekam di DB: hapus row + file berdasarkan expires_at.
+    if (this.db) {
+      try {
+        const expired = this.db
+          .prepare(`SELECT id, content_path FROM artifacts WHERE expires_at < datetime('now')`)
+          .all() as Array<{ id: string; content_path: string }>;
+        for (const row of expired) {
+          try {
+            const p = path.resolve(row.content_path);
+            if (p.startsWith(resolvedBase + path.sep) && fs.existsSync(p)) {
+              fs.unlinkSync(p);
+            }
+          } catch {
+            // abaikan
+          }
+          try {
+            this.db.prepare('DELETE FROM artifacts WHERE id = ?').run(row.id);
+          } catch {
+            // abaikan
+          }
+          deleted++;
+        }
+      } catch {
+        // tabel artifacts mungkin belum ada di DB lama — lanjut ke sweep file
+      }
+    }
+
+    // 2) Sweep file yatim / legacy berdasarkan mtime ( TTL yang sama ).
+    const tracked = new Set<string>();
+    if (this.db) {
+      try {
+        for (const r of this.db.prepare('SELECT id FROM artifacts').all() as Array<{ id: string }>) {
+          tracked.add(`${r.id}.dat`);
+        }
+      } catch {
+        // abaikan
+      }
+    }
+
     for (const file of files) {
       if (!file.endsWith('.dat')) continue;
+      if (tracked.has(file)) continue; // sudah ditangani via expires_at DB
       const filePath = path.join(resolvedBase, file);
       const resolvedFile = path.resolve(filePath);
       if (!resolvedFile.startsWith(resolvedBase + path.sep)) continue;

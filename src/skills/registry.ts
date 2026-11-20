@@ -69,52 +69,63 @@ function sanitizeToolName(raw: string): string {
   return (cleaned || 'skill').slice(0, 100);
 }
 
-/** Pindai `dirs` (rekursif) untuk SKILL.md; return daftar skill ditemukan. */
-export function scanSkills(dirs: string[] = DEFAULT_SKILL_DIRS): SkillEntry[] {
+/**
+ * Pindai `dirs` (rekursif) untuk SKILL.md; return daftar skill ditemukan.
+ * Async (fs.promises) agar ratusan file tidak mem-block event loop daemon.
+ * Urutan deterministik: entry di-sort per nama direktori.
+ */
+export async function scanSkills(dirs: string[] = DEFAULT_SKILL_DIRS): Promise<SkillEntry[]> {
   const skills: SkillEntry[] = [];
   const seenToolNames = new Set<string>();
 
-  for (const dir of dirs) {
-    if (!fs.existsSync(dir)) continue;
-    const source = path.basename(path.dirname(dir)).replace(/^\./, '') || path.basename(dir);
-    const walk = (d: string) => {
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(d, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        const full = path.join(d, e.name);
-        if (e.isDirectory()) {
-          walk(full);
-        } else if (e.isFile() && e.name === 'SKILL.md') {
-          try {
-            const content = fs.readFileSync(full, 'utf8');
-            const fm = parseFrontmatter(content);
-            const rel = path.relative(dir, path.dirname(full));
-            const rawName = fm.name || rel || path.basename(path.dirname(full));
-            let toolName = sanitizeToolName(rawName);
-            // hindari tabrakan nama tool antar sumber
-            if (seenToolNames.has(toolName)) toolName = sanitizeToolName(`${source}-${toolName}`);
-            let suffix = 2;
-            while (seenToolNames.has(toolName)) toolName = `${sanitizeToolName(rawName)}-${suffix++}`;
-            seenToolNames.add(toolName);
-            skills.push({
-              serverId: SKILLS_SERVER_ID,
-              toolName,
-              skillId: `${source}:${rel || rawName}`,
-              filePath: full,
-              name: rawName,
-              description: fm.description || `Skill: ${rawName}`,
-            });
-          } catch {
-            // file tak terbaca -> lewati
-          }
+  const walk = async (dir: string, source: string, baseDir: string): Promise<void> => {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        await walk(full, source, baseDir);
+      } else if (e.isFile() && e.name === 'SKILL.md') {
+        try {
+          const content = await fs.promises.readFile(full, 'utf8');
+          const fm = parseFrontmatter(content);
+          const rel = path.relative(baseDir, path.dirname(full));
+          const rawName = fm.name || rel || path.basename(path.dirname(full));
+          let toolName = sanitizeToolName(rawName);
+          // hindari tabrakan nama tool antar sumber
+          if (seenToolNames.has(toolName)) toolName = sanitizeToolName(`${source}-${toolName}`);
+          let suffix = 2;
+          while (seenToolNames.has(toolName)) toolName = `${sanitizeToolName(rawName)}-${suffix++}`;
+          seenToolNames.add(toolName);
+          skills.push({
+            serverId: SKILLS_SERVER_ID,
+            toolName,
+            skillId: `${source}:${rel || rawName}`,
+            filePath: full,
+            name: rawName,
+            description: fm.description || `Skill: ${rawName}`,
+          });
+        } catch {
+          // file tak terbaca -> lewati
         }
       }
-    };
-    walk(dir);
+    }
+  };
+
+  for (const dir of dirs) {
+    try {
+      const stat = await fs.promises.stat(dir);
+      if (!stat.isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    const source = path.basename(path.dirname(dir)).replace(/^\./, '') || path.basename(dir);
+    await walk(dir, source, dir);
   }
   return skills;
 }
@@ -170,7 +181,7 @@ export async function registerSkills(
   /** false = fetch katalog gagal; supabaseTools=[] tapi tool lama JANGAN di-disable. */
   catalogOk: boolean;
 }> {
-  const skills = scanSkills(dirs);
+  const skills = await scanSkills(dirs);
   const { rows: catalog, ok: catalogOk } = await fetchSupabaseCatalog(options?.supabaseStore);
 
   db.prepare(
@@ -316,7 +327,7 @@ export function skillExecutor(skills: SkillEntry[]) {
   return async (_serverId: string, toolName: string): Promise<string> => {
     const s = byTool.get(toolName);
     if (!s) throw new Error(`E_SKILL_NOT_FOUND: skill '${toolName}' tidak terdaftar.`);
-    return fs.readFileSync(s.filePath, 'utf8');
+    return fs.promises.readFile(s.filePath, 'utf8');
   };
 }
 

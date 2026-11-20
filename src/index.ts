@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ServerOptions as HttpsServerOptions } from 'node:https';
 import { initDatabase, getOmniGateDir } from './db/schema.js';
 import { GatewayCore } from './core/gateway.js';
 import { createOmniGateMcpServer } from './mcp/server.js';
@@ -19,6 +20,8 @@ import { createSupabaseSkillStore } from './skills/supabaseStore.js';
 import type { SupabaseSkillStore } from './skills/supabaseStore.js';
 import { syncSkillsToSupabase, formatSkillsSyncSummary } from './skills/supabaseSync.js';
 import { startHttpTransport } from './transport/http.js';
+import type { AuthenticatedClient } from './transport/http.js';
+import { ServerRuntime } from './core/serverRuntime.js';
 
 const CONNECT_TIMEOUT_HTTP_MS = 150_000;
 // stdio upstream (uvx/npx cold start) bisa butuh waktu lama — jangan diputus.
@@ -34,6 +37,7 @@ interface Boot {
   db: ReturnType<typeof initDatabase>;
   gateway: GatewayCore;
   connectors: Map<string, UpstreamConnector>;
+  serverRuntime: ServerRuntime;
   skillCount: number;
   skills: SkillEntry[];
   skillStore: SupabaseSkillStore | null;
@@ -42,7 +46,10 @@ interface Boot {
   catalogOkAtBoot: boolean;
   /** Executor yang bisa di-rebuild saat katalog supabase di-refresh. */
   execRef: { local: SkillExecutorFn; supabase: SkillExecutorFn | null };
-  createMcpServer: () => ReturnType<typeof createOmniGateMcpServer>;
+  createMcpServer: (
+    client?: AuthenticatedClient,
+    sessionRef?: { current?: string }
+  ) => ReturnType<typeof createOmniGateMcpServer>;
 }
 
 /**
@@ -65,6 +72,8 @@ async function bootstrap(): Promise<Boot> {
     const conn = new UpstreamConnector(cfg, { gateway, db });
     connectors.set(conn.serverId, conn);
   }
+  // Boot reconciliation SETELAH connectors dibangun: id efektif = serverId.
+  reconcileBootServers(db, gateway, new Set(connectors.keys()));
 
   // --- Local skills (SKILL.md registry) + katalog Supabase ---
   const supabaseConn = connectors.get('supabase');
@@ -139,17 +148,26 @@ async function bootstrap(): Promise<Boot> {
     return res.text;
   };
 
+  const serverRuntime = new ServerRuntime({ db, gateway, connectors });
+
   return {
     db,
     gateway,
     connectors,
+    serverRuntime,
     skillCount,
     skills,
     skillStore,
     supabaseTools,
     catalogOkAtBoot: catalogOk,
     execRef,
-    createMcpServer: () => createOmniGateMcpServer(gateway, upstreamExecutor),
+    createMcpServer: (client?: AuthenticatedClient, sessionRef?: { current?: string }) =>
+      createOmniGateMcpServer(gateway, upstreamExecutor, {
+        serverRuntime,
+        clientPermissions: client?.permissions,
+        clientId: client?.id,
+        sessionRef,
+      }),
   };
 }
 
@@ -212,60 +230,105 @@ async function refreshSupabaseSkills(boot: Boot): Promise<void> {
   }
 }
 
+const CONNECT_CONCURRENCY = 4;
+
+async function connectWithTimeout(conn: UpstreamConnector): Promise<void> {
+  const timeoutMs = conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
+  const timeout = new Promise<never>((_, rej) =>
+    setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
+  );
+  await Promise.race([conn.connect(), timeout]);
+}
+
 /**
- * Connect seluruh upstream secara sequential di background.
+ * Connect seluruh upstream dengan bounded concurrency di background.
  * Server gagal -> DEGRADED (diblokir gate C6), tidak mematikan daemon.
  */
 async function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']): Promise<void> {
   const failed = new Map<string, Error>();
-  for (const [id, conn] of connectors) {
-    const timeoutMs = conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
-    try {
-      const timeout = new Promise<never>((_, rej) =>
-        setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
-      );
-      await Promise.race([conn.connect(), timeout]);
-      process.stderr.write(`[OmniGate] upstream '${id}' connected.\n`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[OmniGate] upstream '${id}' FAILED: ${msg}\n`);
-      failed.set(id, err instanceof Error ? err : new Error(msg));
+  const entries = [...connectors.entries()];
+  let idx = 0;
+  const worker = async () => {
+    while (idx < entries.length) {
+      const [id, conn] = entries[idx++];
       try {
-        await conn.disconnect();
-        db.prepare(
-          `INSERT INTO servers (id, display_name, transport, status)
-           VALUES (?, ?, 'unknown', 'DEGRADED')
-           ON CONFLICT(id) DO UPDATE SET status = 'DEGRADED', updated_at = CURRENT_TIMESTAMP`
-        ).run(id, id);
-      } catch {
-        // abaikan — server mungkin belum pernah upsert
+        await connectWithTimeout(conn);
+        process.stderr.write(`[OmniGate] upstream '${id}' connected.\n`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[OmniGate] upstream '${id}' FAILED: ${msg}\n`);
+        failed.set(id, err instanceof Error ? err : new Error(msg));
+        try {
+          await conn.disconnect();
+          db.prepare(
+            `INSERT INTO servers (id, display_name, transport, status)
+             VALUES (?, ?, 'unknown', 'DEGRADED')
+             ON CONFLICT(id) DO UPDATE SET status = 'DEGRADED', updated_at = CURRENT_TIMESTAMP`
+          ).run(id, id);
+        } catch {
+          // abaikan — server mungkin belum pernah upsert
+        }
       }
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(CONNECT_CONCURRENCY, entries.length) }, () => worker())
+  );
 
   // Satu retry pass untuk upstream gagal (server remote kadang cold-start
   // atau restart — mis. supabase docker, ouroboros uvx resolve environment).
   if (failed.size > 0) {
     process.stderr.write(`[OmniGate] retrying ${failed.size} failed upstream(s) once...\n`);
     await new Promise((r) => setTimeout(r, 10_000));
-    for (const [id] of failed) {
-      const conn = connectors.get(id);
-      if (!conn) continue;
-      try {
-        const timeoutMs = conn.transportType === 'stdio' ? CONNECT_TIMEOUT_STDIO_MS : CONNECT_TIMEOUT_HTTP_MS;
-        const timeout = new Promise<never>((_, rej) =>
-          setTimeout(() => rej(new Error(`connect timeout ${timeoutMs}ms`)), timeoutMs)
-        );
-        await Promise.race([conn.connect(), timeout]);
-        process.stderr.write(`[OmniGate] upstream '${id}' connected on retry.\n`);
-        db.prepare(`UPDATE servers SET status='ACTIVE', updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(id);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[OmniGate] upstream '${id}' retry FAILED: ${msg}\n`);
+    let ridx = 0;
+    const retryIds = [...failed.keys()];
+    const retryWorker = async () => {
+      while (ridx < retryIds.length) {
+        const id = retryIds[ridx++];
+        const conn = connectors.get(id);
+        if (!conn) continue;
+        try {
+          await connectWithTimeout(conn);
+          process.stderr.write(`[OmniGate] upstream '${id}' connected on retry.\n`);
+          db.prepare(`UPDATE servers SET status='ACTIVE', updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(id);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          process.stderr.write(`[OmniGate] upstream '${id}' retry FAILED: ${msg}\n`);
+        }
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(CONNECT_CONCURRENCY, retryIds.length) }, () => retryWorker())
+    );
   }
   process.stderr.write('[OmniGate] upstream sync complete.\n');
+}
+
+/**
+ * Boot reconciliation: server/tools yang masih ACTIVE di DB tapi sudah tidak
+ * ada di config upstream (Hermes/YAML) dinonaktifkan agar tidak searchable/
+ * executable oleh connector yang sudah tidak ada.
+ */
+function reconcileBootServers(db: Boot['db'], gateway: GatewayCore, configIds: Set<string>): number {
+  const internalIds = new Set([SKILLS_SERVER_ID, SUPABASE_SKILLS_SERVER_ID]);
+  const stale = (
+    db.prepare(`SELECT id FROM servers WHERE status = 'ACTIVE'`).all() as Array<{ id: string }>
+  ).filter((r) => !configIds.has(r.id) && !internalIds.has(r.id));
+
+  if (stale.length === 0) return 0;
+
+  const tx = db.transaction(() => {
+    for (const { id } of stale) {
+      db.prepare(`UPDATE servers SET status = 'DISABLED', updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(id);
+      db.prepare(`UPDATE tools SET is_enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE server_id = ?`).run(id);
+    }
+  });
+  tx();
+  gateway.reloadIndex();
+  process.stderr.write(
+    `[OmniGate] boot reconciliation: ${stale.length} stale server(s) disabled: ${stale.map((s) => s.id).join(', ')}\n`
+  );
+  return stale.length;
 }
 
 function connectUpstreamsBackground(
@@ -399,6 +462,42 @@ function ensureHttpTokens(db: Boot['db']): HttpTokens {
   return tokens;
 }
 
+function parseCsvEnv(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function loadTlsOptions(): HttpsServerOptions | undefined {
+  const certPath = process.env.OMNIGATE_TLS_CERT;
+  const keyPath = process.env.OMNIGATE_TLS_KEY;
+  const caPath = process.env.OMNIGATE_TLS_CA;
+  const passphrase = process.env.OMNIGATE_TLS_PASSPHRASE;
+  if (!certPath && !keyPath && !caPath && !passphrase) return undefined;
+  if (!certPath || !keyPath) {
+    throw new Error('OMNIGATE_TLS_CERT and OMNIGATE_TLS_KEY must be set together for HTTPS.');
+  }
+  return {
+    cert: fs.readFileSync(certPath),
+    key: fs.readFileSync(keyPath),
+    ca: caPath ? fs.readFileSync(caPath) : undefined,
+    passphrase: passphrase || undefined,
+  };
+}
+
+function validatePublicUrl(publicUrl: string | undefined): void {
+  if (!publicUrl) return;
+  try {
+    const url = new URL(publicUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new Error('unsupported protocol');
+    }
+  } catch {
+    throw new Error(`OMNIGATE_PUBLIC_URL must be a valid http(s) origin, got '${publicUrl}'.`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -408,12 +507,26 @@ async function main() {
     process.env.OMNIGATE_TRANSPORT ?? (process.argv.includes('--http') ? 'http' : 'stdio');
   const boot = await bootstrap();
 
+  // Artifact TTL sweeper: bersihkan artefak >24 jam tiap jam.
+  const artifactSweeper = setInterval(() => {
+    try {
+      const n = boot.gateway.cleanExpiredArtifacts(24);
+      if (n > 0) process.stderr.write(`[OmniGate] artifact sweeper: ${n} expired artifact(s) removed.\n`);
+    } catch (err) {
+      process.stderr.write(
+        `[OmniGate] artifact sweeper failed: ${err instanceof Error ? err.message : String(err)}\n`
+      );
+    }
+  }, 60 * 60 * 1000);
+  artifactSweeper.unref();
+
   // Graceful shutdown: PM2 stop/restart jangan meng-yatim-kan upstream
   // stdio child process atau memutus sync di tengah jalan.
   let shuttingDown = false;
   const baseShutdown = async (code: number) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    clearInterval(artifactSweeper);
     process.stderr.write('[OmniGate] shutting down...\n');
     try {
       await Promise.allSettled(
@@ -481,12 +594,22 @@ async function main() {
 
   if (mode === 'http') {
     const tokens = ensureHttpTokens(boot.db);
+    const host = process.env.OMNIGATE_HOST ?? '127.0.0.1';
     const port = Number(process.env.OMNIGATE_PORT ?? '8640');
+    const publicUrl = process.env.OMNIGATE_PUBLIC_URL;
+    validatePublicUrl(publicUrl);
+    const tls = loadTlsOptions();
     const httpTransport = await startHttpTransport({
       db: boot.db,
       gateway: boot.gateway,
       createMcpServer: boot.createMcpServer,
+      host,
       port,
+      publicUrl,
+      allowedHosts: parseCsvEnv(process.env.OMNIGATE_ALLOWED_HOSTS),
+      allowedOrigins: parseCsvEnv(process.env.OMNIGATE_ALLOWED_ORIGINS),
+      tls,
+      serverRuntime: boot.serverRuntime,
     });
     shutdown = async (code: number) => {
       try {
@@ -497,9 +620,14 @@ async function main() {
       await baseShutdown(code);
     };
     connectUpstreamsBackground(boot.db, boot.connectors, afterConnect, onRecovered);
+    const bindHost = httpTransport.host === '::' ? '0.0.0.0' : httpTransport.host;
+    const endpoint = httpTransport.publicUrl
+      ? `${new URL(httpTransport.publicUrl).origin}/mcp`
+      : `${httpTransport.protocol}://${bindHost}:${httpTransport.port}/mcp`;
     process.stderr.write(
-      `[OmniGate] HTTP daemon on http://127.0.0.1:${port}/mcp ` +
-        `(${boot.connectors.size} upstreams, ${boot.skillCount} skills). ` +
+      `[OmniGate] ${httpTransport.protocol.toUpperCase()} daemon on ${endpoint} ` +
+        `(bind ${httpTransport.protocol}://${bindHost}:${httpTransport.port}; ` +
+        `${boot.connectors.size} upstreams, ${boot.skillCount} skills). ` +
         `Tokens: ${getOmniGateDir()}/http-tokens.json\n`
     );
     void tokens; // token ada di DB + file; tidak di-print ke log

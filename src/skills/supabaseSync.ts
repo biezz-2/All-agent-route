@@ -202,7 +202,7 @@ export async function syncSkillsToSupabase(
   for (const s of skills) {
     const slug = slugBySkillId.get(s.skillId) ?? skillSlug(s.skillId);
     try {
-      const content = fs.readFileSync(s.filePath, 'utf8');
+      const content = await fs.promises.readFile(s.filePath, 'utf8');
       if (Buffer.byteLength(content, 'utf8') > MAX_SKILL_CONTENT_BYTES) {
         throw new Error(`konten melebihi ${MAX_SKILL_CONTENT_BYTES} bytes`);
       }
