@@ -1,0 +1,8 @@
+{
+  "name": "All agent route",
+  "description": "Dashboard lengkap untuk project All agent route saya\n",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
