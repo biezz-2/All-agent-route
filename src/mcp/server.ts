@@ -3,7 +3,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { GatewayCore } from '../core/gateway.js';
+import { GatewayCore, type ToolExecutorResult } from '../core/gateway.js';
 import type { ServerRuntime } from '../core/serverRuntime.js';
 
 export interface OmniGateMcpOptions {
@@ -28,7 +28,7 @@ export interface OmniGateMcpOptions {
 
 export function createOmniGateMcpServer(
   gateway: GatewayCore,
-  upstreamExecutor: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
+  upstreamExecutor: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<ToolExecutorResult>,
   options: OmniGateMcpOptions = {}
 ): Server {
   const server = new Server(
@@ -115,8 +115,11 @@ export function createOmniGateMcpServer(
         {
           name: 'invoke_destructive',
           description:
-            'Reserved for destructive or critical tools (Tier 2: delete/drop/purge). ' +
-            'Currently deny-by-default: Tier 2 execution is blocked until a host confirmation mechanism is implemented.',
+            'Execute a destructive tool (Tier 2: delete/drop/purge). Requires a ' +
+            'one-time admin approval: call without approval_id to create a pending ' +
+            'approval (returns E_APPROVAL_PENDING with approval_id + expires_at), ' +
+            'have an admin approve it, then re-call with the same arguments plus ' +
+            'approval_id before it expires or is consumed.',
           annotations: {
             readOnlyHint: false,
             destructiveHint: true,
@@ -127,6 +130,12 @@ export function createOmniGateMcpServer(
               server_id: { type: 'string', description: 'Target upstream server ID' },
               tool_name: { type: 'string', description: 'Tool name on target server' },
               arguments: { type: 'object', description: 'Arguments for the tool' },
+              approval_id: {
+                type: 'string',
+                description:
+                  'Optional approval ID from a previous E_APPROVAL_PENDING response. ' +
+                  'Must match client, tool, and exact arguments; single-use.',
+              },
             },
             required: ['server_id', 'tool_name', 'arguments'],
           },
@@ -208,7 +217,7 @@ export function createOmniGateMcpServer(
       const toolArgs = (args.arguments as Record<string, unknown>) || {};
       const res = await gateway.executeTool(0, serverId, toolName, toolArgs, upstreamExecutor, auditClientId, auditSessionId());
       return {
-        content: [{ type: 'text', text: res.content }],
+        content: res.contentBlocks ?? [{ type: 'text', text: res.content }],
       };
     }
 
@@ -218,26 +227,118 @@ export function createOmniGateMcpServer(
       const toolArgs = (args.arguments as Record<string, unknown>) || {};
       const res = await gateway.executeTool(1, serverId, toolName, toolArgs, upstreamExecutor, auditClientId, auditSessionId());
       return {
-        content: [{ type: 'text', text: res.content }],
+        content: res.contentBlocks ?? [{ type: 'text', text: res.content }],
       };
     }
 
     if (name === 'invoke_destructive') {
-      // Deny-by-default: no host confirmation mechanism exists yet, so Tier 2
-      // execution is always refused. Re-enable only after confirmation exists.
-      return {
-        content: [
-          {
-            type: 'text',
-            text:
-              '[Gate Deny: E_DESTRUCTIVE_CONFIRMATION_UNAVAILABLE] ' +
-              'invoke_destructive is deny-by-default. Destructive (Tier 2) tool execution ' +
-              'requires a host confirmation mechanism that is not yet implemented. ' +
-              'No upstream tool was executed.',
-          },
-        ],
-        isError: true,
-      };
+      const serverId = String(args.server_id ?? '');
+      const toolName = String(args.tool_name ?? '');
+      const toolArgs = (args.arguments as Record<string, unknown>) || {};
+      const approvalId =
+        typeof args.approval_id === 'string' && args.approval_id.length > 0
+          ? args.approval_id
+          : undefined;
+
+      try {
+        // Validasi dulu: tool harus ada, enabled, dan benar Tier 2 — approval
+        // tidak boleh dibuat/dikonsumsi untuk tool non-destruktif.
+        const desc = gateway.describeTool(`${serverId}::${toolName}`);
+        if (desc.tier !== 2) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text:
+                  `[E_TIER_MISMATCH] Tool '${desc.id}' is Tier ${desc.tier}, not Tier 2. ` +
+                  'Use invoke_read or invoke_write instead.',
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        if (!approvalId) {
+          // Langkah 1: buat approval PENDING — belum ada eksekusi upstream.
+          const pending = gateway.requestTier2Approval(
+            auditClientId,
+            serverId,
+            toolName,
+            toolArgs
+          );
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    code: 'E_APPROVAL_PENDING',
+                    approval_id: pending.approvalId,
+                    expires_at: pending.expiresAt,
+                    tool_id: desc.id,
+                    instructions:
+                      'An OmniGate admin must approve this destructive call ' +
+                      '(gateway.decideTier2Approval / admin tooling). Then re-call ' +
+                      'invoke_destructive with the SAME server_id, tool_name, and ' +
+                      'arguments plus approval_id before expires_at. The approval is ' +
+                      'single-use and bound to this client, tool, and argument hash.',
+                  },
+                  null,
+                  2
+                ),
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        // Langkah 2: konsumsi approval secara atomik — gagal = unknown/expired/
+        // rejected/sudah dipakai/args tidak cocok.
+        const argsHash = GatewayCore.hashToolArgs(toolArgs);
+        const consumed = gateway.consumeTier2Approval(
+          approvalId,
+          auditClientId,
+          desc.id,
+          argsHash
+        );
+        if (!consumed) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text:
+                  `[E_APPROVAL_INVALID] approval_id '${approvalId}' is unknown, expired, ` +
+                  'rejected, already consumed, or does not match this client/tool/arguments. ' +
+                  'Call invoke_destructive without approval_id to request a new approval.',
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        const res = await gateway.executeTool(
+          2,
+          serverId,
+          toolName,
+          toolArgs,
+          upstreamExecutor,
+          auditClientId,
+          auditSessionId()
+        );
+        return {
+          content: res.contentBlocks ?? [{ type: 'text', text: res.content }],
+        };
+      } catch (err) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `[invoke_destructive Error] ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ],
+          isError: true,
+        };
+      }
     }
 
     if (name === 'manage_server') {

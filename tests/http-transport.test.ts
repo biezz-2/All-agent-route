@@ -106,6 +106,40 @@ test('publicUrl allows configured Host and Origin only', async () => {
   assert.equal(JSON.parse(badOrigin.body).error, 'E_BAD_ORIGIN');
 });
 
+test('OAuth Protected Resource Metadata + WWW-Authenticate challenge (MCP auth spec)', async () => {
+  const { app } = makeApp({ publicUrl: 'https://mcp.example.com' });
+
+  const prRoot = await app.inject({ method: 'GET', url: '/.well-known/oauth-protected-resource' });
+  assert.equal(prRoot.statusCode, 200);
+  const pr = JSON.parse(prRoot.body);
+  assert.equal(pr.resource, 'https://mcp.example.com/mcp');
+  assert.deepEqual(pr.authorization_servers, ['https://mcp.example.com']);
+  assert.deepEqual(pr.bearer_methods_supported, ['header']);
+
+  const prPath = await app.inject({ method: 'GET', url: '/.well-known/oauth-protected-resource/mcp' });
+  assert.equal(prPath.statusCode, 200);
+  assert.equal(JSON.parse(prPath.body).resource, 'https://mcp.example.com/mcp');
+
+  const as = await app.inject({ method: 'GET', url: '/.well-known/oauth-authorization-server' });
+  assert.equal(as.statusCode, 200);
+  assert.equal(JSON.parse(as.body).issuer, 'https://mcp.example.com');
+
+  const denied = await app.inject({
+    method: 'POST',
+    url: '/mcp',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+  });
+  assert.equal(denied.statusCode, 401);
+  const challenge = denied.headers['www-authenticate'];
+  assert.ok(
+    typeof challenge === 'string' &&
+      challenge.startsWith('Bearer ') &&
+      challenge.includes('resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"'),
+    `expected Bearer resource_metadata challenge, got: ${challenge}`
+  );
+});
+
 test('rejects requests with non-loopback Host (DNS rebinding guard)', async () => {
   const { app } = makeApp();
   const res = await app.inject({
@@ -389,6 +423,171 @@ test('/mcp max-session cap: inisiasi ke-101 ditolak 503', async (t) => {
     if (res.status === 503) break;
   }
   assert.equal(lastStatus, 503, 'session ke-101 harus ditolak E_SESSION_LIMIT');
+});
+
+// ---------------------------------------------------------------------------
+// OAuth client permissions (Gemini/admin-terbatas policy)
+// ---------------------------------------------------------------------------
+
+function seedOAuthClient(
+  db: ReturnType<typeof initDatabase>,
+  opts: { clientId: string; name: string; redirectUris?: string[]; token: string }
+) {
+  db.prepare(
+    'INSERT INTO oauth_clients (client_id, client_secret_hash, client_name, redirect_uris) VALUES (?, NULL, ?, ?)'
+  ).run(opts.clientId, opts.name, JSON.stringify(opts.redirectUris ?? []));
+  db.prepare(
+    `INSERT INTO oauth_tokens (id, client_id, client_name, kind, token_hash, expires_at)
+     VALUES (?, ?, ?, 'access', ?, ?)`
+  ).run(`at-${opts.clientId}`, opts.clientId, opts.name, sha256(opts.token), Date.now() + 3_600_000);
+}
+
+test('OAuth Gemini client (googleusercontent redirect) gets ADMIN AGENT', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-gemini-token-0123456789';
+  seedOAuthClient(db, {
+    clientId: 'oc_gemini1',
+    name: 'Gemini',
+    redirectUris: ['https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-x'],
+    token,
+  });
+
+  const res = await app.inject({
+    method: 'GET',
+    url: '/admin/servers',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.statusCode, 200, 'gemini oauth client should reach ADMIN endpoints');
+
+  const row = db
+    .prepare("SELECT permissions FROM client_tokens WHERE id = 'oauth:oc_gemini1'")
+    .get() as { permissions: string };
+  assert.match(row.permissions, /ADMIN/);
+});
+
+test('OAuth Gemini client via gemini.google.com redirect also gets ADMIN', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-gemini2-token-0123456789';
+  seedOAuthClient(db, {
+    clientId: 'oc_gemini2',
+    name: 'Gemini Test',
+    redirectUris: ['https://gemini.google.com/oauth/callback'],
+    token,
+  });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/admin/servers',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.statusCode, 200);
+});
+
+test('OAuth non-Gemini client stays AGENT (403 on /admin/*)', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-mistral-token-0123456789';
+  seedOAuthClient(db, {
+    clientId: 'oc_mistral',
+    name: 'mistral',
+    redirectUris: ['https://callback.mistral.ai/v1/integrations_auth/oauth2_callback'],
+    token,
+  });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/admin/servers',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.statusCode, 403);
+});
+
+test('OMNIGATE_OAUTH_ADMIN_CLIENTS elevates listed static clients', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-static-admin-token-0123';
+  // Static env client: tidak ada baris oauth_clients -> redirect_uris NULL.
+  db.prepare(
+    `INSERT INTO oauth_tokens (id, client_id, client_name, kind, token_hash, expires_at)
+     VALUES ('at-ai-studio', 'ai-studio', 'env:ai-studio', 'access', ?, ?)`
+  ).run(sha256(token), Date.now() + 3_600_000);
+
+  const prev = process.env.OMNIGATE_OAUTH_ADMIN_CLIENTS;
+  process.env.OMNIGATE_OAUTH_ADMIN_CLIENTS = 'ai-studio';
+  try {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/servers',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.statusCode, 200);
+  } finally {
+    if (prev === undefined) delete process.env.OMNIGATE_OAUTH_ADMIN_CLIENTS;
+    else process.env.OMNIGATE_OAUTH_ADMIN_CLIENTS = prev;
+  }
+});
+
+test('OAuth admin cannot mutate client_grants or decide approvals (admin terbatas)', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-gemini-admin-token-012';
+  seedOAuthClient(db, {
+    clientId: 'oc_gemini_admin',
+    name: 'Gemini',
+    redirectUris: ['https://oauth-redirect.googleusercontent.com/r/x'],
+    token,
+  });
+  const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+
+  // Grant mutation ditolak.
+  const grantRes = await app.inject({
+    method: 'POST',
+    url: '/admin/grants',
+    headers: auth,
+    payload: { client_id: 'oauth:oc_gemini_admin', server_pattern: '*', max_tier: 2 },
+  });
+  assert.equal(grantRes.statusCode, 403);
+  assert.equal(JSON.parse(grantRes.body).error, 'E_PERMISSION_DENIED');
+
+  // Grant read tetap boleh (transparansi).
+  const grantList = await app.inject({ method: 'GET', url: '/admin/grants', headers: auth });
+  assert.equal(grantList.statusCode, 200);
+
+  // Approval destructive ditolak.
+  db.prepare(
+    `INSERT INTO pending_approvals (id, client_id, tool_id, args_hash, status, expires_at)
+     VALUES ('ap-oauth-1', 'some-client', 'srv1::pending_tool', 'h', 'PENDING', ?)`
+  ).run(Date.now() + 60_000);
+  const ap = await app.inject({
+    method: 'POST',
+    url: '/admin/approvals/ap-oauth-1/approve',
+    headers: auth,
+  });
+  assert.equal(ap.statusCode, 403);
+
+  // Admin token asli tetap bisa memutuskan approval.
+  const apAdmin = await app.inject({
+    method: 'POST',
+    url: '/admin/approvals/ap-oauth-1/approve',
+    headers: { ...adminAuth, 'content-type': 'application/json' },
+  });
+  assert.equal(apAdmin.statusCode, 200);
+});
+
+test('Stored client_tokens permissions override OAuth default (manual downgrade persists)', async () => {
+  const { app, db } = makeApp();
+  const token = 'oauth-gemini-downgraded-012';
+  seedOAuthClient(db, {
+    clientId: 'oc_gemini_down',
+    name: 'Gemini',
+    redirectUris: ['https://gemini.google.com/oauth/callback'],
+    token,
+  });
+  // Pre-seed baris AGENT -> INSERT OR IGNORE tidak menimpa; auth pakai nilai tersimpan.
+  db.prepare(
+    "INSERT INTO client_tokens (id, client_name, token_hash, permissions) VALUES ('oauth:oc_gemini_down', 'Gemini', 'oauth-internal:oc_gemini_down', 'AGENT')"
+  ).run();
+  const res = await app.inject({
+    method: 'GET',
+    url: '/admin/servers',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.statusCode, 403, 'stored AGENT must be respected over gemini default');
 });
 
 // RED / TODO — spec items not yet implemented in the skeleton:

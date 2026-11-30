@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
+import type { ContentBlock } from '@modelcontextprotocol/sdk/types.js';
 import { HybridRetrievalEngine, SearchableItem, RetrievalResult } from '../retrieval/engine.js';
 import { OutputGovernor, TruncationResult } from '../governor/output.js';
 import {
+  canonicalizeJson,
   computeCanonicalToolHash,
   extractCompactDescription,
   maskSensitiveArgs,
@@ -31,6 +33,26 @@ function assertValidTier(tier: unknown, context: string): void {
  * operate on the exact same canonical values.
  */
 const IDENTIFIER_COMPONENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+/**
+ * Hasil tool terstruktur non-teks: executor mengembalikan MCP content
+ * blocks (mis. {type:'image', data:<base64>, mimeType}) yang diteruskan
+ * apa adanya ke response tools/call — melewati OutputGovernor karena
+ * payload biner tidak bisa di-govern sebagai teks. Eksekusi tetap
+ * melewati tier gate, server-status gate, dan audit seperti biasa.
+ */
+export interface StructuredToolOutput {
+  contentBlocks: ContentBlock[];
+  /** Ringkasan teks opsional untuk fallback content / audit. */
+  summary?: string;
+}
+
+export type ToolExecutorResult = string | StructuredToolOutput;
+export type ToolExecutorFn = (
+  serverId: string,
+  toolName: string,
+  args: Record<string, unknown>
+) => Promise<ToolExecutorResult>;
 
 function assertIdentifierComponent(value: string, label: string): string {
   if (typeof value !== 'string' || !IDENTIFIER_COMPONENT_PATTERN.test(value)) {
@@ -457,10 +479,10 @@ export class GatewayCore {
     serverId: string,
     toolName: string,
     args: Record<string, unknown>,
-    executorFn: (serverId: string, toolName: string, args: Record<string, unknown>) => Promise<string>,
+    executorFn: ToolExecutorFn,
     clientId: string = 'system',
     sessionId?: string
-  ): Promise<TruncationResult> {
+  ): Promise<TruncationResult & { contentBlocks?: ContentBlock[] }> {
     // Fail-Closed: allowedTier MUST be a valid ToolTier (0, 1, 2) before any lookup.
     // NaN / out-of-range / non-number values would make `tool.tier > allowedTier` false
     // and silently bypass the tier gate.
@@ -520,8 +542,32 @@ export class GatewayCore {
       throw new Error(errMsg);
     }
 
+    // Client grant enforcement (fail-closed saat aktif): client 'system'
+    // (stdio lokal / internal) selalu exempt. Enforcement aktif bila env
+    // OMNIGATE_ENFORCE_CLIENT_GRANTS='true' ATAU client punya >=1 baris di
+    // client_grants. Tanpa grant yang cocok -> tolak.
+    const grantClientId = clientId || 'system';
+    if (grantClientId !== 'system' && this.clientGrantsEnforced(grantClientId)) {
+      const maxAllowedTier = this.checkClientGrant(grantClientId, canonicalServerId);
+      if (maxAllowedTier === null || tool.tier > maxAllowedTier) {
+        this.logAudit({
+          client_id: grantClientId,
+          session_id: sessionId,
+          tool_id: toolId,
+          action_tier: allowedTier === 0 ? 'READ' : allowedTier === 1 ? 'WRITE' : 'DESTRUCTIVE',
+          args,
+          status: 'DENIED_PERMISSION',
+          latency_ms: 0,
+        });
+        throw new Error(
+          `E_GRANT_DENIED: Client '${grantClientId}' has no client_grants row permitting ` +
+            `server '${canonicalServerId}' at tier ${tool.tier} (max allowed: ${maxAllowedTier ?? 'none'}).`
+        );
+      }
+    }
+
     const start = Date.now();
-    let rawOutput: string;
+    let rawOutput: ToolExecutorResult;
     let status = 'SUCCESS';
     const auditSession = { client_id: clientId, session_id: sessionId };
 
@@ -541,8 +587,24 @@ export class GatewayCore {
     }
 
     const latencyMs = Date.now() - start;
-    const governed = this.governor.govern(rawOutput, 'text/plain', { toolId });
-    if (governed.isTruncated) status = 'TRUNCATED';
+    let governed: TruncationResult;
+    let contentBlocks: ContentBlock[] | undefined;
+    if (typeof rawOutput === 'string') {
+      governed = this.governor.govern(rawOutput, 'text/plain', { toolId });
+      if (governed.isTruncated) status = 'TRUNCATED';
+    } else {
+      // Output terstruktur (image/audio/dll): bypass governor — payload
+      // biner tidak masuk akal di-govern sebagai teks. Tetap teraudit.
+      contentBlocks = rawOutput.contentBlocks;
+      const payloadJson = JSON.stringify(contentBlocks);
+      governed = {
+        isTruncated: false,
+        content: rawOutput.summary ?? `[structured tool output: ${contentBlocks.length} content block(s)]`,
+        charSize: payloadJson.length,
+        byteSize: Buffer.byteLength(payloadJson, 'utf8'),
+        mimeType: 'application/json',
+      };
+    }
 
     this.logAudit({
       ...auditSession,
@@ -555,7 +617,7 @@ export class GatewayCore {
       artifact_id: governed.artifactId,
     });
 
-    return governed;
+    return contentBlocks ? { ...governed, contentBlocks } : governed;
   }
 
   /**
@@ -585,9 +647,231 @@ export class GatewayCore {
     return this.governor.readArtifact(id, offset, limit);
   }
 
-  /** Hapus artefak kedaluwarsa (TTL 24 jam) — dipanggil scheduler di index.ts. */
+  /**
+   * Hapus artefak kedaluwarsa (TTL 24 jam) — dipanggil scheduler di index.ts. */
   public cleanExpiredArtifacts(ttlHours: number = 24): number {
     return this.governor.cleanExpiredArtifacts(ttlHours);
+  }
+
+  // -------------------------------------------------------------------------
+  // Tier-2 destructive approval flow (pending_approvals, schema v8)
+  // -------------------------------------------------------------------------
+
+  /** SHA-256 hex dari canonical JSON args — kontrak identik untuk request & consume. */
+  public static hashToolArgs(args: Record<string, unknown>): string {
+    return crypto.createHash('sha256').update(canonicalizeJson(args), 'utf8').digest('hex');
+  }
+
+  /**
+   * Buat approval PENDING untuk eksekusi Tier-2. args di-hash canonical JSON
+   * (urutan key tidak relevan); masked_args_json disimpan untuk review admin.
+   */
+  public requestTier2Approval(
+    clientId: string,
+    serverId: string,
+    toolName: string,
+    args: Record<string, unknown>,
+    ttlMs: number = 5 * 60 * 1000
+  ): { approvalId: string; expiresAt: number } {
+    const canonicalServerId = assertIdentifierComponent(serverId, 'server ID');
+    const canonicalToolName = assertIdentifierComponent(toolName, 'tool name');
+    const toolId = `${canonicalServerId}::${canonicalToolName}`;
+    const argsHash = GatewayCore.hashToolArgs(args);
+    const maskedArgsJson = JSON.stringify(maskSensitiveArgs(args));
+    const approvalId = crypto.randomUUID();
+    const expiresAt = Date.now() + ttlMs;
+
+    this.db
+      .prepare(`
+        INSERT INTO pending_approvals (
+          id, client_id, tool_id, args_hash, masked_args_json, status, expires_at
+        ) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)
+      `)
+      .run(approvalId, clientId, toolId, argsHash, maskedArgsJson, expiresAt);
+
+    return { approvalId, expiresAt };
+  }
+
+  /**
+   * Keputusan admin (APPROVED/REJECTED). Hanya baris yang masih PENDING dan
+   * belum kedaluwarsa yang bisa diputuskan — return true bila UPDATE mengenai.
+   */
+  public decideTier2Approval(
+    approvalId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    decidedBy: string
+  ): boolean {
+    const res = this.db
+      .prepare(`
+        UPDATE pending_approvals
+        SET status = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'PENDING' AND expires_at > ?
+      `)
+      .run(decision, decidedBy, approvalId, Date.now());
+    return res.changes > 0;
+  }
+
+  /** Daftar approval terbaru (maks 200), opsional difilter per status. */
+  public listTier2Approvals(status?: string): Array<Record<string, unknown>> {
+    const valid = ['PENDING', 'APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED'];
+    if (status !== undefined && !valid.includes(status)) {
+      throw new Error(`E_INVALID_APPROVAL_STATUS: status must be one of ${valid.join(', ')}.`);
+    }
+    if (status !== undefined) {
+      return this.db
+        .prepare(
+          `SELECT * FROM pending_approvals WHERE status = ?
+           ORDER BY created_at DESC, id DESC LIMIT 200`
+        )
+        .all(status) as Array<Record<string, unknown>>;
+    }
+    return this.db
+      .prepare(
+        `SELECT * FROM pending_approvals
+         ORDER BY created_at DESC, id DESC LIMIT 200`
+      )
+      .all() as Array<Record<string, unknown>>;
+  }
+
+  /**
+   * Konsumsi approval satu-kali-pakai sebelum eksekusi Tier-2.
+   * Syarat: status APPROVED, client_id/tool_id/args_hash cocok, belum expired.
+   * Transisi APPROVED -> CONSUMED atomik (WHERE status='APPROVED') — replay
+   * atau race kedua selalu gagal. Return true hanya bila consume berhasil.
+   */
+  public consumeTier2Approval(
+    approvalId: string,
+    clientId: string,
+    toolId: string,
+    argsHash: string
+  ): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT status, client_id, tool_id, args_hash, expires_at
+         FROM pending_approvals WHERE id = ?`
+      )
+      .get(approvalId) as
+      | { status: string; client_id: string; tool_id: string; args_hash: string; expires_at: number }
+      | undefined;
+
+    if (
+      !row ||
+      row.status !== 'APPROVED' ||
+      row.client_id !== clientId ||
+      row.tool_id !== toolId ||
+      row.args_hash !== argsHash ||
+      row.expires_at <= Date.now()
+    ) {
+      return false;
+    }
+
+    const res = this.db
+      .prepare(
+        `UPDATE pending_approvals SET status = 'CONSUMED'
+         WHERE id = ? AND status = 'APPROVED'`
+      )
+      .run(approvalId);
+    return res.changes === 1;
+  }
+
+  // -------------------------------------------------------------------------
+  // Client grants (client_grants, schema v8)
+  // -------------------------------------------------------------------------
+
+  /**
+   * server_pattern: '*' cocok semua server; 'foo-*' prefix match; selain itu
+   * exact match terhadap server_id.
+   */
+  private serverPatternMatches(pattern: string, serverId: string): boolean {
+    if (pattern === '*') return true;
+    if (pattern.endsWith('*')) {
+      return serverId.startsWith(pattern.slice(0, -1));
+    }
+    return pattern === serverId;
+  }
+
+  /** Upsert grant (client_id, server_pattern) -> max_tier. */
+  public upsertClientGrant(clientId: string, serverPattern: string, maxTier: number): void {
+    assertValidTier(maxTier, `maxTier for client grant '${clientId}'/'${serverPattern}'`);
+    if (typeof serverPattern !== 'string' || serverPattern.length === 0 || serverPattern.length > 256) {
+      throw new Error(`E_INVALID_GRANT_PATTERN: server_pattern must be 1-256 chars.`);
+    }
+    this.db
+      .prepare(`
+        INSERT INTO client_grants (id, client_id, server_pattern, max_tier)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(client_id, server_pattern)
+        DO UPDATE SET max_tier = excluded.max_tier
+      `)
+      .run(crypto.randomUUID(), clientId, serverPattern, maxTier);
+  }
+
+  /** Hapus satu grant exact (client_id, server_pattern). Return true bila ada yang dihapus. */
+  public removeClientGrant(clientId: string, serverPattern: string): boolean {
+    const res = this.db
+      .prepare('DELETE FROM client_grants WHERE client_id = ? AND server_pattern = ?')
+      .run(clientId, serverPattern);
+    return res.changes > 0;
+  }
+
+  /** Daftar grants; opsional filter per client_id. */
+  public listClientGrants(clientId?: string): Array<Record<string, unknown>> {
+    if (clientId !== undefined) {
+      return this.db
+        .prepare('SELECT * FROM client_grants WHERE client_id = ? ORDER BY server_pattern')
+        .all(clientId) as Array<Record<string, unknown>>;
+    }
+    return this.db
+      .prepare('SELECT * FROM client_grants ORDER BY client_id, server_pattern')
+      .all() as Array<Record<string, unknown>>;
+  }
+
+  /**
+   * Tier maksimum yang diizinkan grant untuk (clientId, serverId).
+   *
+   * Semantik most-specific-wins (mirip firewall rule): pattern exact
+   * mengalahkan prefix 'foo-*', yang mengalahkan wildcard '*'. Ini
+   * memungkinkan carve-out restriktif (mis. '*' -> tier 1 tetapi
+   * 'server-ops' -> tier 0). Bila beberapa pattern setara spesifiknya,
+   * max_tier tertinggi yang dipakai. Return null bila tidak ada grant
+   * yang cocok. Arg `requestedTier` opsional — bila diberikan dan lebih
+   * besar dari max, tetap return max (caller yang memutuskan tolak/izinkan).
+   */
+  public checkClientGrant(
+    clientId: string,
+    serverId: string,
+    _requestedTier?: number
+  ): number | null {
+    const rows = this.db
+      .prepare('SELECT server_pattern, max_tier FROM client_grants WHERE client_id = ?')
+      .all(clientId) as Array<{ server_pattern: string; max_tier: number }>;
+    let bestSpecificity = -1;
+    let best: number | null = null;
+    for (const row of rows) {
+      if (!this.serverPatternMatches(row.server_pattern, serverId)) continue;
+      const specificity =
+        row.server_pattern === '*' ? 0 : row.server_pattern.endsWith('*') ? 1 : 2;
+      if (
+        specificity > bestSpecificity ||
+        (specificity === bestSpecificity && (best === null || row.max_tier > best))
+      ) {
+        bestSpecificity = specificity;
+        best = row.max_tier;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Enforcement aktif untuk client ini? Env strict mode berlaku global;
+   * selain itu client dengan >=1 baris client_grants ikut ditegakkan.
+   */
+  private clientGrantsEnforced(clientId: string): boolean {
+    if (process.env.OMNIGATE_ENFORCE_CLIENT_GRANTS === 'true') return true;
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS c FROM client_grants WHERE client_id = ?')
+      .get(clientId) as { c: number };
+    return row.c > 0;
   }
 
   /**

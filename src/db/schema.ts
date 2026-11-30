@@ -30,7 +30,7 @@ import os from 'node:os';
  *  - Index `idx_audit_client_tool` on `audit_logs(client_id, tool_id)`.
  */
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 8;
 
 /** Reserved client_tokens.id used for internal/system-initiated calls. */
 export const SYSTEM_CLIENT_ID = 'system';
@@ -200,7 +200,7 @@ const MIGRATIONS: Migration[] = [
   {
     // v4 -> v5: tambah status 'DENIED_PERMISSION' untuk penolakan
     // permission meta-tool (mis. manage_server oleh client non-ADMIN).
-    version: SCHEMA_VERSION,
+    version: 5,
     up: (db) => {
       rebuildAuditLogs(db);
       db.exec(`
@@ -208,6 +208,115 @@ const MIGRATIONS: Migration[] = [
           ON client_tokens(token_hash);
         CREATE INDEX IF NOT EXISTS idx_audit_client_tool
           ON audit_logs(client_id, tool_id);
+      `);
+    },
+  },
+  {
+    // v5 -> v6: OAuth 2.0 Authorization Server — dynamic client registration,
+    // authorization codes (PKCE), dan access/refresh token hashes.
+    version: 6,
+    up: (db) => {
+      rebuildAuditLogs(db);
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_client_tokens_token_hash
+          ON client_tokens(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_audit_client_tool
+          ON audit_logs(client_id, tool_id);
+
+        CREATE TABLE IF NOT EXISTS oauth_clients (
+          client_id TEXT PRIMARY KEY,
+          client_secret_hash TEXT,
+          client_name TEXT,
+          redirect_uris TEXT NOT NULL,
+          grant_types TEXT,
+          token_endpoint_auth_method TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS oauth_codes (
+          code TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          redirect_uri TEXT NOT NULL,
+          code_challenge TEXT,
+          code_challenge_method TEXT,
+          scope TEXT,
+          expires_at INTEGER NOT NULL,
+          used INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_oauth_codes_expiry ON oauth_codes(expires_at);
+
+        CREATE TABLE IF NOT EXISTS oauth_tokens (
+          id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          client_name TEXT,
+          kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+          token_hash TEXT NOT NULL,
+          scope TEXT,
+          expires_at INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_tokens_hash ON oauth_tokens(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_oauth_tokens_expiry ON oauth_tokens(expires_at);
+      `);
+    },
+  },
+  {
+    // v6 -> v7: dashboard admin sessions dipersist ke SQLite (hash SHA-256
+    // saja, tanpa token mentah) supaya session cookie `ogn_dash` tetap valid
+    // setelah PM2 restart — sebelumnya sessions disimpan in-memory (Map) dan
+    // hilang setiap restart, menyebabkan semua /dashboard/api/* return 401.
+    version: 7,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS dashboard_sessions (
+          token_hash TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          client_name TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_dashboard_sessions_expiry
+          ON dashboard_sessions(expires_at);
+      `);
+    },
+  },
+  {
+    // v7 -> v8: Tier-2 destructive execution approval flow + per-client
+    // server grants. pending_approvals menampung approval satu-kali-pakai
+    // (args_hash SHA-256 canonical JSON, masked args untuk review admin,
+    // expire epoch ms). client_grants membatasi tier maksimum yang boleh
+    // dieksekusi sebuah client per server (exact / '*' / prefix 'foo-*').
+    version: 8,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS pending_approvals (
+          id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          tool_id TEXT NOT NULL,
+          args_hash TEXT NOT NULL,
+          masked_args_json TEXT,
+          status TEXT NOT NULL
+            CHECK (status IN ('PENDING','APPROVED','REJECTED','CONSUMED','EXPIRED')),
+          expires_at INTEGER NOT NULL,
+          decided_by TEXT,
+          decided_at DATETIME,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_pending_approvals_status_expiry
+          ON pending_approvals(status, expires_at);
+        CREATE INDEX IF NOT EXISTS idx_pending_approvals_client_tool
+          ON pending_approvals(client_id, tool_id);
+
+        CREATE TABLE IF NOT EXISTS client_grants (
+          id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          server_pattern TEXT NOT NULL,
+          max_tier INTEGER NOT NULL CHECK (max_tier IN (0,1,2)),
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_client_grants_unique
+          ON client_grants(client_id, server_pattern);
       `);
     },
   },
@@ -339,6 +448,44 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_audit_client_tool
       ON audit_logs(client_id, tool_id);
+
+    CREATE TABLE IF NOT EXISTS dashboard_sessions (
+      token_hash TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dashboard_sessions_expiry
+      ON dashboard_sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS pending_approvals (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      tool_id TEXT NOT NULL,
+      args_hash TEXT NOT NULL,
+      masked_args_json TEXT,
+      status TEXT NOT NULL
+        CHECK (status IN ('PENDING','APPROVED','REJECTED','CONSUMED','EXPIRED')),
+      expires_at INTEGER NOT NULL,
+      decided_by TEXT,
+      decided_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_pending_approvals_status_expiry
+      ON pending_approvals(status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_pending_approvals_client_tool
+      ON pending_approvals(client_id, tool_id);
+
+    CREATE TABLE IF NOT EXISTS client_grants (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      server_pattern TEXT NOT NULL,
+      max_tier INTEGER NOT NULL CHECK (max_tier IN (0,1,2)),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_client_grants_unique
+      ON client_grants(client_id, server_pattern);
   `);
 
   // Migration: add pending_* columns to pre-existing tools tables (v2.1 -> v2.2)

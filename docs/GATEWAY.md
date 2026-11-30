@@ -95,6 +95,8 @@ pm2 start ecosystem.config.cjs && pm2 save
 - Auth: `Authorization: Bearer <token>` — token di `~/.omnigate/http-tokens.json`
   (mode 0600): `agent` (permission AGENT, untuk /mcp) dan `admin` (ADMIN,
   untuk /admin/*). Hash disimpan di `client_tokens`.
+- **OAuth 2.0 Authorization Server** (RFC 6749/7591/7636) — untuk klien MCP
+  web seperti Gemini connected apps. Lihat bagian "OAuth untuk Gemini".
 - Satu daemon melayani SEMUA klien & sesi — upstream connectors dishare,
   jauh lebih hemat resource daripada stdio-per-klien.
 - Admin API: `GET /admin/servers`, `GET /admin/tools`,
@@ -128,7 +130,7 @@ node dist/index.js
   meneruskan `Host` asli (`proxy_set_header Host $host;` untuk nginx).
 - Endpoint MCP jadi `https://mcp.example.com/mcp`; auth Bearer tetap wajib.
 
-DB: `~/.omnigate/omnigate.db` (WAL, schema v5). Artifact besar di
+DB: `~/.omnigate/omnigate.db` (WAL, schema v6). Artifact besar di
 `~/.omnigate/artifacts/` (metadata + `expires_at` di tabel `artifacts`,
 TTL 24 jam, sweeper tiap jam). Log PM2: `~/.omnigate/pm2-*.log`.
 
@@ -150,6 +152,89 @@ TTL 24 jam, sweeper tiap jam). Log PM2: `~/.omnigate/pm2-*.log`.
   shutdown. `manage_server` ADMIN-only (AGENT tidak melihatnya di `tools/list`
   dan call langsung ditolak + teraudit `DENIED_PERMISSION`). Audit mencatat
   `client_id`/`session_id` klien riil — bukan lagi selalu `system`.
+
+## OAuth 2.0 untuk Gemini (Connected Apps / MCP connector)
+
+OmniGate berfungsi sebagai Authorization Server sehingga klien web (mis.
+**Gemini** → Settings → Connected Apps → tambah MCP server) bisa login OAuth
+alih-alih paste token manual.
+
+- **MCP URL**: `https://aimcp.biezz.my.id/mcp`
+- **Issuer**: `https://aimcp.biezz.my.id` (= `OMNIGATE_PUBLIC_URL`)
+- Discovery:
+  - `GET /.well-known/oauth-authorization-server`
+  - `GET /.well-known/openid-configuration`
+- `POST /register` — Dynamic Client Registration (RFC 7591): klien mengirim
+  `redirect_uris` + `client_name`, menerima `client_id` + `client_secret`.
+- `GET /authorize` — validasi client + redirect_uri, PKCE (S256/plain),
+  auto-approve (tanpa consent page), 302 redirect `?code=...&state=...`.
+  Authorization code single-use, expire 5 menit.
+- `POST /token` — grant `authorization_code` (dengan `code_verifier` PKCE),
+  `client_credentials`, dan `refresh_token`. Access token opaque
+  (`oat_…`, `expires_in` 3600), refresh token `ort_…` (30 hari, rotasi).
+- Access token OAuth diverifikasi `authenticateRequest()` via hash SHA-256 di
+  tabel `oauth_tokens` (permission `AGENT`) — langsung bisa dipakai di `/mcp`.
+- Static client opsional via env `OMNIGATE_OAUTH_CLIENTS="id:secret,id2:secret2"`
+  (berguna untuk klien yang tidak support dynamic registration).
+- Tabel baru (schema v6): `oauth_clients`, `oauth_codes`, `oauth_tokens`.
+  Token plaintext tidak pernah disimpan/di-log — hanya hash.
+- Endpoint OAuth melewati guard Host/Origin yang sama dengan `/mcp`
+  (`OMNIGATE_ALLOWED_HOSTS` sudah memuat `aimcp.biezz.my.id`).
+
+## Server ops (built-in host tools)
+
+Selain upstream MCP, OmniGate punya tool built-in `server-ops::*` untuk
+mengelola host ini langsung (in-process, tanpa spawn upstream — pola sama
+dengan `local-skills`). Diregistrasi otomatis tiap boot, `autoApprove`,
+tier: read-only → 0 (`invoke_read`), mutasi → 1 (`invoke_write`).
+
+Tools:
+
+- `system_info` — hostname, OS, uptime, load CPU, RAM, disk.
+- `exec_command` — `bash -lc` dengan `cwd` + `timeout_ms` opsional
+  (default 30s, maks 120s).
+- `pm2_list`, `pm2_logs(name, lines)`, `pm2_restart(name)`,
+  `pm2_stop(name)`, `pm2_start(name|script[, args])`.
+- `docker_ps`, `docker_logs(container, lines)`, `docker_restart(container)`
+  — error jelas (`E_DOCKER_UNAVAILABLE`) bila docker tidak ada.
+- `file_list(dir)`, `file_read(path[, max_chars])`, `file_write(path,
+  content)`, `file_delete(path)` — hanya di dalam allowed roots.
+- `file_read_image(path)` — gambar (png/jpg/jpeg/webp/gif, maks 5MB,
+  magic bytes) → MCP `image` content block (base64) untuk vision/QC.
+- `file_read_file(path)` — file APAPUN (maks 5MB) → MCP content blocks:
+  `audio/*` → `audio` block, `image/*` → `image` block, teks kecil
+  (<64KB, mime `text/*`/json/xml/dll) → `resource.text` berisi isi file,
+  format lain (pdf/zip/docx/mp4/dll) → `resource.blob` base64.
+  mimeType dari magic bytes, bukan extension. Selalu diawali blok `text`
+  metadata (path, mimeType, bytes, sha256). Beda dengan `file_read` yang
+  hanya untuk file teks dan mengembalikan JSON string (lewat OutputGovernor);
+  `file_read_file` untuk konten biner/all-format sebagai MCP content blocks
+  (bypass governor, tier-0 + audit tetap berlaku). Untuk file teks besar
+  tetap gunakan `file_read`.
+- `service_status(name)` — status systemd (system & `--user`) + app PM2.
+
+Keamanan:
+
+- **Allowed roots** file & `cwd` exec: `OMNIGATE_OPS_ROOTS` (default
+  `$HOME,/tmp`). Path di-resolve + realpath — traversal (`../`) dan
+  symlink escape ditolak (`E_PATH_OUTSIDE_ROOTS` / `E_PATH_SYMLINK_ESCAPE`).
+- **Blocklist exec_command**: `OMNIGATE_OPS_BLOCKLIST` — unset = default
+  (rm -rf ke / ~ $HOME, mkfs, dd of=/dev/*, shutdown/reboot/poweroff/halt,
+  fork bomb); string kosong `""` = nonaktif; `"re1|re2"` = ganti default.
+- **Audit ganda**: tiap pemanggilan (sukses/error/diblokir) dicatat
+  append-only JSONL ke `~/.omnigate/audit.log` (args di-redact via
+  `maskSensitiveArgs`, plus sha256 output), dan tetap masuk `audit_logs`
+  via tier gate seperti tool lain.
+- **Permission**: default `OMNIGATE_OPS_REQUIRE_ADMIN` **tidak diset** →
+  semua tool bisa dipanggil token AGENT (termasuk OAuth). Set
+  `OMNIGATE_OPS_REQUIRE_ADMIN=true` untuk membatasi tool mutasi
+  (`exec_command`, `file_write`, `file_delete`, `pm2_restart/stop/start`,
+  `docker_restart`) ke client ADMIN; penolakan teraudit
+  `DENIED_PERMISSION`. Mode stdio (lokal) selalu dianggap ADMIN.
+
+Catatan: `invoke_destructive` tetap deny-by-default, jadi semua ops
+mutasi sengaja tier-1 (bukan tier-2) agar tetap bisa dipakai lewat
+`invoke_write`.
 
 ## Skills catalog (Supabase)
 

@@ -1,5 +1,11 @@
 # Dead Code Map — OmniGate (agent/C15)
 
+> **⚠️ ARSIP HISTORIS — 15 November 2026.** Laporan ini adalah snapshot audit
+> lama; banyak temuannya sudah usang (mis. klaim "tools selalu kosong",
+> "client_tokens tidak pernah di-query", "Dashboard belum ada"). Untuk status
+> aktual lihat `STATUS.md` dan `README.md`. Disimpan untuk referensi historis,
+> bukan sumber kebenaran.
+
 Inventarisasi kode tidak terjangkau di `src/`. **Tidak ada yang dihapus** — hanya dipetakan.
 Konvensi: "pemanggil yang seharusnya" merujuk ke arsitektur di `docs/TECH_STACK_FINAL.md` & PRD.
 

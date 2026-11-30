@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { config as dotenvConfig } from 'dotenv';
 import type { ServerOptions as HttpsServerOptions } from 'node:https';
 import { initDatabase, getOmniGateDir } from './db/schema.js';
 import { GatewayCore } from './core/gateway.js';
@@ -19,6 +20,11 @@ import type { SkillEntry, SupabaseSkillToolEntry } from './skills/registry.js';
 import { createSupabaseSkillStore } from './skills/supabaseStore.js';
 import type { SupabaseSkillStore } from './skills/supabaseStore.js';
 import { syncSkillsToSupabase, formatSkillsSyncSummary } from './skills/supabaseSync.js';
+import {
+  OPS_SERVER_ID,
+  registerServerOpsTools,
+  createServerOpsExecutor,
+} from './ops/serverOps.js';
 import { startHttpTransport } from './transport/http.js';
 import type { AuthenticatedClient } from './transport/http.js';
 import { ServerRuntime } from './core/serverRuntime.js';
@@ -125,6 +131,10 @@ async function bootstrap(): Promise<Boot> {
     supabase: skillStore ? supabaseSkillExecutor(skillStore, supabaseTools) : null,
   };
 
+  // --- Built-in server ops tools (host management, no upstream spawn) ---
+  registerServerOpsTools(gateway, db);
+  const opsExecutor = createServerOpsExecutor({ gateway });
+
   // --- Executor dispatcher (shared oleh semua sesi/koneksi) ---
   const upstreamExecutor = async (
     serverId: string,
@@ -162,12 +172,26 @@ async function bootstrap(): Promise<Boot> {
     catalogOkAtBoot: catalogOk,
     execRef,
     createMcpServer: (client?: AuthenticatedClient, sessionRef?: { current?: string }) =>
-      createOmniGateMcpServer(gateway, upstreamExecutor, {
-        serverRuntime,
-        clientPermissions: client?.permissions,
-        clientId: client?.id,
-        sessionRef,
-      }),
+      createOmniGateMcpServer(
+        gateway,
+        async (serverId, toolName, args) => {
+          if (serverId === OPS_SERVER_ID) {
+            // stdio (client undefined) = trusted local -> isAdmin true.
+            return opsExecutor(toolName, args, {
+              clientId: client?.id ?? 'system',
+              sessionId: sessionRef?.current,
+              isAdmin: client ? client.permissions.includes('ADMIN') : true,
+            });
+          }
+          return upstreamExecutor(serverId, toolName, args);
+        },
+        {
+          serverRuntime,
+          clientPermissions: client?.permissions,
+          clientId: client?.id,
+          sessionRef,
+        }
+      ),
   };
 }
 
@@ -310,7 +334,7 @@ async function connectUpstreams(db: Boot['db'], connectors: Boot['connectors']):
  * executable oleh connector yang sudah tidak ada.
  */
 function reconcileBootServers(db: Boot['db'], gateway: GatewayCore, configIds: Set<string>): number {
-  const internalIds = new Set([SKILLS_SERVER_ID, SUPABASE_SKILLS_SERVER_ID]);
+  const internalIds = new Set([SKILLS_SERVER_ID, SUPABASE_SKILLS_SERVER_ID, OPS_SERVER_ID]);
   const stale = (
     db.prepare(`SELECT id FROM servers WHERE status = 'ACTIVE'`).all() as Array<{ id: string }>
   ).filter((r) => !configIds.has(r.id) && !internalIds.has(r.id));
@@ -502,7 +526,32 @@ function validatePublicUrl(publicUrl: string | undefined): void {
 // Entry point
 // ---------------------------------------------------------------------------
 
+/**
+ * Muat ~/.omnigate/secrets.env (bila ada) ke process.env — override:false
+ * agar env shell/PM2 tetap menang. File mode >0600 memicu warning stderr;
+ * isi file TIDAK PERNAH di-print.
+ */
+function loadOmniGateSecrets(): void {
+  const file = path.join(getOmniGateDir(), 'secrets.env');
+  if (!fs.existsSync(file)) return;
+  try {
+    const st = fs.statSync(file);
+    if ((st.mode & 0o077) !== 0) {
+      process.stderr.write(
+        '[OmniGate] WARNING: ~/.omnigate/secrets.env permissions are more permissive than 0600. ' +
+          'Run: chmod 600 ~/.omnigate/secrets.env\n'
+      );
+    }
+    dotenvConfig({ path: file, override: false });
+  } catch (err) {
+    process.stderr.write(
+      `[OmniGate] secrets.env load failed: ${err instanceof Error ? err.message : String(err)}\n`
+    );
+  }
+}
+
 async function main() {
+  loadOmniGateSecrets();
   const mode =
     process.env.OMNIGATE_TRANSPORT ?? (process.argv.includes('--http') ? 'http' : 'stdio');
   const boot = await bootstrap();
@@ -599,10 +648,17 @@ async function main() {
     const publicUrl = process.env.OMNIGATE_PUBLIC_URL;
     validatePublicUrl(publicUrl);
     const tls = loadTlsOptions();
+    let appVersion = '0.1.0';
+    try {
+      appVersion = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? appVersion;
+    } catch {
+      // fallback versi default
+    }
     const httpTransport = await startHttpTransport({
       db: boot.db,
       gateway: boot.gateway,
       createMcpServer: boot.createMcpServer,
+      version: appVersion,
       host,
       port,
       publicUrl,

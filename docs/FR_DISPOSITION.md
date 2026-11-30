@@ -29,3 +29,35 @@ Legenda status: **implemented** = kode ada & teruji · **partial** = sebagian ja
 - **Deferred menunggu keputusan GO/NO-GO:** FR-02, FR-04, FR-06, FR-07, FR-10, FR-11, FR-12.
 - **Usulan dropped (perlu konfirmasi manusia):** FR-05 (Mode B LLM router — sudah non-goal v2.2), FR-09 (savings tracker — counterfactual tak terukur + masalah sudah terpecahkan native).
 - **Keputusan kunci untuk manusia:** (1) Finalisasi vonis NO-GO OmniGate dari Sprint 0 — jika final, FR-02..FR-07, FR-10..FR-12 gugur bersama gateway; (2) jika ada pengecualian (mis. klien non-Hermes), prioritas rebuild adalah FR-02 (konektor upstream nyata) + perbaikan bug tier gate; (3) formalkan drop FR-05 & FR-09 di PRD v1.1.
+
+---
+
+## Addendum Wave-1 (update pasca-audit — tanpa mengubah vonis Sprint 0)
+
+Tabel di atas adalah snapshot audit 2026-11-15. Wave-1 mengubah beberapa sel
+tanpa menyentuh keputusan GO/NO-GO:
+
+- **Schema v8:** migrasi baru menambah `pending_approvals` + `client_grants`
+  (`SCHEMA_VERSION = 8`), fondasi Tier-2 human approval flow dan client grants.
+- **P2-1 Tier-2 human approval:** `invoke_destructive` kini punya jalur
+  approval manusia (persist `pending_approvals` + endpoint HTTP terkait).
+  Ini menggeser FR-07 dari "deferred — tidak ada padanan" menjadi **partial**:
+  approval per-insiden ada, RBAC per-agent-per-tool tetap belum.
+- **P2-2 Client grants:** grant/scope per-klien (tabel `client_grants` +
+  endpoint HTTP) — juga memperkuat sisi FR-07 menjadi partial.
+- **P1-3 secrets.env loader:** `~/.omnigate/secrets.env` (chmod 600) kini
+  loader resmi untuk rahasia — FR-06 naik dari "deferred — tidak ada yang
+  diimplementasikan" menjadi **partial** (loader env-file ada; rotasi + alarm
+  kedaluwarsa masih belum).
+- **P1-2 CI/CD:** `.github/workflows/ci.yml` — job `verify` (typecheck, test,
+  gitleaks, `npm audit --omit=dev`, build) + job `deploy` self-hosted
+  `[biezz-4]` terbatas push ke `main`/`master`.
+- **P1-4 Observability & backup:** `scripts/backup-db.sh` (sqlite3 `.backup` +
+  `integrity_check` + retensi 14 hari) dan `scripts/deploy.sh` (build →
+  `pm2 restart` → smoke test `/health`,`/mcp`,`/register`,Host-guard →
+  rollback `dist/` otomatis bila gagal).
+- **P0-2 Wave-1:** hardening P0-2 (DCR off, consent gate, PKCE S256,
+  fail-closed server-ops, rate limiter) tetap berlaku; tidak ada pelonggaran.
+
+Status FR-01..FR-12 di tabel utama tetap mengacu audit 2026-11-15; baris di
+atas adalah delta Wave-1, bukan re-audit penuh.
