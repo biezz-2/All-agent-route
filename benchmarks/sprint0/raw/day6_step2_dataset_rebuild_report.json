@@ -1,0 +1,149 @@
+{
+  "legacy_datasets_audit": {
+    "legacy_dev_total": 100,
+    "legacy_dev_user_prompt_discarded": 46,
+    "legacy_dev_agent_tool_search": 54,
+    "legacy_test_total": 50,
+    "legacy_test_user_prompt_discarded": 31,
+    "legacy_test_agent_tool_search": 19,
+    "legacy_cross_split_leaked_sessions_count": 16,
+    "legacy_cross_split_leaked_sessions": [
+      "20261011_202820_e9848fc8",
+      "20261012_130352_f035aa04",
+      "20261012_141631_e8e00df8",
+      "20261015_121513_1a977fd7",
+      "20261017_150936_91e97476",
+      "20261017_155032_e8a01bef",
+      "20261018_091609_1fdbc9cf",
+      "20261018_112037_b089833a",
+      "20261020_162423_5c2a2920",
+      "20261027_181355_44416b",
+      "20261028_090521_d056fc",
+      "20261028_102735_0b332f45",
+      "20261102_161334_8929dcc5",
+      "20261104_065314_75c3f583",
+      "20261104_065805_43eeb847",
+      "cron_b3a59de616e2_20261021_180248"
+    ]
+  },
+  "state_db_extraction_funnel": {
+    "raw_agent_tool_search_subqueries": 307,
+    "raw_unique_sessions": 1342,
+    "sessions_with_tool_search": 97,
+    "discarded_empty_or_short_query": 0,
+    "discarded_no_mcp_called_in_session": 64,
+    "discarded_no_mcp_called_in_same_turn": 15,
+    "valid_same_turn_subqueries": 228,
+    "merged_intra_session_near_duplicates": 93,
+    "final_clean_unique_items": 135,
+    "final_clean_unique_sessions": 70
+  },
+  "new_splits_summary": {
+    "dev": {
+      "path": "benchmarks/sprint0/eval_dev_clean_91.json",
+      "items_count": 91,
+      "sessions_count": 47,
+      "sha256": "f17828d9ba2c07043467b8761d8b1a47a5ab17024d89a74060f5c633482f3c4c",
+      "secret_pii_scan_counts": {}
+    },
+    "test": {
+      "path": "benchmarks/sprint0/eval_test_clean_44.json",
+      "items_count": 44,
+      "sessions_count": 23,
+      "sha256": "046ffdbf82fb05a8d08969e072c1d622d5b753020f645ee29dca374cc044a26e",
+      "secret_pii_scan_counts": {},
+      "retrieval_executed_on_test": false
+    },
+    "cross_split_session_overlap": 0
+  },
+  "sample_session_verification": {
+    "20261104_065314_75c3f583": {
+      "assigned_split": "dev",
+      "items": [
+        {
+          "query": "waha get chats",
+          "merged_queries": [
+            "waha get chats"
+          ],
+          "primary_target": "mcp__waha__chats_get_messages",
+          "first_turn_mcp_tool": "mcp__waha__sessions_list"
+        },
+        {
+          "query": "waha get messages",
+          "merged_queries": [
+            "waha get messages",
+            "whatsapp messages"
+          ],
+          "primary_target": "mcp__waha__chats_get_messages",
+          "first_turn_mcp_tool": "mcp__waha__sessions_list"
+        },
+        {
+          "query": "waha sessions list",
+          "merged_queries": [
+            "waha session",
+            "waha sessions list",
+            "waha list"
+          ],
+          "primary_target": "mcp__waha__sessions_list",
+          "first_turn_mcp_tool": "mcp__waha__sessions_list"
+        },
+        {
+          "query": "waha channels list",
+          "merged_queries": [
+            "waha channels",
+            "waha channels list"
+          ],
+          "primary_target": "mcp__waha__channels_list",
+          "first_turn_mcp_tool": "mcp__waha__sessions_list"
+        }
+      ]
+    },
+    "20261017_155032_e8a01bef": {
+      "assigned_split": "dev",
+      "items": [
+        {
+          "query": "news search web current karhutla Indonesia",
+          "merged_queries": [
+            "news search web current karhutla Indonesia"
+          ],
+          "primary_target": "mcp__composio__composio_search_tools",
+          "first_turn_mcp_tool": "mcp__composio__composio_search_tools"
+        },
+        {
+          "query": "reddit search posts Indonesia forest fires",
+          "merged_queries": [
+            "social media search posts comments Indonesia forest fires",
+            "reddit search posts Indonesia forest fires"
+          ],
+          "primary_target": "mcp__composio__composio_search_tools",
+          "first_turn_mcp_tool": "mcp__composio__composio_search_tools"
+        },
+        {
+          "query": "youtube search videos karhutla Indonesia",
+          "merged_queries": [
+            "youtube search videos karhutla Indonesia"
+          ],
+          "primary_target": "mcp__composio__composio_search_tools",
+          "first_turn_mcp_tool": "mcp__composio__composio_search_tools"
+        },
+        {
+          "query": "composio multi execute tools",
+          "merged_queries": [
+            "composio multi execute tools"
+          ],
+          "primary_target": "mcp__composio__composio_multi_execute_tool",
+          "first_turn_mcp_tool": "mcp__composio__composio_multi_execute_tool"
+        },
+        {
+          "query": "composio get tool schemas twitter post comments",
+          "merged_queries": [
+            "composio twitter get post comments",
+            "composio get tool schemas twitter post comments"
+          ],
+          "primary_target": "mcp__composio__composio_get_tool_schemas",
+          "first_turn_mcp_tool": "mcp__composio__composio_get_tool_schemas"
+        }
+      ]
+    }
+  }
+}

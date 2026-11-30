@@ -1,0 +1,10 @@
+{
+  "hop": "Hop 1: Client (VS Code / Copilot / 9Router) -> Hermes (127.0.0.1:8642)",
+  "tools_in_body_count": 0,
+  "tools_in_body_names": [],
+  "note": "Client sends user prompt and context. Body field  is either empty/absent or ignored by Hermes api_server_openai_routes.py (only used in fingerprint_keys). All MCP schemas are managed internally by Hermes.",
+  "tokens": {
+    "tools_cl100k": 0,
+    "tools_o200k": 0
+  }
+}

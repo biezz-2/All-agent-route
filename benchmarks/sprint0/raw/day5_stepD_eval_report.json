@@ -1,0 +1,483 @@
+{
+  "catalog_size": 445,
+  "dev_44_evaluation": {
+    "before_unmodified": {
+      "count": 44,
+      "relaxed_gate": false,
+      "recall_at_1": 0.6591,
+      "recall_at_3": 0.7727,
+      "recall_at_5": 0.7955,
+      "mrr": 0.7178,
+      "hits_at_1": 29,
+      "hits_at_3": 34,
+      "hits_at_5": 35,
+      "failures_count": 9
+    },
+    "after_patched": {
+      "count": 44,
+      "relaxed_gate": true,
+      "recall_at_1": 0.6591,
+      "recall_at_3": 0.8409,
+      "recall_at_5": 0.8636,
+      "mrr": 0.7481,
+      "hits_at_1": 29,
+      "hits_at_3": 37,
+      "hits_at_5": 38,
+      "failures_count": 6
+    },
+    "fixed_queries": [
+      {
+        "id": "dev44-009",
+        "query": "composio linkedin search",
+        "top5_hits": [
+          "mcp__wisprflow__get_meeting_participants_enriched"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev44-019",
+        "query": "9router web fetch",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__9router__9router_web_fetch",
+          "mcp__github_biezz_2__get_file_contents",
+          "mcp__jules__get_session_state",
+          "mcp__searxng__web_url_read"
+        ],
+        "cause": "Gate token memilih kata df=0 (['9router']) sehingga menyaring habis seluruh kandidat."
+      },
+      {
+        "id": "dev44-044",
+        "query": "composio github vulnerability alert",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "cronjob_manage",
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Gate token memilih kata df=0 (['alert']) sehingga menyaring habis seluruh kandidat."
+      }
+    ],
+    "remaining_failures_all": [
+      {
+        "id": "dev44-005",
+        "query": "agent board card update",
+        "top5_hits": [
+          "mcp__langgraph_memory__lgp_kanban_create_card",
+          "mcp__langgraph_memory__lgp_kanban_get_board",
+          "mcp__figma__weave_list_tools",
+          "mcp__figma__use_figma",
+          "mcp__figma__get_screenshot"
+        ],
+        "valid_tools_sample": [
+          "mcp__langgraph_memory__lgp_kanban_list_boards"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev44-006",
+        "query": "composio search tools",
+        "top5_hits": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_search_skills",
+          "mcp__composio__composio_submit_feedback",
+          "mcp__composio__composio_multi_execute_tool"
+        ],
+        "valid_tools_sample": [
+          "cronjob_manage",
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev44-031",
+        "query": "board card update status registry",
+        "top5_hits": [
+          "mcp__langgraph_memory__lgp_subagent_update_config"
+        ],
+        "valid_tools_sample": [
+          "mcp__github_biezz_2__list_pull_requests",
+          "mcp__jules__get_session_state",
+          "mcp__jules__show_code_diff",
+          "mcp__langgraph_memory__lgp_kanban_get_board"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev44-038",
+        "query": "composio social media",
+        "top5_hits": [
+          "mcp__canva__generate_image",
+          "mcp__canva__separate_image_layers",
+          "mcp__canva__create_design",
+          "mcp__canva__generate_design"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev44-039",
+        "query": "scraper creator",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Seluruh token query tidak ada di korpus katalog MCP lokal (df=0: ['scraper', 'creator']); kapabilitas berada di dalam sub-tool Composio eksternal."
+      },
+      {
+        "id": "dev44-043",
+        "query": "dns",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_search_tools",
+          "mcp__composio__composio_wait_for_connections"
+        ],
+        "cause": "Seluruh token query tidak ada di korpus katalog MCP lokal (df=0: ['dns']); kapabilitas berada di dalam sub-tool Composio eksternal."
+      }
+    ]
+  },
+  "dev_100_evaluation": {
+    "before_unmodified": {
+      "count": 100,
+      "relaxed_gate": false,
+      "recall_at_1": 0.5,
+      "recall_at_3": 0.66,
+      "recall_at_5": 0.67,
+      "mrr": 0.5792,
+      "hits_at_1": 50,
+      "hits_at_3": 66,
+      "hits_at_5": 67,
+      "failures_count": 33
+    },
+    "after_patched": {
+      "count": 100,
+      "relaxed_gate": true,
+      "recall_at_1": 0.52,
+      "recall_at_3": 0.73,
+      "recall_at_5": 0.74,
+      "mrr": 0.6192,
+      "hits_at_1": 52,
+      "hits_at_3": 73,
+      "hits_at_5": 74,
+      "failures_count": 26
+    },
+    "fixed_queries": [
+      {
+        "id": "dev100-009",
+        "query": "composio linkedin search",
+        "top5_hits": [
+          "mcp__wisprflow__get_meeting_participants_enriched"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-019",
+        "query": "9router web fetch",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__9router__9router_web_fetch",
+          "mcp__github_biezz_2__get_file_contents",
+          "mcp__jules__get_session_state",
+          "mcp__searxng__web_url_read"
+        ],
+        "cause": "Gate token memilih kata df=0 (['9router']) sehingga menyaring habis seluruh kandidat."
+      },
+      {
+        "id": "dev100-044",
+        "query": "composio github vulnerability alert",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "cronjob_manage",
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Gate token memilih kata df=0 (['alert']) sehingga menyaring habis seluruh kandidat."
+      },
+      {
+        "id": "dev100-063",
+        "query": "mirofish interview simulation agent",
+        "top5_hits": [
+          "mcp__mirofish__interview_simulation_agent"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-065",
+        "query": "github repository file search Mirofish enterprise IDE Aegis-JKN",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__github_biezz_2__get_file_contents",
+          "mcp__github_biezz_2__search_code",
+          "mcp__github_biezz_2__search_repositories",
+          "mcp__langgraph_memory__lgp_memory_store_fact"
+        ],
+        "cause": "Gate token memilih kata df=0 (['ide', 'aegi', 'jkn']) sehingga menyaring habis seluruh kandidat."
+      },
+      {
+        "id": "dev100-068",
+        "query": "process manage poll background test",
+        "top5_hits": [
+          "mcp__ouroboros__ouroboros_start_evaluate",
+          "mcp__ouroboros__ouroboros_start_auto"
+        ],
+        "valid_tools_sample": [
+          "process_manage"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-071",
+        "query": "composio facebook search",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Gate token memilih kata df=0 (['facebook']) sehingga menyaring habis seluruh kandidat."
+      }
+    ],
+    "remaining_failures_top10": [
+      {
+        "id": "dev100-005",
+        "query": "agent board card update",
+        "top5_hits": [
+          "mcp__langgraph_memory__lgp_kanban_create_card",
+          "mcp__langgraph_memory__lgp_kanban_get_board",
+          "mcp__figma__weave_list_tools",
+          "mcp__figma__use_figma",
+          "mcp__figma__get_screenshot"
+        ],
+        "valid_tools_sample": [
+          "mcp__langgraph_memory__lgp_kanban_list_boards"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-006",
+        "query": "composio search tools",
+        "top5_hits": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_search_skills",
+          "mcp__composio__composio_submit_feedback",
+          "mcp__composio__composio_multi_execute_tool"
+        ],
+        "valid_tools_sample": [
+          "cronjob_manage",
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-031",
+        "query": "board card update status registry",
+        "top5_hits": [
+          "mcp__langgraph_memory__lgp_subagent_update_config"
+        ],
+        "valid_tools_sample": [
+          "mcp__github_biezz_2__list_pull_requests",
+          "mcp__jules__get_session_state",
+          "mcp__jules__show_code_diff",
+          "mcp__langgraph_memory__lgp_kanban_get_board"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-038",
+        "query": "composio social media",
+        "top5_hits": [
+          "mcp__canva__generate_image",
+          "mcp__canva__separate_image_layers",
+          "mcp__canva__create_design",
+          "mcp__canva__generate_design"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_remote_workbench"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-039",
+        "query": "scraper creator",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__composio__composio_search_tools"
+        ],
+        "cause": "Seluruh token query tidak ada di korpus katalog MCP lokal (df=0: ['scraper', 'creator']); kapabilitas berada di dalam sub-tool Composio eksternal."
+      },
+      {
+        "id": "dev100-043",
+        "query": "dns",
+        "top5_hits": [],
+        "valid_tools_sample": [
+          "mcp__composio__composio_manage_connections",
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_search_tools",
+          "mcp__composio__composio_wait_for_connections"
+        ],
+        "cause": "Seluruh token query tidak ada di korpus katalog MCP lokal (df=0: ['dns']); kapabilitas berada di dalam sub-tool Composio eksternal."
+      },
+      {
+        "id": "dev100-045",
+        "query": "composio whatsapp",
+        "top5_hits": [
+          "mcp__composio__composio_get_tool_schemas",
+          "mcp__composio__composio_submit_feedback",
+          "mcp__composio__composio_use_skill",
+          "mcp__composio__composio_manage_skill",
+          "mcp__composio__composio_wait_for_connections"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_search_tools",
+          "mcp__langgraph_memory__memory_recall",
+          "session_search"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-048",
+        "query": "discord channel",
+        "top5_hits": [
+          "mcp__waha__channels_delete",
+          "mcp__waha__channels_follow",
+          "mcp__waha__channels_unfollow",
+          "mcp__waha__channels_mute",
+          "mcp__waha__channels_unmute"
+        ],
+        "valid_tools_sample": [
+          "mcp__langgraph_memory__lgp_kanban_get_board",
+          "mcp__langgraph_memory__lgp_kanban_list_boards",
+          "mcp__langgraph_memory__memory_store"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-049",
+        "query": "whatsapp chats",
+        "top5_hits": [
+          "mcp__waha__sessions_restart",
+          "mcp__waha__sessions_list",
+          "mcp__waha__sessions_start",
+          "mcp__waha__sessions_stop",
+          "mcp__waha__channels_delete"
+        ],
+        "valid_tools_sample": [
+          "mcp__langgraph_memory__memory_store",
+          "mcp__waha__chats_get_messages",
+          "mcp__waha__chats_list",
+          "mcp__waha__chats_overview"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      },
+      {
+        "id": "dev100-051",
+        "query": "github release",
+        "top5_hits": [
+          "mcp__github_biezz_2__search_repositories",
+          "mcp__github_biezz_2__search_code",
+          "mcp__github_biezz_2__search_users",
+          "mcp__github_biezz_2__create_repository",
+          "mcp__github_biezz_2__fork_repository"
+        ],
+        "valid_tools_sample": [
+          "mcp__composio__composio_multi_execute_tool",
+          "mcp__composio__composio_search_tools",
+          "mcp__langgraph_memory__lgp_kanban_create_board",
+          "mcp__langgraph_memory__lgp_kanban_create_card"
+        ],
+        "cause": "Dokumen teratas secara leksikal berbeda dari tool yang akhirnya dipilih agent di sesi tersebut (atau tool Composio/Kanban memiliki deskripsi leksikal yang lebih panjang/berbeda istilah)."
+      }
+    ]
+  },
+  "step_D8_listing_inspection": {
+    "config_key": "tools.tool_search.listing",
+    "supported_config_values": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "boolean_aliases_accepted": {
+      "true / '1' / 'yes'": "on",
+      "false / '0' / 'no'": "off",
+      "any other string (including 'names' or 'full')": "auto (fallback via _tri_state in tools/tool_search.py:88-95)"
+    },
+    "config_normalization_proof": {
+      "auto": "auto",
+      "on": "on",
+      "off": "off",
+      "true": "on",
+      "false": "off",
+      "1": "on",
+      "0": "off",
+      "yes": "on",
+      "no": "off",
+      "names": "auto",
+      "full": "auto",
+      "groups": "auto"
+    },
+    "internal_listing_forms_auto_selected_by_budget": {
+      "full": "Menampilkan '- <name>: <kalimat pertama deskripsi <=80 karakter>' per tool bila muat dalam listing_token_budget.",
+      "names": "Menampilkan daftar nama tool dipisahkan koma per server bila 'full' melebihi budget namun daftar nama muat.",
+      "mixed": "Server terbesar diringkas menjadi '<server> (<N> tools \u2014 names not listed)' sementara server lain tetap 'full' atau 'names'.",
+      "groups": "Seluruh server diringkas menjadi nama server + jumlah tool saja.",
+      "none": "Tanpa daftar tool (ketika listing='off' atau bahkan ringkasan grup melebihi budget)."
+    },
+    "budget_parameters": {
+      "listing_max_tokens": "default 4000 (clamped 200..60000)",
+      "threshold_pct": "default 5.0 (% dari context_length model; budget efektif = min(listing_max_tokens, threshold_pct% * context_length))"
+    },
+    "empirical_314_tools_rendering": {
+      "at_default_budget_4000": {
+        "selected_form": "names",
+        "chars": 11285,
+        "est_tokens_chars_div_4": 2821
+      },
+      "at_budget_10000": {
+        "selected_form": "full",
+        "chars": 31545,
+        "est_tokens_chars_div_4": 7886
+      }
+    }
+  },
+  "gate_decision_after_step_7": {
+    "threshold_recall_at_5": 0.7,
+    "dev_44_recall_at_5_after": 0.8636,
+    "dev_100_recall_at_5_after": 0.74,
+    "gate_passed": true,
+    "action": "BERHENTI DAN LAPOR (Recall@5 dev >= 0.70 terpenuhi pada kedua varian dev bersih: 86.36% pada Dev-44 dan 74.00% pada Dev-100)."
+  },
+  "integrity_checks": {
+    "upstream_hermes_commit": "b200f5bc60e31588ba2cb60e288029c4a54ba5fa",
+    "upstream_tool_search_diff_empty": true,
+    "test50_sha256": "4f075ecd40a56256429e1fc42e6ca329e3f99131dd7d9ba39851f123ba25b45f"
+  }
+}

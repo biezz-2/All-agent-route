@@ -1,0 +1,95 @@
+{
+  "total_tokens_mcp": 118000,
+  "servers": [
+    {
+      "server": "figma",
+      "tool_count": 46,
+      "tokens": 26704,
+      "invocations": 43
+    },
+    {
+      "server": "canva",
+      "tool_count": 50,
+      "tokens": 26303,
+      "invocations": 1
+    },
+    {
+      "server": "ouroboros",
+      "tool_count": 40,
+      "tokens": 15869,
+      "invocations": 0
+    },
+    {
+      "server": "stitch",
+      "tool_count": 18,
+      "tokens": 13162,
+      "invocations": 7
+    },
+    {
+      "server": "composio",
+      "tool_count": 12,
+      "tokens": 7496,
+      "invocations": 675
+    },
+    {
+      "server": "wisprflow",
+      "tool_count": 15,
+      "tokens": 6916,
+      "invocations": 0
+    },
+    {
+      "server": "langgraph-memory",
+      "tool_count": 41,
+      "tokens": 4836,
+      "invocations": 633
+    },
+    {
+      "server": "github-biezz-2",
+      "tool_count": 26,
+      "tokens": 4736,
+      "invocations": 1153
+    },
+    {
+      "server": "mirofish",
+      "tool_count": 22,
+      "tokens": 2771,
+      "invocations": 80
+    },
+    {
+      "server": "pencil",
+      "tool_count": 5,
+      "tokens": 2269,
+      "invocations": 1
+    },
+    {
+      "server": "supabase",
+      "tool_count": 11,
+      "tokens": 2244,
+      "invocations": 5
+    },
+    {
+      "server": "jules",
+      "tool_count": 10,
+      "tokens": 1901,
+      "invocations": 2273
+    },
+    {
+      "server": "searxng",
+      "tool_count": 6,
+      "tokens": 1702,
+      "invocations": 12
+    },
+    {
+      "server": "coding_agent",
+      "tool_count": 10,
+      "tokens": 907,
+      "invocations": 4
+    },
+    {
+      "server": "ui-skills",
+      "tool_count": 2,
+      "tokens": 184,
+      "invocations": 0
+    }
+  ]
+}

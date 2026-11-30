@@ -1,0 +1,62 @@
+{
+  "previous_dev_count": 100,
+  "removed_user_prompts_and_system_msgs_count": 46,
+  "previous_agent_tool_search_count": 54,
+  "dropped_duplicates_and_test_overlaps_from_54": [
+    {
+      "query": "waha channels list",
+      "reason": "near_duplicate_in_test(jaccard=0.67):waha channels"
+    },
+    {
+      "query": "waha list",
+      "reason": "near_duplicate_in_test(jaccard=0.67):waha chats list"
+    },
+    {
+      "query": "waha get messages",
+      "reason": "exact_match_in_test:waha get messages"
+    },
+    {
+      "query": "langgraph memory store fact",
+      "reason": "near_duplicate_in_test(jaccard=0.75):langgraph memory store"
+    },
+    {
+      "query": "whatsapp",
+      "reason": "duplicate_within_dev"
+    },
+    {
+      "query": "langgraph memory store fact",
+      "reason": "near_duplicate_in_test(jaccard=0.75):langgraph memory store"
+    },
+    {
+      "query": "telegram get messages",
+      "reason": "exact_match_in_test:telegram get messages"
+    },
+    {
+      "query": "notion",
+      "reason": "duplicate_within_dev"
+    },
+    {
+      "query": "composio get tool schemas twitter post comments",
+      "reason": "near_duplicate_in_test(jaccard=0.71):composio twitter get post comments"
+    },
+    {
+      "query": "telegram get updates messages",
+      "reason": "near_duplicate_in_test(jaccard=0.75):telegram get messages"
+    }
+  ],
+  "strict_dev_44_count": 44,
+  "replenished_dev_100_count": 100,
+  "noisy_labels_corrected_in_dev_100": [
+    "whatsapp",
+    "figma create",
+    "figma diagram",
+    "supabase database",
+    "board card update status registry",
+    "jules show code diff",
+    "supabase migrations",
+    "whatsapp chats",
+    "supabase create table"
+  ],
+  "remaining_overlap_with_test50": 0,
+  "test50_sha256_unchanged": "4f075ecd40a56256429e1fc42e6ca329e3f99131dd7d9ba39851f123ba25b45f"
+}

@@ -1,0 +1,490 @@
+{
+  "description": "B5 golden regression suite. Queries sampled from benchmarks/sprint0/eval_dev_clean_100.json (dev split only; eval_test_clean_50.json untouched). Each item asserts the expected tool appears in the top-5 of hermes_search_fix search_catalog, or that the result is empty when expect='empty'. acceptable_targets are normalized tool names ( '-'->'_', lowercase); acceptable_prefixes match any catalog tool name starting with the prefix.",
+  "items": [
+    {
+      "id": "dev-s6-043",
+      "query": "waha get messages",
+      "primary_target": "mcp__waha__chats_get_messages",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__server_environment",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-044",
+      "query": "waha chats list",
+      "primary_target": "mcp__waha__chats_list",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__server_environment",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-046",
+      "query": "waha list sessions",
+      "primary_target": "mcp__waha__sessions_list",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__server_environment",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-047",
+      "query": "waha groups",
+      "primary_target": "mcp__waha__groups_list",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__server_environment",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-052",
+      "query": "waha sessions list",
+      "primary_target": "mcp__waha__sessions_list",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-053",
+      "query": "waha channels list",
+      "primary_target": "mcp__waha__channels_list",
+      "acceptable_targets": [
+        "mcp__waha__channels_list",
+        "mcp__waha__chats_get_messages",
+        "mcp__waha__chats_list",
+        "mcp__waha__chats_overview",
+        "mcp__waha__groups_list",
+        "mcp__waha__sessions_list"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-030",
+      "query": "github get file contents",
+      "primary_target": "mcp__github_biezz_2__get_file_contents",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__github_osissmaitfi__get_file_contents",
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "vision_analyze"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-031",
+      "query": "github search code",
+      "primary_target": "mcp__github_biezz_2__search_code",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__github_osissmaitfi__search_code",
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "vision_analyze"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-032",
+      "query": "github search repositories",
+      "primary_target": "mcp__github_biezz_2__search_repositories",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code",
+        "mcp__github_biezz_2__search_repositories",
+        "mcp__github_osissmaitfi__search_repositories",
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store",
+        "vision_analyze"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-065",
+      "query": "github repository get files contents branch",
+      "primary_target": "mcp__github_biezz_2__get_file_contents",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_osissmaitfi__get_file_contents"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-070",
+      "query": "github search code",
+      "primary_target": "mcp__github_biezz_2__search_code",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__search_code",
+        "mcp__github_osissmaitfi__search_code"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-072",
+      "query": "github list commits repository",
+      "primary_target": "mcp__github_biezz_2__list_commits",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents",
+        "mcp__github_biezz_2__list_commits",
+        "mcp__github_osissmaitfi__list_commits"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-091",
+      "query": "github get pull request",
+      "primary_target": "mcp__github_biezz_2__get_pull_request",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_pull_request",
+        "mcp__github_osissmaitfi__get_pull_request"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-001",
+      "query": "figma",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool"
+      ],
+      "acceptable_prefixes": [
+        "mcp__figma__"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-004",
+      "query": "figma",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool"
+      ],
+      "acceptable_prefixes": [
+        "mcp__figma__"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-005",
+      "query": "figma diagram",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool"
+      ],
+      "acceptable_prefixes": [
+        "mcp__figma__"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-003",
+      "query": "notion",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-008",
+      "query": "composio whatsapp",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-012",
+      "query": "notion create page",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-020",
+      "query": "slack",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-025",
+      "query": "reddit search posts Indonesia forest fires",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-027",
+      "query": "composio multi execute tools",
+      "primary_target": "mcp__composio__composio_multi_execute_tool",
+      "acceptable_targets": [
+        "mcp__composio__composio_multi_execute_tool"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-028",
+      "query": "composio get tool schemas twitter post comments",
+      "primary_target": "mcp__composio__composio_get_tool_schemas",
+      "acceptable_targets": [
+        "mcp__composio__composio_get_tool_schemas"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-054",
+      "query": "discord",
+      "primary_target": "mcp__composio__composio_search_tools",
+      "acceptable_targets": [
+        "mcp__composio__composio_search_tools",
+        "mcp__composio__composio_multi_execute_tool",
+        "mcp__composio__composio_get_tool_schemas",
+        "mcp__composio__composio_manage_connections"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-006",
+      "query": "langgraph memory",
+      "primary_target": "vision_analyze",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__lgp_memory_store_fact"
+      ],
+      "acceptable_prefixes": [
+        "mcp__langgraph_memory__memory_"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-018",
+      "query": "langgraph memory recall",
+      "primary_target": "mcp__langgraph_memory__memory_recall",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__memory_recall",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-033",
+      "query": "langgraph memory store fact",
+      "primary_target": "mcp__langgraph_memory__lgp_memory_store_fact",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-063",
+      "query": "langgraph memory store",
+      "primary_target": "mcp__langgraph_memory__memory_store",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__memory_store",
+        "mcp__langgraph_memory__lgp_memory_store_fact"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-064",
+      "query": "langgraph memory store fact",
+      "primary_target": "mcp__langgraph_memory__lgp_memory_store_fact",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__lgp_memory_store_fact",
+        "mcp__langgraph_memory__memory_store"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-009",
+      "query": "session search kanban",
+      "primary_target": "mcp__langgraph_memory__lgp_kanban_move_card",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__lgp_kanban_get_board",
+        "mcp__langgraph_memory__lgp_kanban_move_card",
+        "process_manage",
+        "vision_analyze"
+      ],
+      "acceptable_prefixes": [
+        "mcp__langgraph_memory__lgp_kanban_"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-066",
+      "query": "agent board update card status",
+      "primary_target": "mcp__github_biezz_2__get_file_contents",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__get_file_contents"
+      ],
+      "acceptable_prefixes": [
+        "mcp__langgraph_memory__lgp_kanban_"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-077",
+      "query": "board card update status registry",
+      "primary_target": "mcp__jules__get_session_state",
+      "acceptable_targets": [],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-078",
+      "query": "board registry audit board phase card",
+      "primary_target": "mcp__jules__get_session_state",
+      "acceptable_targets": [
+        "mcp__github_biezz_2__list_pull_requests",
+        "mcp__jules__get_session_state",
+        "mcp__jules__show_code_diff"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "empty"
+    },
+    {
+      "id": "dev-s6-079",
+      "query": "board card status agent",
+      "primary_target": "mcp__langgraph_memory__lgp_kanban_list_boards",
+      "acceptable_targets": [
+        "mcp__langgraph_memory__lgp_kanban_list_boards"
+      ],
+      "acceptable_prefixes": [
+        "mcp__langgraph_memory__lgp_kanban_"
+      ],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-059",
+      "query": "jules create session",
+      "primary_target": "mcp__jules__list_sessions",
+      "acceptable_targets": [
+        "mcp__jules__create_session",
+        "mcp__jules__list_sessions",
+        "mcp__jules__get_session_state"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-073",
+      "query": "jules get session state",
+      "primary_target": "mcp__jules__get_session_state",
+      "acceptable_targets": [
+        "mcp__jules__get_session_state"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-080",
+      "query": "jules get session state",
+      "primary_target": "mcp__jules__get_session_state",
+      "acceptable_targets": [
+        "mcp__jules__get_session_state"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    },
+    {
+      "id": "dev-s6-090",
+      "query": "jules get_session_state",
+      "primary_target": "mcp__jules__get_session_state",
+      "acceptable_targets": [
+        "mcp__jules__get_session_state"
+      ],
+      "acceptable_prefixes": [],
+      "expect": "nonempty"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.9, pytest-9.2.0, pluggy-1.7.0 -- /home/biezz/.hermes/installs/f1de9c47eba11578/environments/2789ac99a97c44c086794f11a64bbba9/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/biezz/Documents/Project/coding/All-Agent-Route
+collecting ... collected 8 items
+
+hermes_search_fix/tests/test_gate_token_df0.py::test_query_with_single_df0_word_still_returns_results PASSED [ 12%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_loose_fallback_when_rarest_token_is_incidental_in_another_tool PASSED [ 25%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_relevance_floor_still_blocks_incidental_single_term_matches_on_long_queries PASSED [ 37%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_relaxed_gate_flag_can_restore_legacy_behavior PASSED [ 50%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_mechanism_a_name_weight_ranks_exact_and_name_match_first PASSED [ 62%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_mechanism_b_server_prefix_routing_prioritizes_named_server PASSED [ 75%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_mechanism_c_consistent_name_stemming_and_whatsapp_chats PASSED [ 87%]
+hermes_search_fix/tests/test_gate_token_df0.py::test_mechanism_d_empty_fallback_returns_composio_search_and_server_groups PASSED [100%]
+
+============================== 8 passed in 0.68s ===============================

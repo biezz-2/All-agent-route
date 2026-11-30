@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# hooks/pre-commit wrapper -> delegasikan ke scripts/guard_test_set.sh.
+#
+# Aktivasi manual (TIDAK otomatis via git config core.hooksPath):
+#   1. git config core.hooksPath hooks
+#   2. chmod +x hooks/pre-commit hooks/guard_test_set.sh
+#
+# Wrapper ini membaca hook.args jika ada (mis. `git commit -- --final` tidak
+# standar); cara paling andal: set env GUARD_FINAL=1 sebelum commit, atau
+# jalankan ./scripts/guard_test_set.sh --final secara eksplisit.
+
+set -u
+
+if [ "${GUARD_FINAL:-0}" = "1" ] || [ "${GUARD_FINAL:-}" = "--final" ]; then
+  exec "$(git rev-parse --show-toplevel)/scripts/guard_test_set.sh" --final
+fi
+
+exec "$(git rev-parse --show-toplevel)/scripts/guard_test_set.sh" staged

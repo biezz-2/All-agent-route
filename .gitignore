@@ -1,0 +1,17 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+!.env.example
+secrets.env
+omnigate.servers.yaml
+.reticle/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+http-tokens.json

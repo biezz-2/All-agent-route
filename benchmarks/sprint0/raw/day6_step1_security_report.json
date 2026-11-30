@@ -1,0 +1,284 @@
+{
+  "why_c1a67d8_was_written": {
+    "commit": "c1a67d8278782974f6cf04bc05f59b1ee7909a02",
+    "commit_date": "2026-11-08 18:13:20 +0700",
+    "reverted_in": "fd12ee6 (2026-11-13 18:10:06 +0700)",
+    "root_cause_in_state_db": "Pada sesi VS Code Copilot terpisah yang terhubung ke Hermes api_server (session_id='api-eeb28504bcb28df7'), setelah commit NO-GO 1741a33 (17:01:55), terdapat pesan user id=121656 ('lalu lanjutkan pembuatan platformnya') dan id=122350 pada 2026-11-08 17:40:36 ('<userRequest>ya lanjutkan ke pembuatan platformnya</userRequest>') saat file src/db/schema.ts sedang terbuka di editor. Agent Hermes di sesi itu menjalankan alur phase-gate-orchestrator (.state/board/phase-board-omnigate-p01.json, owner_agent='HERMES') untuk mengimplementasikan src/process/supervisor.ts dan melakukan commit c1a67d8. Begitu sesi audit Hari 5 dimulai, commit tersebut langsung dideteksi dan di-revert pada fd12ee6."
+  },
+  "working_tree_findings_before_redaction": {
+    "benchmarks/sprint0/eval_20_samples_review.md": {
+      "slack_user_id": 1
+    },
+    "benchmarks/sprint0/eval_dev_100.json": {
+      "github_pat": 1,
+      "discord_invite": 1,
+      "slack_user_id": 10
+    },
+    "benchmarks/sprint0/eval_test_50.json": {
+      "phone_62": 1,
+      "slack_user_id": 3
+    },
+    "benchmarks/sprint0/eval_test_clean_44.json": {
+      "phone_62": 1,
+      "slack_user_id": 3
+    },
+    "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+      "slack_user_id": 2
+    },
+    "tests/security.test.ts": {
+      "ghp": 1,
+      "sk": 1,
+      "sbp": 1
+    }
+  },
+  "redacted_files_in_working_tree": [
+    "benchmarks/sprint0/eval_20_samples_review.md",
+    "benchmarks/sprint0/eval_dev_100.json",
+    "benchmarks/sprint0/eval_test_50.json",
+    "benchmarks/sprint0/eval_test_clean_44.json",
+    "benchmarks/sprint0/raw/eval_tool_search_recall_report.json"
+  ],
+  "working_tree_benchmarks_findings_after_redaction": {},
+  "working_tree_synthetic_test_fixtures_note": {
+    "tests/security.test.ts": "Berisi 3 token dummy sintetis ('sk-9834...', 'ghp_ABCD...', 'sbp_1234...') untuk menguji maskSensitiveArgs()."
+  },
+  "commits_containing_github_pat_in_datasets": [
+    "9690138",
+    "0315fb2",
+    "2151b61",
+    "fd12ee6",
+    "c1a67d8",
+    "1741a33",
+    "799a413"
+  ],
+  "commits_containing_any_dataset_secrets_or_pii": [
+    {
+      "short_hash": "9690138",
+      "commit_hash": "96901380eee927d8d771fb1551b60f08b2d06ae2",
+      "date": "2026-11-13 18:43:44 +0700",
+      "subject": "chore(sprint0): complete Day 5 step D7-D8 (_gate_token fix, dev recall eval, listing config check)",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "0315fb2",
+      "commit_hash": "0315fb2f13b586f42b0b4dbcfa5830636c25167f",
+      "date": "2026-11-13 18:38:13 +0700",
+      "subject": "test(sprint0-d6): add failing test for df=0 gate token and loose fallback on pinned fork",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "2151b61",
+      "commit_hash": "2151b6147e82bdd58dafa966fb8745f18ecda295",
+      "date": "2026-11-13 18:35:37 +0700",
+      "subject": "docs(sprint0): complete Day 5 steps A, B, and C (reconciliation, real-world stats, clean dev dataset)",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "fd12ee6",
+      "commit_hash": "fd12ee6e1eb7459a9f54d59bd8f7a9aaf1e4bb19",
+      "date": "2026-11-13 18:10:06 +0700",
+      "subject": "Revert \"feat(supervisor): implement stdio process supervisor with lazy spawn and tier gating [skip ci]\"",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "c1a67d8",
+      "commit_hash": "c1a67d8278782974f6cf04bc05f59b1ee7909a02",
+      "date": "2026-11-08 18:13:20 +0700",
+      "subject": "feat(supervisor): implement stdio process supervisor with lazy spawn and tier gating [skip ci]",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "1741a33",
+      "commit_hash": "1741a339e83474bed6493a1d4c7e9e540196f53b",
+      "date": "2026-11-08 17:01:55 +0700",
+      "subject": "docs(sprint0): update SPRINT0_STATE with clean dev eval and NO-GO verdict",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "799a413",
+      "commit_hash": "799a4130dccc12adb6bc27a1b97d1df32c6d87a1",
+      "date": "2026-11-08 15:49:45 +0700",
+      "subject": "docs(sprint0): add SPRINT0_STATE.md, cleaned eval sets, and raw measurement logs [skip ci]",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_dev_clean_91.json": {
+          "github_pat": 1,
+          "discord_invite": 1,
+          "slack_user_id": 10
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/eval_test_clean_44.json": {
+          "phone_62": 1,
+          "slack_user_id": 3
+        },
+        "benchmarks/sprint0/raw/eval_tool_search_recall_report.json": {
+          "slack_user_id": 2
+        }
+      }
+    },
+    {
+      "short_hash": "ecb7cf9",
+      "commit_hash": "ecb7cf95fb1bf269cf8f3ddd01f6313932538bc7",
+      "date": "2026-11-08 00:07:56 +0700",
+      "subject": "chore(sprint0): complete day 2 audit, server table, arm b profiles, and eval dataset [skip ci]",
+      "dataset_files": {
+        "benchmarks/sprint0/eval_20_samples_review.md": {
+          "slack_user_id": 1
+        },
+        "benchmarks/sprint0/eval_dev_100.json": {
+          "phone_62": 1,
+          "slack_user_id": 8
+        },
+        "benchmarks/sprint0/eval_test_50.json": {
+          "slack_user_id": 6
+        }
+      }
+    }
+  ],
+  "git_history_rewritten": false
+}
