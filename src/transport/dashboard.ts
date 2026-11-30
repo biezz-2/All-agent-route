@@ -1020,7 +1020,7 @@ $('oauth-form').addEventListener('submit', async (e) => {
   err.textContent = '';
   $('oauth-result').innerHTML = '';
   const name = $('oc-name').value.trim();
-  const uris = $('oc-uris').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const uris = $('oc-uris').value.split('\\n').map(s => s.trim()).filter(Boolean);
   const grants = $('oc-grants').value.split(',').map(s => s.trim()).filter(Boolean);
   const body = { client_name: name, redirect_uris: uris };
   if (grants.length) body.grant_types = grants;
