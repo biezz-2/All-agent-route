@@ -1,7 +1,7 @@
 /**
- * OmniGate HTTP Transport (Fastify) — Skeleton
+ * OmniGate HTTP Transport (Fastify)
  * ============================================================
- * SPEC (from docs/TECH_STACK_FINAL.md §transport):
+ * SPEC (from docs/TECH_STACK_FINAL.md §transport & PRD_OMNIGATE_V2.md E4):
  *
  * - Bind: loopback ONLY (`127.0.0.1:8640`, `::1` optional). Never 0.0.0.0.
  * - Agent endpoints: `POST|GET|DELETE /mcp` (Streamable HTTP, meta-tools
@@ -20,17 +20,20 @@
  * - Anti-DNS-rebinding / Cross-Site Hijacking: every request must pass
  *   Host validation (Host must be a loopback authority) and, when an
  *   `Origin` header is present, it must be a loopback origin (or `null`).
- *
- * STATUS: functional — Streamable HTTP + legacy SSE transports dengan
- * session lifecycle (onsessionclosed cleanup, idle reaper 30m, max-session cap).
- * Admin endpoints fungsional langsung terhadap better-sqlite3.
- * OAuth 2.0 AS + Dashboard SPA + rate limiter aktif (lihat deps `rateLimit`).
+ * - E4 Restart-Surviving MCP Sessions:
+ *   Layer 1: unknown/expired/foreign `mcp-session-id` -> HTTP 404 JSON-RPC -32001;
+ *   non-initialize without `mcp-session-id` -> HTTP 400.
+ *   Layer 2: persists non-secret session metadata in SQLite `mcp_sessions`
+ *   (bound to `client_id`) and transparently resurrects via public SDK API
+ *   (single-flight per session ID) across daemon restarts.
  * ============================================================
  */
 
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import type { Server as HttpsServer, ServerOptions as HttpsServerOptions } from 'node:https';
 import type Database from 'better-sqlite3';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -93,6 +96,10 @@ export interface HttpTransportDeps {
    * Set max/windowMs kecil di test untuk memicu 429.
    */
   rateLimit?: { max?: number; windowMs?: number };
+  /**
+   * Override session idle TTL in ms (default 30 minutes). Exposed for tests.
+   */
+  sessionIdleTtlMs?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,9 +132,7 @@ export function isAllowedHost(hostHeader: string | undefined, allowedHosts: read
 export function isAllowedOrigin(origin: string | undefined, allowedOrigins: readonly string[] = []): boolean {
   // Absent Origin = non-browser client (curl, MCP SDK) → allowed.
   if (origin === undefined) return true;
-  // "null" origin (sandboxed iframe / redirect) → reject for safety? Spec:
-  // treat as suspicious for state-changing endpoints; we reject outright
-  // because loopback services gain nothing from opaque origins.
+  // "null" origin (sandboxed iframe / redirect) → reject for safety.
   if (origin === 'null') return false;
   try {
     const url = new URL(origin);
@@ -216,8 +221,8 @@ function oauthDefaultPermissions(
 }
 
 /** Klien OAuth ('oauth:*') = admin terbatas: tidak boleh mengubah guardrail
- *  (client_grants) maupun memutuskan approval destructive — itu hak admin
- *  token asli (omnigate-http-admin / dashboard session). */
+ *  (client_grants), memutuskan approval destructive, atau mutasi upstream
+ *  servers — itu hak admin token asli (omnigate-http-admin / dashboard session). */
 function isOAuthClient(client: AuthenticatedClient): boolean {
   return client.id.startsWith('oauth:');
 }
@@ -304,6 +309,93 @@ function requirePermission(allowed: readonly Permission[], wwwAuthenticate?: str
     if (!client.permissions.some((p) => allowed.includes(p))) {
       return reply.code(403).send({ error: 'E_FORBIDDEN', message: `Requires permission: ${allowed.join('|')}` });
     }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Synthetic Node HTTP pair for public-API MCP session resurrection (E4)
+// ---------------------------------------------------------------------------
+
+async function dispatchSyntheticMcpPost(
+  transport: StreamableHTTPServerTransport,
+  headers: Record<string, string>,
+  parsedBody: unknown
+): Promise<{ statusCode: number; bodyText: string }> {
+  const socket = new Socket();
+  const req = new IncomingMessage(socket);
+  req.method = 'POST';
+  req.url = '/mcp';
+  req.headers = { ...headers };
+
+  const res = new ServerResponse(req);
+  const chunks: Buffer[] = [];
+  let finished = false;
+  let resolveDone!: () => void;
+  const done = new Promise<void>((r) => {
+    resolveDone = r;
+  });
+
+  const origWrite = res.write.bind(res);
+  res.write = ((chunk: unknown, ...rest: unknown[]) => {
+    if (chunk !== undefined && chunk !== null) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8'));
+    }
+    return (origWrite as (...a: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof res.write;
+
+  const origEnd = res.end.bind(res);
+  res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+    if (chunk !== undefined && chunk !== null && typeof chunk !== 'function') {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8'));
+    }
+    const r = (origEnd as (...a: unknown[]) => ServerResponse)(chunk, ...rest);
+    if (!finished) {
+      finished = true;
+      resolveDone();
+    }
+    return r;
+  }) as typeof res.end;
+
+  await transport.handleRequest(req, res, parsedBody);
+  await Promise.race([
+    done,
+    new Promise<void>((_, rej) =>
+      setTimeout(() => rej(new Error('Synthetic MCP resurrection request timed out')), 5000)
+    ),
+  ]);
+  socket.destroy();
+  return {
+    statusCode: res.statusCode,
+    bodyText: Buffer.concat(chunks).toString('utf8'),
+  };
+}
+
+function isInitializePayload(body: unknown): {
+  isInit: boolean;
+  protocolVersion: string;
+  clientInfo: unknown;
+  capabilities: unknown;
+} {
+  const msgs = Array.isArray(body) ? body : body && typeof body === 'object' ? [body] : [];
+  for (const m of msgs) {
+    if (m && typeof m === 'object' && (m as Record<string, unknown>).method === 'initialize') {
+      const params = ((m as Record<string, unknown>).params ?? {}) as Record<string, unknown>;
+      return {
+        isInit: true,
+        protocolVersion:
+          typeof params.protocolVersion === 'string' && params.protocolVersion
+            ? params.protocolVersion
+            : '2025-03-26',
+        clientInfo: params.clientInfo ?? null,
+        capabilities: params.capabilities ?? {},
+      };
+    }
+  }
+  return {
+    isInit: false,
+    protocolVersion: '2025-03-26',
+    clientInfo: null,
+    capabilities: {},
   };
 }
 
@@ -403,7 +495,7 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
     }
   });
 
-  app.addHook('preHandler', async (request, reply) => {
+  app.addHook('preHandler', async (request, _reply) => {
     request.omnigateClient =
       authenticateRequest(db, request.headers.authorization) ?? undefined;
   });
@@ -447,39 +539,125 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   // --- OAuth 2.0 Authorization Server (RFC 6749/7591/7636) -------------------
-  // Dipakai klien MCP web (mis. Gemini connected apps) untuk memperoleh
-  // access token via flow authorization_code + PKCE. Token hasil /token
-  // diverifikasi authenticateRequest() via tabel oauth_tokens (permission AGENT).
   const oauthIssuer =
     deps.publicUrl ?? `http://${deps.host ?? DEFAULT_HOST}:${deps.port ?? DEFAULT_PORT}`;
   registerOAuthRoutes(app, { db, issuer: oauthIssuer });
-  // Challenge Bearer untuk semua endpoint resource MCP — menunjuk ke
-  // Protected Resource Metadata (RFC 9728) di issuer publik.
   const bearerChallenge = `Bearer resource_metadata="${oauthProtectedResourceMetadataUrl(oauthIssuer)}"`;
 
-  // --- Agent endpoints -----------------------------------------------------
+  // --- Agent endpoints (E4: Restart-surviving Streamable HTTP sessions) ----
 
-  // Session lifecycle constants
-  const SESSION_IDLE_TTL_MS = 30 * 60 * 1000; // 30 menit idle -> ditutup reaper
+  // Ensure mcp_sessions DDL exists even if a test passed a raw DB without initDatabase()
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mcp_sessions (
+      session_id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      protocol_version TEXT NOT NULL,
+      client_info_json TEXT,
+      capabilities_json TEXT,
+      created_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL,
+      resurrect_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_mcp_sessions_last_seen ON mcp_sessions(last_seen_at);
+    CREATE INDEX IF NOT EXISTS idx_mcp_sessions_client ON mcp_sessions(client_id);
+  `);
+
+  const SESSION_IDLE_TTL_MS = deps.sessionIdleTtlMs ?? 30 * 60 * 1000; // 30 menit idle -> ditutup reaper
   const MAX_SESSIONS = 100;
+  const MAX_PERSISTED_SESSIONS = 500;
+  const DB_TOUCH_THROTTLE_MS = 10_000;
 
   interface McpSession {
     transport: StreamableHTTPServerTransport;
     server: Server;
+    clientId: string;
     lastSeen: number;
+    lastDbSync: number;
+  }
+
+  interface PersistedMcpSessionRow {
+    session_id: string;
+    client_id: string;
+    protocol_version: string;
+    client_info_json: string | null;
+    capabilities_json: string | null;
+    created_at: number;
+    last_seen_at: number;
+    resurrect_count: number;
   }
 
   const mcpSessions = new Map<string, McpSession>();
+  const resurrectInFlight = new Map<string, Promise<McpSession | null>>();
+
+  const persistNewSession = (
+    sessionId: string,
+    clientId: string,
+    meta: { protocolVersion: string; clientInfo: unknown; capabilities: unknown }
+  ) => {
+    const now = Date.now();
+    try {
+      db.prepare(
+        `INSERT INTO mcp_sessions (
+           session_id, client_id, protocol_version, client_info_json,
+           capabilities_json, created_at, last_seen_at, resurrect_count
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+         ON CONFLICT(session_id) DO UPDATE SET
+           last_seen_at = excluded.last_seen_at`
+      ).run(
+        sessionId,
+        clientId,
+        meta.protocolVersion,
+        meta.clientInfo !== null ? JSON.stringify(meta.clientInfo) : null,
+        JSON.stringify(meta.capabilities ?? {}),
+        now,
+        now
+      );
+      // Enforce bounded store cap: evict oldest sessions beyond MAX_PERSISTED_SESSIONS
+      db.prepare(
+        `DELETE FROM mcp_sessions WHERE session_id IN (
+           SELECT session_id FROM mcp_sessions
+           ORDER BY last_seen_at DESC
+           LIMIT -1 OFFSET ?
+         )`
+      ).run(MAX_PERSISTED_SESSIONS);
+    } catch {
+      // Persistence failure must not break live session initialization
+    }
+  };
+
+  const deletePersistedSession = (sessionId: string) => {
+    try {
+      db.prepare('DELETE FROM mcp_sessions WHERE session_id = ?').run(sessionId);
+    } catch {
+      // abaikan
+    }
+  };
 
   const touchMcp = (id: string) => {
     const s = mcpSessions.get(id);
-    if (s) s.lastSeen = Date.now();
+    if (!s) return;
+    const now = Date.now();
+    s.lastSeen = now;
+    if (now - s.lastDbSync >= DB_TOUCH_THROTTLE_MS) {
+      s.lastDbSync = now;
+      try {
+        db.prepare('UPDATE mcp_sessions SET last_seen_at = ? WHERE session_id = ?').run(now, id);
+      } catch {
+        // abaikan
+      }
+    }
   };
 
-  const dropMcpSession = async (sessionId: string) => {
+  const dropMcpSession = async (
+    sessionId: string,
+    options: { purgeStore?: boolean } = { purgeStore: true }
+  ) => {
     const session = mcpSessions.get(sessionId);
-    if (!session) return;
     mcpSessions.delete(sessionId);
+    if (options.purgeStore !== false) {
+      deletePersistedSession(sessionId);
+    }
+    if (!session) return;
     try {
       await session.server.close();
     } catch {
@@ -487,11 +665,16 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
     }
   };
 
-  // Idle reaper: tutup session yang tidak aktif > SESSION_IDLE_TTL_MS.
+  // Idle reaper: tutup session yang tidak aktif > SESSION_IDLE_TTL_MS (memori + store).
   const sessionReaper = setInterval(() => {
     const cutoff = Date.now() - SESSION_IDLE_TTL_MS;
     for (const [id, s] of mcpSessions) {
-      if (s.lastSeen < cutoff) void dropMcpSession(id);
+      if (s.lastSeen < cutoff) void dropMcpSession(id, { purgeStore: true });
+    }
+    try {
+      db.prepare('DELETE FROM mcp_sessions WHERE last_seen_at < ?').run(cutoff);
+    } catch {
+      // abaikan
     }
     for (const [id, s] of sseSessions) {
       if (s.lastSeen < cutoff) void dropSseSession(id);
@@ -499,53 +682,167 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   }, 5 * 60 * 1000);
   sessionReaper.unref();
 
+  // Shutdown (PM2 restart / SIGTERM): close in-memory transports/servers
+  // WITHOUT deleting persisted `mcp_sessions` rows (FR-408 / H12).
   app.addHook('onClose', async () => {
     clearInterval(sessionReaper);
     await Promise.allSettled([
-      ...[...mcpSessions.keys()].map((id) => dropMcpSession(id)),
+      ...[...mcpSessions.keys()].map((id) => dropMcpSession(id, { purgeStore: false })),
       ...[...sseSessions.keys()].map((id) => dropSseSession(id)),
     ]);
   });
 
-  const handleMcp = async (request: FastifyRequest, reply: FastifyReply) => {
-    const sessionId = request.headers['mcp-session-id'] as string | undefined;
-    let session = sessionId ? mcpSessions.get(sessionId) : undefined;
+  const writeRawJson = (
+    reply: FastifyReply,
+    statusCode: number,
+    payload: Record<string, unknown>
+  ) => {
+    reply.raw.writeHead(statusCode, { 'content-type': 'application/json' });
+    reply.raw.end(JSON.stringify(payload));
+    return reply;
+  };
 
-    if (session) touchMcp(sessionId!);
+  const writeSessionNotFound = (reply: FastifyReply) =>
+    writeRawJson(reply, 404, {
+      jsonrpc: '2.0',
+      error: { code: -32001, message: 'Session not found' },
+      id: null,
+    });
 
-    if (!session) {
-      // Max-session cap: tolak inisiasi baru bila sudah penuh.
-      // reply sudah di-hijack oleh rawHandler -> tulis respons mentah.
-      if (mcpSessions.size >= MAX_SESSIONS) {
-        reply.raw.writeHead(503, { 'content-type': 'application/json' });
-        reply.raw.end(JSON.stringify({ error: 'E_SESSION_LIMIT', message: 'Too many active MCP sessions.' }));
-        return reply;
+  /**
+   * Layer 2 (E4): Transparently resurrect a persisted Streamable HTTP session
+   * after daemon restart using public SDK APIs (replay initialize + initialized).
+   * Single-flight per sessionId; returns null on any failure (caller -> 404).
+   */
+  const resurrectSession = (
+    sessionId: string,
+    client: AuthenticatedClient
+  ): Promise<McpSession | null> => {
+    const existing = mcpSessions.get(sessionId);
+    if (existing) {
+      return Promise.resolve(existing.clientId === client.id ? existing : null);
+    }
+    const inflight = resurrectInFlight.get(sessionId);
+    if (inflight) {
+      return inflight.then((s) => (s && s.clientId === client.id ? s : null));
+    }
+
+    const task = (async (): Promise<McpSession | null> => {
+      let row: PersistedMcpSessionRow | undefined;
+      try {
+        row = db
+          .prepare('SELECT * FROM mcp_sessions WHERE session_id = ?')
+          .get(sessionId) as PersistedMcpSessionRow | undefined;
+      } catch {
+        return null;
       }
-      const sessionRef: { current?: string } = {};
+      if (!row) return null;
+
+      // Cross-identity check: never leak or touch another client's session
+      if (row.client_id !== client.id) return null;
+
+      // Idle TTL check: expired persisted session -> purge and return 404
+      const now = Date.now();
+      if (now - row.last_seen_at > SESSION_IDLE_TTL_MS) {
+        deletePersistedSession(sessionId);
+        return null;
+      }
+
+      if (mcpSessions.size >= MAX_SESSIONS) {
+        return null;
+      }
+
+      let clientInfo: unknown = { name: 'omnigate-resurrected-client', version: '0.1.0' };
+      let capabilities: unknown = {};
+      try {
+        if (row.client_info_json) clientInfo = JSON.parse(row.client_info_json);
+      } catch {
+        // fallback default clientInfo
+      }
+      try {
+        if (row.capabilities_json) capabilities = JSON.parse(row.capabilities_json);
+      } catch {
+        // fallback empty capabilities
+      }
+      const protocolVersion = row.protocol_version || '2025-03-26';
+
+      const sessionRef: { current?: string } = { current: sessionId };
       let server: Server | undefined;
       const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID(),
+        sessionIdGenerator: () => sessionId,
         onsessioninitialized: (id) => {
           sessionRef.current = id;
-          if (server) {
-            mcpSessions.set(id, { transport, server, lastSeen: Date.now() });
-          }
         },
         onsessionclosed: (id) => {
-          void dropMcpSession(id);
+          void dropMcpSession(id, { purgeStore: true });
         },
       });
-      server = createMcpServer(request.omnigateClient, sessionRef);
-      await server.connect(transport);
-      session = { transport, server, lastSeen: Date.now() };
-      await transport.handleRequest(request.raw, reply.raw, request.body);
-      // Request non-initialize tanpa session valid -> transport tidak pernah
-      // mendapat session id; server/transport baru saja dibuat akan jadi
-      // yatim. Tutup keduanya.
-      if (!transport.sessionId) {
-        mcpSessions.delete(sessionRef.current ?? '');
+
+      try {
+        // Fresh server bound to LIVE authenticated client (permissions & grants re-evaluated per call)
+        server = createMcpServer(client, sessionRef);
+        await server.connect(transport);
+
+        const synthHeaders = {
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+          host: '127.0.0.1',
+        };
+
+        const initRes = await dispatchSyntheticMcpPost(transport, synthHeaders, {
+          jsonrpc: '2.0',
+          id: 'omnigate-resurrect-init',
+          method: 'initialize',
+          params: {
+            protocolVersion,
+            capabilities,
+            clientInfo,
+          },
+        });
+        if (initRes.statusCode !== 200 || transport.sessionId !== sessionId) {
+          throw new Error(`Synthetic initialize failed (status=${initRes.statusCode})`);
+        }
+
+        const notifRes = await dispatchSyntheticMcpPost(
+          transport,
+          {
+            ...synthHeaders,
+            'mcp-session-id': sessionId,
+            'mcp-protocol-version': protocolVersion,
+          },
+          {
+            jsonrpc: '2.0',
+            method: 'notifications/initialized',
+          }
+        );
+        if (notifRes.statusCode !== 202 && notifRes.statusCode !== 200) {
+          throw new Error(`Synthetic initialized notification failed (status=${notifRes.statusCode})`);
+        }
+
+        const ts = Date.now();
+        const resurrected: McpSession = {
+          transport,
+          server,
+          clientId: client.id,
+          lastSeen: ts,
+          lastDbSync: ts,
+        };
+        mcpSessions.set(sessionId, resurrected);
+
         try {
-          await server.close();
+          db.prepare(
+            `UPDATE mcp_sessions
+             SET last_seen_at = ?, resurrect_count = resurrect_count + 1
+             WHERE session_id = ?`
+          ).run(ts, sessionId);
+        } catch {
+          // abaikan
+        }
+
+        return resurrected;
+      } catch {
+        try {
+          await server?.close();
         } catch {
           // abaikan
         }
@@ -554,11 +851,118 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
         } catch {
           // abaikan
         }
+        return null;
       }
+    })().finally(() => {
+      resurrectInFlight.delete(sessionId);
+    });
+
+    resurrectInFlight.set(sessionId, task);
+    return task;
+  };
+
+  const handleMcp = async (request: FastifyRequest, reply: FastifyReply) => {
+    const client = request.omnigateClient;
+    if (!client) {
+      return writeRawJson(reply, 401, {
+        error: 'E_UNAUTHORIZED',
+        message: 'Missing or invalid bearer token.',
+      });
+    }
+
+    const rawSessionHeader = request.headers['mcp-session-id'];
+    const sessionId =
+      typeof rawSessionHeader === 'string' && rawSessionHeader.trim().length > 0
+        ? rawSessionHeader.trim()
+        : undefined;
+
+    let session = sessionId ? mcpSessions.get(sessionId) : undefined;
+
+    if (session) {
+      // Bound identity check on live in-memory session (FR-404)
+      if (session.clientId !== client.id) {
+        return writeSessionNotFound(reply);
+      }
+      touchMcp(sessionId!);
+      await session.transport.handleRequest(request.raw, reply.raw, request.body);
       return reply;
     }
 
-    await session.transport.handleRequest(request.raw, reply.raw, request.body);
+    if (sessionId) {
+      // Header mcp-session-id supplied, not in memory: try Layer 2 resurrection
+      if (mcpSessions.size >= MAX_SESSIONS) {
+        return writeRawJson(reply, 503, {
+          error: 'E_SESSION_LIMIT',
+          message: 'Too many active MCP sessions.',
+        });
+      }
+      const resurrected = await resurrectSession(sessionId, client);
+      if (!resurrected) {
+        // Layer 1 fallback: spec-compliant 404 Session not found (FR-401, FR-406)
+        return writeSessionNotFound(reply);
+      }
+      touchMcp(sessionId);
+      await resurrected.transport.handleRequest(request.raw, reply.raw, request.body);
+      return reply;
+    }
+
+    // No mcp-session-id header: only POST initialize may create a new session (FR-401)
+    const initMeta = isInitializePayload(request.body);
+    if (request.method !== 'POST' || !initMeta.isInit) {
+      return writeRawJson(reply, 400, {
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Bad Request: Mcp-Session-Id header is required' },
+        id: null,
+      });
+    }
+
+    // Max-session cap: tolak inisiasi baru bila sudah penuh.
+    if (mcpSessions.size >= MAX_SESSIONS) {
+      return writeRawJson(reply, 503, {
+        error: 'E_SESSION_LIMIT',
+        message: 'Too many active MCP sessions.',
+      });
+    }
+
+    const sessionRef: { current?: string } = {};
+    let server: Server | undefined;
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (id) => {
+        sessionRef.current = id;
+        const now = Date.now();
+        if (server) {
+          mcpSessions.set(id, {
+            transport,
+            server,
+            clientId: client.id,
+            lastSeen: now,
+            lastDbSync: now,
+          });
+        }
+        persistNewSession(id, client.id, initMeta);
+      },
+      onsessionclosed: (id) => {
+        void dropMcpSession(id, { purgeStore: true });
+      },
+    });
+    server = createMcpServer(client, sessionRef);
+    await server.connect(transport);
+    await transport.handleRequest(request.raw, reply.raw, request.body);
+    // Request gagal sebelum session id terbentuk -> tutup transport & server yatim.
+    if (!transport.sessionId) {
+      mcpSessions.delete(sessionRef.current ?? '');
+      try {
+        await server.close();
+      } catch {
+        // abaikan
+      }
+      try {
+        await transport.close();
+      } catch {
+        // abaikan
+      }
+    }
     return reply;
   };
 
@@ -628,6 +1032,19 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
 
   const adminGuard = requirePermission(['ADMIN']);
 
+  // H-FIX (FR-010): klien OAuth ('oauth:*') adalah admin terbatas —
+  // mutasi upstream server dilarang untuk mencegah confused-deputy eksfiltrasi.
+  const denyOAuthServerMutation = (request: FastifyRequest, reply: FastifyReply) => {
+    const client = request.omnigateClient;
+    if (client && isOAuthClient(client)) {
+      return reply.code(403).send({
+        error: 'E_PERMISSION_DENIED',
+        message: 'OAuth clients cannot mutate upstream server configurations.',
+      });
+    }
+    return null;
+  };
+
   app.get('/admin/tools', { preHandler: adminGuard }, async (request) => {
     const q = request.query as Record<string, string>;
     const status = q.status;
@@ -666,6 +1083,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   app.post('/admin/servers/:id/enable', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const { id } = request.params as { id: string };
     if (deps.serverRuntime) {
       try {
@@ -684,6 +1103,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   app.post('/admin/servers/:id/disable', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const { id } = request.params as { id: string };
     if (deps.serverRuntime) {
       try {
@@ -712,6 +1133,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   };
 
   app.post('/admin/servers', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const runtime = requireRuntime(reply);
     if (!runtime) return reply;
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -723,6 +1146,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   app.patch('/admin/servers/:id', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const runtime = requireRuntime(reply);
     if (!runtime) return reply;
     const { id } = request.params as { id: string };
@@ -736,6 +1161,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   app.delete('/admin/servers/:id', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const runtime = requireRuntime(reply);
     if (!runtime) return reply;
     const { id } = request.params as { id: string };
@@ -753,6 +1180,8 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
   });
 
   app.post('/admin/servers/rollback', { preHandler: adminGuard }, async (request, reply) => {
+    const denied = denyOAuthServerMutation(request, reply);
+    if (denied) return denied;
     const runtime = requireRuntime(reply);
     if (!runtime) return reply;
     const body = (request.body ?? {}) as { snapshot?: string };
