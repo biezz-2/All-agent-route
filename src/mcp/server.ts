@@ -357,6 +357,35 @@ export function createOmniGateMcpServer(
           isError: true,
         };
       }
+      const action = String(args.action || '');
+      // H-FIX (FR-010): Klien OAuth ('oauth:*') adalah admin terbatas —
+      // mutasi upstream server berisiko confused-deputy eksfiltrasi ${VAR}.
+      // Izinkan hanya aksi read-only (list, history) untuk oauth:*.
+      const MUTATING_ACTIONS = new Set(['add', 'update', 'remove', 'enable', 'disable', 'rollback']);
+      if (auditClientId.startsWith('oauth:') && MUTATING_ACTIONS.has(action)) {
+        gateway.auditInternal(
+          'omnigate::manage_server',
+          {
+            action,
+            id: args.id ?? null,
+            snapshot: args.snapshot ?? null,
+            denied: true,
+            reason: 'oauth_mutation_blocked',
+          },
+          'DENIED_PERMISSION',
+          auditClientId,
+          auditSessionId()
+        );
+        return {
+          content: [
+            {
+              type: 'text',
+              text: '[E_PERMISSION_DENIED] OAuth clients cannot mutate upstream server configurations.',
+            },
+          ],
+          isError: true,
+        };
+      }
       const runtime = options.serverRuntime;
       if (!runtime) {
         return {
@@ -364,7 +393,6 @@ export function createOmniGateMcpServer(
           isError: true,
         };
       }
-      const action = String(args.action || '');
       try {
         let result: unknown;
         switch (action) {
