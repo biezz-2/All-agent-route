@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 
 /**
- * OmniGate SQLite schema — v2.2
+ * OmniGate SQLite schema — v2.2+
  *
  * Changes vs v2.1:
  *  - WAL journal mode + `busy_timeout` pragma for concurrent readers/writers.
@@ -28,9 +28,11 @@ import os from 'node:os';
  *    Legacy databases that predate CHECK constraints get equivalent
  *    enforcement via BEFORE INSERT triggers (see `LEGACY_CHECK_TRIGGERS`).
  *  - Index `idx_audit_client_tool` on `audit_logs(client_id, tool_id)`.
+ *  - v9 (E4): additive `mcp_sessions` table for restart-surviving MCP
+ *    Streamable HTTP sessions (non-secret metadata only; bound to client_id).
  */
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** Reserved client_tokens.id used for internal/system-initiated calls. */
 export const SYSTEM_CLIENT_ID = 'system';
@@ -320,6 +322,29 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // v8 -> v9 (E4): additive mcp_sessions table for restart-surviving MCP
+    // Streamable HTTP sessions (non-secret metadata only; bound to client_id).
+    version: 9,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS mcp_sessions (
+          session_id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          protocol_version TEXT NOT NULL,
+          client_info_json TEXT,
+          capabilities_json TEXT,
+          created_at INTEGER NOT NULL,
+          last_seen_at INTEGER NOT NULL,
+          resurrect_count INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_mcp_sessions_last_seen
+          ON mcp_sessions(last_seen_at);
+        CREATE INDEX IF NOT EXISTS idx_mcp_sessions_client
+          ON mcp_sessions(client_id);
+      `);
+    },
+  },
 ];
 
 /**
@@ -349,7 +374,7 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
 
-  // Skema v2.2 — fresh-database DDL. Legacy DBs get the deltas via
+  // Skema v2.2+ — fresh-database DDL. Legacy DBs get the deltas via
   // runMigrations() below (CREATE TABLE IF NOT EXISTS is a no-op for them).
   db.exec(`
     CREATE TABLE IF NOT EXISTS client_tokens (
@@ -486,6 +511,21 @@ export function initDatabase(config: DatabaseConfig = {}): Database.Database {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_client_grants_unique
       ON client_grants(client_id, server_pattern);
+
+    CREATE TABLE IF NOT EXISTS mcp_sessions (
+      session_id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      protocol_version TEXT NOT NULL,
+      client_info_json TEXT,
+      capabilities_json TEXT,
+      created_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL,
+      resurrect_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_mcp_sessions_last_seen
+      ON mcp_sessions(last_seen_at);
+    CREATE INDEX IF NOT EXISTS idx_mcp_sessions_client
+      ON mcp_sessions(client_id);
   `);
 
   // Migration: add pending_* columns to pre-existing tools tables (v2.1 -> v2.2)
