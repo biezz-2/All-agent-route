@@ -2,11 +2,17 @@ name: CI
 
 on:
   push:
+    branches: [main, master]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: [self-hosted, biezz-4]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +25,7 @@ jobs:
       - name: Install dependencies
         run: |
           export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
-          npm ci
+          npm ci --prefer-offline --no-audit
 
       - name: Typecheck
         run: |
