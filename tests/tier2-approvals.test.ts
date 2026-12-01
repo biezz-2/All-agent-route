@@ -26,7 +26,7 @@ function makeGateway() {
 test('Schema v8: fresh DB has pending_approvals and client_grants', () => {
   const db = initDatabase({ inMemory: true });
   assert.equal(db.pragma('user_version', { simple: true }), SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 8);
+  assert.ok(SCHEMA_VERSION >= 8);
 
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('pending_approvals','client_grants')")
@@ -42,12 +42,15 @@ test('Schema v8: fresh DB has pending_approvals and client_grants', () => {
 
 test('Schema v8: v7 -> v8 migration creates both tables on existing DB', () => {
   const p = tmpDbPath('v7.db');
-  // Build a v8 DB then strip the v8 artifacts and rewind user_version to 7,
+  // Build a fresh DB then strip the v8+ artifacts and rewind user_version to 7,
   // simulating a pre-v8 database on disk.
   const db1 = initDatabase({ dbPath: p });
   db1.exec(`
+    DROP TABLE IF EXISTS mcp_sessions;
     DROP TABLE IF EXISTS pending_approvals;
     DROP TABLE IF EXISTS client_grants;
+    DROP INDEX IF EXISTS idx_mcp_sessions_last_seen;
+    DROP INDEX IF EXISTS idx_mcp_sessions_client;
     DROP INDEX IF EXISTS idx_pending_approvals_status_expiry;
     DROP INDEX IF EXISTS idx_pending_approvals_client_tool;
     DROP INDEX IF EXISTS idx_client_grants_unique;
@@ -56,7 +59,7 @@ test('Schema v8: v7 -> v8 migration creates both tables on existing DB', () => {
   db1.close();
 
   const db2 = initDatabase({ dbPath: p });
-  assert.equal(db2.pragma('user_version', { simple: true }), 8);
+  assert.equal(db2.pragma('user_version', { simple: true }), SCHEMA_VERSION);
   const t = db2
     .prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('pending_approvals','client_grants')")
     .get() as { c: number };

@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { initDatabase } from '../db/schema.js';
-import { GatewayCore } from '../core/gateway.js';
-import { createOmniGateMcpServer } from '../mcp/server.js';
-import { ServerRuntime } from '../core/serverRuntime.js';
-import { buildHttpTransportServer } from '../transport/http.js';
+import { initDatabase } from '../src/db/schema.js';
+import { GatewayCore } from '../src/core/gateway.js';
+import { createOmniGateMcpServer } from '../src/mcp/server.js';
+import { ServerRuntime } from '../src/core/serverRuntime.js';
+import { buildHttpTransportServer } from '../src/transport/http.js';
 
 function sha256(s: string): string {
   return crypto.createHash('sha256').update(s, 'utf8').digest('hex');

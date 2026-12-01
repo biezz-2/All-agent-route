@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { initDatabase } from '../src/db/schema.js';
+import { initDatabase, SCHEMA_VERSION } from '../src/db/schema.js';
 import { GatewayCore } from '../src/core/gateway.js';
 import { createOmniGateMcpServer } from '../src/mcp/server.js';
 import { buildHttpTransportServer } from '../src/transport/http.js';
@@ -80,7 +80,7 @@ test('GET /health returns deep observability fields', async () => {
   assert.equal(body.service, 'omnigate');
 
   assert.equal(body.db, 'ok');
-  assert.equal(body.schema_version, 8);
+  assert.equal(body.schema_version, SCHEMA_VERSION);
   assert.equal(body.version, '9.9.9-test');
   assert.equal(typeof body.uptime_seconds, 'number');
   assert.ok((body.uptime_seconds as number) >= 0);

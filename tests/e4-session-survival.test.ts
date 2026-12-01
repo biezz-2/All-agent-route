@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { initDatabase } from '../db/schema.js';
-import { GatewayCore } from '../core/gateway.js';
-import { createOmniGateMcpServer } from '../mcp/server.js';
-import { buildHttpTransportServer, type HttpTransportDeps } from '../transport/http.js';
+import { initDatabase } from '../src/db/schema.js';
+import { GatewayCore } from '../src/core/gateway.js';
+import { createOmniGateMcpServer } from '../src/mcp/server.js';
+import { buildHttpTransportServer, type HttpTransportDeps } from '../src/transport/http.js';
 
 const CLIENT_A_TOKEN = 'e4-token-client-alpha-0123456789';
 const CLIENT_B_TOKEN = 'e4-token-client-bravo-9876543210';
