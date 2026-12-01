@@ -40,6 +40,35 @@ export function createOmniGateMcpServer(
       capabilities: {
         tools: {},
       },
+      instructions: [
+        'OmniGate adalah gateway terpadu ke banyak upstream MCP server. Tidak ada tool upstream yang terekspos langsung — semua eksekusi lewat meta-tool di bawah.',
+        '',
+        'ALUR KERJA WAJIB:',
+        '1. search_tools(query) untuk menemukan tool yang cocok di semua server.',
+        '2. describe_tool(tool_id) untuk melihat parameter schema persis (format id: server_id::tool_name).',
+        '3. invoke_read / invoke_write / invoke_destructive sesuai tier tool.',
+        '',
+        'ATURAN TIER:',
+        '- invoke_read (Tier 0): tool read-only. Bila tool ternyata butuh write, panggil invoke_write.',
+        '- invoke_write (Tier 1): tool mengubah state (create/update).',
+        '- invoke_destructive (Tier 2): tool destruktif (delete/drop/purge/execute arbitrary code).',
+        'Memanggil tool dengan invoke_* yang salah tier akan ditolak (E_TIER_VIOLATION_*).',
+        '',
+        'ALUR APPROVAL TIER-2 (PENTING):',
+        '- invoke_destructive pertama TANPA approval_id → response E_APPROVAL_PENDING berisi approval_id + expires_at (~5 menit). Belum ada eksekusi.',
+        '- Approval harus disetujui MANUSIA (admin) lewat dashboard OmniGate. Agent tidak bisa approve sendiri.',
+        '- Setelah user konfirmasi sudah approve, PANGGIL ULANG invoke_destructive dengan server_id, tool_name, dan arguments yang PERSIS SAMA + approval_id, sebelum expires_at.',
+        '- Approval single-use dan terikat hash arguments — mengubah satu argumen saja membuatnya invalid (E_APPROVAL_INVALID). Bila expired/gagal, panggil lagi tanpa approval_id untuk request baru.',
+        '- Selalu sampaikan ke user bahwa approval pending butuh tindakan admin di dashboard.',
+        '',
+        'ERROR UMUM:',
+        '- E_GRANT_DENIED: client Anda tidak punya client_grants yang mengizinkan tier itu untuk server tsb — laporkan ke admin, jangan retry.',
+        '- E_APPROVAL_PENDING / E_APPROVAL_INVALID: ikuti alur approval di atas.',
+        '- E_SERVER_UNAVAILABLE / E_TOOL_NOT_FOUND: server non-ACTIVE atau tool tidak enabled — laporkan ke admin.',
+        '',
+        'manage_server (khusus client ADMIN) untuk registrasi/enable/disable/rollback upstream server.',
+        'read_artifact(artifact_id, offset, limit) untuk membaca output tool besar yang di-govern (max 12.000 chars per call).',
+      ].join('\n'),
     }
   );
 
@@ -115,11 +144,12 @@ export function createOmniGateMcpServer(
         {
           name: 'invoke_destructive',
           description:
-            'Execute a destructive tool (Tier 2: delete/drop/purge). Requires a ' +
-            'one-time admin approval: call without approval_id to create a pending ' +
-            'approval (returns E_APPROVAL_PENDING with approval_id + expires_at), ' +
-            'have an admin approve it, then re-call with the same arguments plus ' +
-            'approval_id before it expires or is consumed.',
+            'Execute a destructive tool (Tier 2: delete/drop/purge/arbitrary code exec). ' +
+            'Requires a one-time HUMAN admin approval via the OmniGate dashboard: ' +
+            'call WITHOUT approval_id first — returns E_APPROVAL_PENDING with approval_id ' +
+            '+ expires_at (~5 min) and does NOT execute. After the admin approves in the ' +
+            'dashboard, re-call with the SAME server_id, tool_name, and arguments plus ' +
+            'approval_id. Single-use; any argument change invalidates it.',
           annotations: {
             readOnlyHint: false,
             destructiveHint: true,

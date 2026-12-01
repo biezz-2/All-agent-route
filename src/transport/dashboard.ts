@@ -18,12 +18,16 @@ import fs from 'node:fs';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type Database from 'better-sqlite3';
 import type { GatewayCore } from '../core/gateway.js';
+import type { ServerRuntime } from '../core/serverRuntime.js';
+import type { ToolTier } from '../core/security.js';
 import { createOAuthClient } from './oauth.js';
 
 export interface DashboardDeps {
   db: Database.Database;
   /** Gateway core — dipakai endpoint /dashboard/api/approvals (Tier-2). */
   gateway?: GatewayCore;
+  /** Runtime manager upstream — untuk CRUD/enable/disable server via UI. */
+  serverRuntime?: ServerRuntime;
   /** Versi aplikasi (dari package.json via index.ts). */
   version?: string;
   /** Origin publik, mis. https://aimcp.biezz.my.id — untuk flag Secure cookie. */
@@ -632,8 +636,8 @@ input[type=search]:focus{border-color:var(--c4)}
   <section class="block b-ink span-7 panel rise" style="animation-delay:360ms;padding:0">
     <div class="p-head"><h2>UPSTREAM SERVERS</h2><span><span class="refresh-note" id="up-refreshed"></span> <button class="btn mini" id="up-refresh" type="button">REFRESH</button></span></div>
     <div class="scroll"><table>
-      <thead><tr><th>Server</th><th>Status</th><th>Transport</th><th>Tools</th><th>Last Call</th><th>Latency</th></tr></thead>
-      <tbody id="up-body"><tr><td colspan="6" class="empty">loading…</td></tr></tbody>
+      <thead><tr><th>Server</th><th>Status</th><th>Transport</th><th>Tools</th><th>Last Call</th><th>Latency</th><th></th></tr></thead>
+      <tbody id="up-body"><tr><td colspan="7" class="empty">loading…</td></tr></tbody>
     </table></div>
   </section>
 
@@ -654,8 +658,8 @@ input[type=search]:focus{border-color:var(--c4)}
       </span>
     </div>
     <div class="scroll" style="max-height:380px"><table>
-      <thead><tr><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th></tr></thead>
-      <tbody id="tool-body"><tr><td colspan="5" class="empty">loading…</td></tr></tbody>
+      <thead><tr><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th><th></th></tr></thead>
+      <tbody id="tool-body"><tr><td colspan="6" class="empty">loading…</td></tr></tbody>
     </table></div>
   </section>
 
@@ -704,6 +708,115 @@ input[type=search]:focus{border-color:var(--c4)}
       </form>
     </div>
     <div id="oauth-result"></div>
+  </section>
+
+  <!-- client grants -->
+  <section class="block b-cyan span-12 panel rise" style="animation-delay:620ms;padding:0">
+    <div class="p-head"><h2>CLIENT GRANTS — TIER CEILING PER CLIENT/SERVER</h2><span><span class="refresh-note" id="grant-refreshed"></span> <button class="btn mini" id="grant-refresh" type="button">REFRESH</button></span></div>
+    <div class="oauth-grid">
+      <div class="scroll" style="max-height:320px"><table>
+        <thead><tr><th>Client</th><th>Server Pattern</th><th>Max Tier</th><th>Created</th><th></th></tr></thead>
+        <tbody id="grant-body"><tr><td colspan="5" class="empty">loading…</td></tr></tbody>
+      </table></div>
+      <form class="oauth-form" id="grant-form" autocomplete="off">
+        <h3>Upsert Grant</h3>
+        <div>
+          <label for="gr-client">Client ID — mis. oauth:oc_… atau token id</label>
+          <input id="gr-client" name="client_id" type="text" placeholder="oauth:oc_..." required>
+        </div>
+        <div>
+          <label for="gr-pattern">Server Pattern — '*' / 'prefix-*' / exact id</label>
+          <input id="gr-pattern" name="server_pattern" type="text" placeholder="blender-official" required>
+        </div>
+        <div>
+          <label for="gr-tier">Max Tier — 0 read / 1 write / 2 destructive</label>
+          <select id="gr-tier" name="max_tier" style="font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);width:100%">
+            <option value="0">0 — READ ONLY</option>
+            <option value="1" selected>1 — READ + WRITE</option>
+            <option value="2">2 — TERMASUK DESTRUCTIVE</option>
+          </select>
+        </div>
+        <button class="btn solid" type="submit">UPSERT GRANT →</button>
+        <div class="oauth-err" id="grant-err"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- server manager -->
+  <section class="block b-paper span-12 panel rise" style="animation-delay:660ms;padding:0">
+    <div class="p-head"><h2>SERVER MANAGER — ADD / EDIT / HISTORY / ROLLBACK</h2><span><span class="refresh-note" id="srv-refreshed"></span> <button class="btn mini" id="srv-refresh" type="button">REFRESH HISTORY</button></span></div>
+    <div class="oauth-grid">
+      <div>
+        <div class="scroll" style="max-height:300px"><table>
+          <thead><tr><th>Snapshot</th><th>Reason</th><th></th></tr></thead>
+          <tbody id="hist-body"><tr><td colspan="3" class="empty">loading…</td></tr></tbody>
+        </table></div>
+        <form class="oauth-form" id="srv-form" autocomplete="off" style="border-left:none;border-top:1.5px solid var(--ink)">
+          <h3 id="srv-form-title">Add Server</h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div>
+              <label for="sv-id">Server ID</label>
+              <input id="sv-id" name="id" type="text" placeholder="my-server" required>
+            </div>
+            <div>
+              <label for="sv-name">Display Name</label>
+              <input id="sv-name" name="displayName" type="text" placeholder="My Server">
+            </div>
+            <div>
+              <label for="sv-kind">Transport</label>
+              <select id="sv-kind" style="font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);width:100%">
+                <option value="http">streamable-http (url)</option>
+                <option value="stdio">stdio (command)</option>
+              </select>
+            </div>
+            <div>
+              <label for="sv-tier">Default Tier</label>
+              <select id="sv-tier" style="font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);width:100%">
+                <option value="">— default —</option>
+                <option value="0">0 READ</option>
+                <option value="1" selected>1 WRITE</option>
+                <option value="2">2 DESTRUCTIVE</option>
+              </select>
+            </div>
+          </div>
+          <div id="sv-http-fields">
+            <label for="sv-url">URL (http/https)</label>
+            <input id="sv-url" name="url" type="text" placeholder="https://example.com/mcp">
+          </div>
+          <div id="sv-stdio-fields" style="display:none">
+            <label for="sv-command">Command</label>
+            <input id="sv-command" name="command" type="text" placeholder="npx">
+            <label for="sv-args" style="margin-top:8px">Args — koma-separated</label>
+            <input id="sv-args" name="args" type="text" placeholder="-y, @scope/pkg">
+            <label for="sv-cwd" style="margin-top:8px">CWD — opsional</label>
+            <input id="sv-cwd" name="cwd" type="text" placeholder="/path/to/dir">
+          </div>
+          <div style="display:flex;gap:18px;align-items:center">
+            <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:.04em"><input type="checkbox" id="sv-autoapprove" style="width:auto"> autoApprove</label>
+            <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:.04em"><input type="checkbox" id="sv-enabled" checked style="width:auto"> enabled</label>
+          </div>
+          <div style="display:flex;gap:10px">
+            <button class="btn solid" type="submit" id="sv-submit">ADD SERVER →</button>
+            <button class="btn" type="button" id="sv-cancel" style="display:none">CANCEL EDIT</button>
+          </div>
+          <div class="oauth-err" id="sv-err"></div>
+          <div class="oauth-err" id="sv-ok" style="color:var(--mint)"></div>
+        </form>
+      </div>
+      <form class="oauth-form" id="adv-form" autocomplete="off">
+        <h3>Advanced — Raw Entry (JSON)</h3>
+        <div>
+          <label for="adv-id">Server ID target (untuk PATCH)</label>
+          <input id="adv-id" type="text" placeholder="kosongkan untuk ADD baru">
+        </div>
+        <div>
+          <label for="adv-json">Entry JSON — field servers.yaml (command/url, args, env, headers, defaultTier, autoApprove, enabled…)</label>
+          <textarea id="adv-json" placeholder='{"url":"https://…","displayName":"…","defaultTier":1}' style="min-height:180px"></textarea>
+        </div>
+        <button class="btn solid" type="submit">APPLY RAW →</button>
+        <div class="oauth-err" id="adv-err"></div>
+      </form>
+    </div>
   </section>
 </main>
 
@@ -834,24 +947,65 @@ async function loadUpstreams() {
     rows = await api('upstreams');
   } catch (e) {
     if (isAuthErr(e)) return;
-    $('up-body').innerHTML = errRow(6);
+    $('up-body').innerHTML = errRow(7);
     return;
   }
   $('up-refreshed').textContent = 'updated ' + new Date().toISOString().slice(11, 19) + ' UTC';
-  if (!rows.length) { $('up-body').innerHTML = '<tr><td colspan="6" class="empty">no servers</td></tr>'; return; }
+  if (!rows.length) { $('up-body').innerHTML = '<tr><td colspan="7" class="empty">no servers</td></tr>'; return; }
   $('up-body').innerHTML = rows.map(s => {
-    const st = s.status;
+    const st = String(s.status || '');
     const last = s.last_call;
     const lat = last ? (last.latency_ms < 10 ? last.latency_ms.toFixed(1) : Math.round(last.latency_ms)) + 'ms' : '—';
     const lastTxt = last ? esc(String(last.created_at).slice(5, 19).replace('T', ' ')) + ' ' + statusBadge(last.status) : '<span class="mono" style="opacity:.4">never</span>';
+    const canToggle = st === 'ACTIVE' || st === 'DEGRADED' || st === 'DOWN' || st === 'DISABLED';
+    const toggleBtn = canToggle
+      ? (st === 'DISABLED'
+          ? '<button class="btn mini" type="button" data-srv="' + esc(s.id) + '" data-srvact="enable">ENABLE</button> '
+          : '<button class="btn mini" type="button" data-srv="' + esc(s.id) + '" data-srvact="disable">DISABLE</button> ')
+      : '';
     return '<tr><td><span class="row-flex">' + swatch(st) + '<b>' + esc(s.display_name || s.id) + '</b></span><div class="mono" style="opacity:.5;font-size:9px">' + esc(s.id) + '</div></td>' +
       '<td>' + statusBadge(st) + '</td>' +
       '<td class="mono">' + esc(s.transport) + '</td>' +
       '<td class="mono" style="font-weight:700">' + s.tools_enabled + '<span style="opacity:.45">/' + s.tools_count + '</span></td>' +
       '<td>' + lastTxt + '</td>' +
-      '<td class="mono">' + lat + '</td></tr>';
+      '<td class="mono">' + lat + '</td>' +
+      '<td style="white-space:nowrap">' + toggleBtn +
+      '<button class="btn mini" type="button" data-srv="' + esc(s.id) + '" data-srvact="edit">EDIT</button> ' +
+      '<button class="btn mini" type="button" data-srv="' + esc(s.id) + '" data-srvact="delete">DEL</button></td></tr>';
   }).join('');
 }
+
+$('up-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-srv]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-srv');
+  const act = btn.getAttribute('data-srvact');
+  if (act === 'edit') { editServer(id); return; }
+  if (act === 'delete' && !confirm('REMOVE SERVER ' + id + '? Connector diputus, tools di-disable (bukan delete — audit tetap ada).')) return;
+  if ((act === 'enable' || act === 'disable') && !confirm(act.toUpperCase() + ' SERVER ' + id + '?')) return;
+  btn.disabled = true;
+  let r;
+  try {
+    if (act === 'delete') {
+      r = await fetchApi('servers-managed/' + encodeURIComponent(id), { method: 'DELETE' });
+    } else {
+      r = await fetchApi('servers-managed/' + encodeURIComponent(id) + '/' + act, { method: 'POST' });
+    }
+  } catch (e) {
+    btn.disabled = false;
+    alert('API UNREACHABLE — GATEWAY TIDAK MERESPON');
+    return;
+  }
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    btn.disabled = false;
+    const d = await r.json().catch(() => ({}));
+    alert('AKSI GAGAL — HTTP ' + r.status + (d.message ? ' — ' + d.message : ''));
+    return;
+  }
+  loadUpstreams();
+  loadOverview();
+});
 
 async function loadSystem() {
   let s;
@@ -890,20 +1044,68 @@ async function loadTools() {
     rows = await api('tools' + (q ? '?q=' + encodeURIComponent(q) : ''));
   } catch (e) {
     if (isAuthErr(e)) return;
-    $('tool-body').innerHTML = errRow(5);
+    $('tool-body').innerHTML = errRow(6);
     return;
   }
   $('tool-refreshed').textContent = 'updated ' + new Date().toISOString().slice(11, 19) + ' UTC';
-  if (!rows.length) { $('tool-body').innerHTML = '<tr><td colspan="5" class="empty">no tools match</td></tr>'; return; }
-  $('tool-body').innerHTML = rows.map(t =>
-    '<tr><td><b>' + esc(t.name) + '</b><div class="mono" style="opacity:.45;font-size:9px">' + esc(t.id) + '</div></td>' +
+  if (!rows.length) { $('tool-body').innerHTML = '<tr><td colspan="6" class="empty">no tools match</td></tr>'; return; }
+  $('tool-body').innerHTML = rows.map(t => {
+    const review = t.status === 'PENDING_APPROVAL' || t.status === 'LOCKED_PENDING_REVIEW';
+    const actions = review
+      ? '<button class="btn mini" type="button" data-tool="' + esc(t.id) + '" data-toolact="approve">APPROVE</button> ' +
+        '<button class="btn mini" type="button" data-tool="' + esc(t.id) + '" data-toolact="reject">REJECT</button>'
+      : '';
+    return '<tr><td><b>' + esc(t.name) + '</b><div class="mono" style="opacity:.45;font-size:9px">' + esc(t.id) + '</div></td>' +
     '<td class="mono">' + esc(t.server_id) + '</td>' +
     '<td class="mono" style="font-weight:700">T' + (t.tier ?? '—') + '</td>' +
     '<td>' + statusBadge(t.status) + (t.is_enabled ? '' : ' <span class="badge muted">OFF</span>') + '</td>' +
-    '<td style="white-space:normal;max-width:340px">' + esc((t.description_compact || '').slice(0, 140)) + '</td></tr>'
-  ).join('');
+    '<td style="white-space:normal;max-width:340px">' + esc((t.description_compact || '').slice(0, 140)) + '</td>' +
+    '<td style="white-space:nowrap">' + actions + '</td></tr>';
+  }).join('');
 }
 $('tool-q').addEventListener('input', () => { clearTimeout(toolTimer); toolTimer = setTimeout(loadTools, 250); });
+
+$('tool-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-tool]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-tool');
+  const act = btn.getAttribute('data-toolact');
+  let tier;
+  if (act === 'approve') {
+    const input = prompt('APPROVE ' + id + '\\nOpsional: tier baru (0/1/2), kosongkan untuk pakai tier tersimpan:', '');
+    if (input === null) return;
+    const trimmed = input.trim();
+    if (trimmed !== '') {
+      const n = Number(trimmed);
+      if (![0, 1, 2].includes(n)) { alert('TIER HARUS 0, 1, atau 2'); return; }
+      tier = n;
+    }
+  } else if (!confirm('REJECT TOOL ' + id + '? Status -> REJECTED, is_enabled=0.')) {
+    return;
+  }
+  btn.disabled = true;
+  let r;
+  try {
+    r = await fetchApi('tools/' + encodeURIComponent(id) + '/' + act, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(tier !== undefined ? { tier } : {}),
+    });
+  } catch (e) {
+    btn.disabled = false;
+    alert('API UNREACHABLE — GATEWAY TIDAK MERESPON');
+    return;
+  }
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    btn.disabled = false;
+    const d = await r.json().catch(() => ({}));
+    alert('AKSI GAGAL — HTTP ' + r.status + (d.message ? ' — ' + d.message : ''));
+    return;
+  }
+  loadTools();
+  loadOverview();
+});
 
 async function loadAudit() {
   let rows;
@@ -1054,6 +1256,288 @@ $('oauth-form').addEventListener('submit', async (e) => {
   loadOverview();
 });
 
+// --- Client grants ---------------------------------------------------------
+
+async function loadGrants() {
+  let rows;
+  try {
+    const data = await api('grants');
+    rows = (data && data.grants) || [];
+  } catch (e) {
+    if (isAuthErr(e)) return;
+    $('grant-body').innerHTML = errRow(5);
+    return;
+  }
+  $('grant-refreshed').textContent = 'updated ' + new Date().toISOString().slice(11, 19) + ' UTC · ' + rows.length + ' grants';
+  if (!rows.length) { $('grant-body').innerHTML = '<tr><td colspan="5" class="empty">no client grants — enforcement nonaktif untuk semua client</td></tr>'; return; }
+  $('grant-body').innerHTML = rows.map(g =>
+    '<tr><td class="mono"><b>' + esc(g.client_id) + '</b></td>' +
+    '<td class="mono">' + esc(g.server_pattern) + '</td>' +
+    '<td class="mono" style="font-weight:700">T' + esc(g.max_tier) + '</td>' +
+    '<td class="mono">' + esc(String(g.created_at || '—')) + '</td>' +
+    '<td><button class="btn mini" type="button" data-grant="' + esc(g.id) + '">DELETE</button></td></tr>'
+  ).join('');
+}
+
+$('grant-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-grant]');
+  if (!btn) return;
+  const gid = btn.getAttribute('data-grant');
+  if (!confirm('DELETE GRANT ' + gid + '?')) return;
+  btn.disabled = true;
+  let r;
+  try {
+    r = await fetchApi('grants/' + encodeURIComponent(gid), { method: 'DELETE' });
+  } catch (e) {
+    btn.disabled = false;
+    alert('API UNREACHABLE — GATEWAY TIDAK MERESPON');
+    return;
+  }
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) { btn.disabled = false; alert('DELETE GAGAL — HTTP ' + r.status); return; }
+  loadGrants();
+});
+
+$('grant-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('grant-err');
+  err.textContent = '';
+  const body = {
+    client_id: $('gr-client').value.trim(),
+    server_pattern: $('gr-pattern').value.trim(),
+    max_tier: Number($('gr-tier').value),
+  };
+  let r;
+  try {
+    r = await fetchApi('grants', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    err.textContent = 'API UNREACHABLE — GATEWAY TIDAK MERESPON';
+    return;
+  }
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    err.textContent = 'ERROR ' + r.status + ' — ' + (data.message || data.error || 'gagal');
+    return;
+  }
+  $('grant-form').reset();
+  $('gr-tier').value = '1';
+  loadGrants();
+});
+
+// --- Server manager ---------------------------------------------------------
+
+let editingServerId = null;
+
+function setServerKind(kind) {
+  $('sv-http-fields').style.display = kind === 'http' ? '' : 'none';
+  $('sv-stdio-fields').style.display = kind === 'stdio' ? '' : 'none';
+}
+$('sv-kind').addEventListener('change', () => setServerKind($('sv-kind').value));
+
+function resetServerForm() {
+  editingServerId = null;
+  $('srv-form').reset();
+  $('sv-id').disabled = false;
+  $('sv-kind').value = 'http';
+  setServerKind('http');
+  $('sv-enabled').checked = true;
+  $('sv-tier').value = '1';
+  $('srv-form-title').textContent = 'Add Server';
+  $('sv-submit').textContent = 'ADD SERVER →';
+  $('sv-cancel').style.display = 'none';
+  $('sv-err').textContent = '';
+  $('sv-ok').textContent = '';
+}
+$('sv-cancel').addEventListener('click', resetServerForm);
+
+async function editServer(id) {
+  $('sv-err').textContent = '';
+  $('sv-ok').textContent = '';
+  let entry = null;
+  try {
+    const data = await api('servers-managed/' + encodeURIComponent(id));
+    entry = data && data.entry ? data.entry : null;
+  } catch (e) {
+    if (isAuthErr(e)) return;
+    $('sv-err').textContent = 'GAGAL LOAD ENTRY — ' + (e.message || e);
+    return;
+  }
+  resetServerForm();
+  editingServerId = id;
+  $('sv-id').value = id;
+  $('sv-id').disabled = true;
+  $('sv-name').value = entry?.displayName || '';
+  const isHttp = !!entry?.url;
+  $('sv-kind').value = isHttp ? 'http' : 'stdio';
+  setServerKind(isHttp ? 'http' : 'stdio');
+  $('sv-url').value = entry?.url || '';
+  $('sv-command').value = entry?.command || '';
+  $('sv-args').value = Array.isArray(entry?.args) ? entry.args.join(', ') : '';
+  $('sv-cwd').value = entry?.cwd || '';
+  $('sv-tier').value = entry?.defaultTier !== undefined ? String(entry.defaultTier) : '1';
+  $('sv-autoapprove').checked = entry?.autoApprove === true;
+  $('sv-enabled').checked = entry?.enabled !== false;
+  $('srv-form-title').textContent = 'Edit Server — ' + id;
+  $('sv-submit').textContent = 'UPDATE SERVER →';
+  $('sv-cancel').style.display = '';
+  document.getElementById('srv-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function buildServerBody() {
+  const body = {
+    displayName: $('sv-name').value.trim() || undefined,
+    defaultTier: $('sv-tier').value === '' ? undefined : Number($('sv-tier').value),
+    autoApprove: $('sv-autoapprove').checked,
+    enabled: $('sv-enabled').checked,
+  };
+  if ($('sv-kind').value === 'http') {
+    body.url = $('sv-url').value.trim();
+  } else {
+    body.command = $('sv-command').value.trim();
+    const args = $('sv-args').value.split(',').map(s => s.trim()).filter(Boolean);
+    if (args.length) body.args = args;
+    const cwd = $('sv-cwd').value.trim();
+    if (cwd) body.cwd = cwd;
+  }
+  return body;
+}
+
+$('srv-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('sv-err');
+  const ok = $('sv-ok');
+  err.textContent = '';
+  ok.textContent = '';
+  const body = buildServerBody();
+  let r;
+  try {
+    if (editingServerId) {
+      r = await fetchApi('servers-managed/' + encodeURIComponent(editingServerId), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } else {
+      body.id = $('sv-id').value.trim();
+      r = await fetchApi('servers-managed', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
+  } catch (e) {
+    err.textContent = 'API UNREACHABLE — GATEWAY TIDAK MERESPON';
+    return;
+  }
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    err.textContent = 'ERROR ' + r.status + ' — ' + (data.message || data.error || 'gagal');
+    return;
+  }
+  ok.textContent = 'OK — status ' + (data.status || '?') + (data.managed === false ? ' (non-managed)' : '');
+  resetServerForm();
+  loadUpstreams();
+  loadOverview();
+});
+
+$('adv-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('adv-err');
+  err.textContent = '';
+  const advId = $('adv-id').value.trim();
+  let entry;
+  try {
+    entry = JSON.parse($('adv-json').value);
+  } catch {
+    err.textContent = 'JSON TIDAK VALID';
+    return;
+  }
+  let r;
+  try {
+    if (advId) {
+      r = await fetchApi('servers-managed/' + encodeURIComponent(advId), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(entry),
+      });
+    } else {
+      r = await fetchApi('servers-managed', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(entry),
+      });
+    }
+  } catch (e) {
+    err.textContent = 'API UNREACHABLE — GATEWAY TIDAK MERESPON';
+    return;
+  }
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    err.textContent = 'ERROR ' + r.status + ' — ' + (data.message || data.error || 'gagal');
+    return;
+  }
+  err.style.color = 'var(--mint)';
+  err.textContent = 'OK — ' + JSON.stringify(data).slice(0, 200);
+  loadUpstreams();
+  loadOverview();
+});
+
+async function loadHistory() {
+  let rows;
+  try {
+    const data = await api('servers-history');
+    rows = (data && data.history) || [];
+  } catch (e) {
+    if (isAuthErr(e)) return;
+    $('hist-body').innerHTML = errRow(3);
+    return;
+  }
+  $('srv-refreshed').textContent = 'updated ' + new Date().toISOString().slice(11, 19) + ' UTC · ' + rows.length + ' snapshots';
+  if (!rows.length) { $('hist-body').innerHTML = '<tr><td colspan="3" class="empty">no snapshots yet</td></tr>'; return; }
+  $('hist-body').innerHTML = rows.slice(0, 50).map(h =>
+    '<tr><td class="mono">' + esc(h.file) + '</td>' +
+    '<td class="mono">' + esc(h.reason || '—') + '</td>' +
+    '<td><button class="btn mini" type="button" data-rollback="' + esc(h.file) + '">ROLLBACK</button></td></tr>'
+  ).join('');
+}
+
+$('hist-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-rollback]');
+  if (!btn) return;
+  const file = btn.getAttribute('data-rollback');
+  if (!confirm('ROLLBACK servers.yaml ke snapshot ' + file + '? Semua upstream di-resync live.')) return;
+  btn.disabled = true;
+  let r;
+  try {
+    r = await fetchApi('servers-rollback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ snapshot: file }),
+    });
+  } catch (e) {
+    btn.disabled = false;
+    alert('API UNREACHABLE — GATEWAY TIDAK MERESPON');
+    return;
+  }
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) {
+    btn.disabled = false;
+    const d = await r.json().catch(() => ({}));
+    alert('ROLLBACK GAGAL — HTTP ' + r.status + (d.message ? ' — ' + d.message : ''));
+    return;
+  }
+  loadHistory();
+  loadUpstreams();
+  loadOverview();
+});
+
 $('btn-refresh').addEventListener('click', refresh);
 $('up-refresh').addEventListener('click', loadUpstreams);
 $('sys-refresh').addEventListener('click', loadSystem);
@@ -1061,9 +1545,11 @@ $('tool-refresh').addEventListener('click', loadTools);
 $('audit-refresh').addEventListener('click', loadAudit);
 $('oauth-refresh').addEventListener('click', loadOAuth);
 $('appr-refresh').addEventListener('click', loadApprovals);
+$('grant-refresh').addEventListener('click', loadGrants);
+$('srv-refresh').addEventListener('click', loadHistory);
 
 async function refresh() {
-  const jobs = [loadOverview(), loadUpstreams(), loadSystem(), loadTools(), loadAudit(), loadApprovals(), loadOAuth()];
+  const jobs = [loadOverview(), loadUpstreams(), loadSystem(), loadTools(), loadAudit(), loadApprovals(), loadOAuth(), loadGrants(), loadHistory()];
   const results = await Promise.allSettled(jobs);
   const failed = results.filter(r => r.status === 'rejected');
   if (failed.length) console.warn('dashboard partial load failure', failed);
@@ -1245,4 +1731,189 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: DashboardDep
 
   app.post('/dashboard/api/approvals/:id/approve', { preHandler: guard }, decideDashboardApproval('APPROVED'));
   app.post('/dashboard/api/approvals/:id/reject', { preHandler: guard }, decideDashboardApproval('REJECTED'));
+
+  // --- Client grants (mirror /admin/grants, dijaga session dashboard) ------
+
+  const gatewayUnavailable = (reply: FastifyReply) =>
+    reply.code(503).send({
+      error: 'E_GATEWAY_UNAVAILABLE',
+      message: 'Gateway core tidak tersedia pada transport ini.',
+    });
+
+  app.get('/dashboard/api/grants', { preHandler: guard }, async (request, reply) => {
+    if (!deps.gateway) return gatewayUnavailable(reply);
+    const q = request.query as Record<string, string>;
+    return { grants: deps.gateway.listClientGrants(q.client_id || undefined) };
+  });
+
+  app.post('/dashboard/api/grants', { preHandler: guard }, async (request, reply) => {
+    if (!deps.gateway) return gatewayUnavailable(reply);
+    const body = (request.body ?? {}) as {
+      client_id?: string;
+      server_pattern?: string;
+      max_tier?: number;
+    };
+    if (
+      typeof body.client_id !== 'string' || !body.client_id.trim() ||
+      typeof body.server_pattern !== 'string' || !body.server_pattern.trim() ||
+      typeof body.max_tier !== 'number' || ![0, 1, 2].includes(body.max_tier)
+    ) {
+      return reply.code(400).send({
+        error: 'E_INVALID_GRANT',
+        message: 'Body wajib { client_id: string, server_pattern: string, max_tier: 0|1|2 }.',
+      });
+    }
+    try {
+      deps.gateway.upsertClientGrant(body.client_id.trim(), body.server_pattern.trim(), body.max_tier);
+    } catch (err) {
+      return reply.code(400).send({ error: 'E_INVALID_GRANT', message: (err as Error).message });
+    }
+    return {
+      ok: true,
+      client_id: body.client_id.trim(),
+      server_pattern: body.server_pattern.trim(),
+      max_tier: body.max_tier,
+    };
+  });
+
+  app.delete('/dashboard/api/grants/:id', { preHandler: guard }, async (request, reply) => {
+    if (!deps.gateway) return gatewayUnavailable(reply);
+    const { id } = request.params as { id: string };
+    const row = deps.db
+      .prepare('SELECT client_id, server_pattern FROM client_grants WHERE id = ?')
+      .get(id) as { client_id: string; server_pattern: string } | undefined;
+    if (!row) {
+      return reply.code(404).send({ error: 'E_GRANT_NOT_FOUND', message: `Grant '${id}' tidak ditemukan.` });
+    }
+    deps.gateway.removeClientGrant(row.client_id, row.server_pattern);
+    return { ok: true, grant_id: id };
+  });
+
+  // --- Tool review (rug-pull approve/reject, mirror /admin/tools/*) ---------
+
+  app.post('/dashboard/api/tools/:id/approve', { preHandler: guard }, async (request, reply) => {
+    if (!deps.gateway) return gatewayUnavailable(reply);
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { tier?: number };
+    try {
+      deps.gateway.approveTool(id, body.tier !== undefined ? (body.tier as ToolTier) : undefined);
+      return { ok: true, tool_id: id, status: 'ACTIVE' };
+    } catch (err) {
+      return reply.code(404).send({ error: 'E_TOOL_NOT_FOUND', message: (err as Error).message });
+    }
+  });
+
+  app.post('/dashboard/api/tools/:id/reject', { preHandler: guard }, async (request, reply) => {
+    if (!deps.gateway) return gatewayUnavailable(reply);
+    const { id } = request.params as { id: string };
+    const res = deps.db
+      .prepare("UPDATE tools SET status = 'REJECTED', is_enabled = 0, pending_hash = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .run(id);
+    if (res.changes === 0) {
+      return reply.code(404).send({ error: 'E_TOOL_NOT_FOUND' });
+    }
+    deps.gateway.reloadIndex();
+    return { ok: true, tool_id: id, status: 'REJECTED' };
+  });
+
+  // --- Server runtime management (mirror /admin/servers*, via session) -----
+
+  const requireRuntime = (reply: FastifyReply) => {
+    if (!deps.serverRuntime) {
+      reply.code(503).send({
+        error: 'E_SERVER_MGMT_UNAVAILABLE',
+        message: 'Server runtime tidak tersedia pada transport ini.',
+      });
+      return null;
+    }
+    return deps.serverRuntime;
+  };
+
+  app.get('/dashboard/api/servers-managed', { preHandler: guard }, async (_request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    return { servers: runtime.list() };
+  });
+
+  app.get('/dashboard/api/servers-managed/:id', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const { id } = request.params as { id: string };
+    return { entry: runtime.getYamlEntry(id) ?? null };
+  });
+
+  app.post('/dashboard/api/servers-managed', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    try {
+      return await runtime.add((request.body ?? {}) as Record<string, unknown>);
+    } catch (err) {
+      return reply.code(400).send({ error: 'E_SERVER_ADD_FAILED', message: (err as Error).message });
+    }
+  });
+
+  app.patch('/dashboard/api/servers-managed/:id', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const { id } = request.params as { id: string };
+    try {
+      return await runtime.update(id, (request.body ?? {}) as Record<string, unknown>);
+    } catch (err) {
+      const msg = (err as Error).message;
+      return reply.code(msg.includes('NOT_FOUND') ? 404 : 400).send({ error: 'E_SERVER_UPDATE_FAILED', message: msg });
+    }
+  });
+
+  app.delete('/dashboard/api/servers-managed/:id', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const { id } = request.params as { id: string };
+    try {
+      return await runtime.remove(id);
+    } catch (err) {
+      return reply.code(400).send({ error: 'E_SERVER_REMOVE_FAILED', message: (err as Error).message });
+    }
+  });
+
+  app.post('/dashboard/api/servers-managed/:id/enable', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const { id } = request.params as { id: string };
+    try {
+      return await runtime.enable(id);
+    } catch (err) {
+      return reply.code(404).send({ error: 'E_SERVER_ENABLE_FAILED', message: (err as Error).message });
+    }
+  });
+
+  app.post('/dashboard/api/servers-managed/:id/disable', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const { id } = request.params as { id: string };
+    try {
+      return await runtime.disable(id);
+    } catch (err) {
+      return reply.code(404).send({ error: 'E_SERVER_DISABLE_FAILED', message: (err as Error).message });
+    }
+  });
+
+  app.get('/dashboard/api/servers-history', { preHandler: guard }, async (_request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    return { history: runtime.history() };
+  });
+
+  app.post('/dashboard/api/servers-rollback', { preHandler: guard }, async (request, reply) => {
+    const runtime = requireRuntime(reply);
+    if (!runtime) return reply;
+    const body = (request.body ?? {}) as { snapshot?: string };
+    if (!body.snapshot) {
+      return reply.code(400).send({ error: 'E_SNAPSHOT_REQUIRED', message: 'Body wajib { "snapshot": "<file>.yaml" }.' });
+    }
+    try {
+      return await runtime.rollback(body.snapshot);
+    } catch (err) {
+      return reply.code(400).send({ error: 'E_ROLLBACK_FAILED', message: (err as Error).message });
+    }
+  });
 }

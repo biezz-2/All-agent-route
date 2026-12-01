@@ -1,0 +1,28 @@
+{
+  "resource": {
+    "name": "sessions/8380328524958393866",
+    "title": "Fix deepmerge vulnerability and switch workflow to self-hosted runner",
+    "createTime": "2026-11-08T19:28:31.867135436Z",
+    "updateTime": "2026-11-08T20:18:09.845889Z",
+    "state": "awaitingUserFeedback",
+    "sourceContext": {
+      "source": "sources/github/biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS",
+      "githubRepoContext": {
+        "startingBranch": "main"
+      },
+      "environmentVariablesEnabled": true
+    },
+    "prompt": "Fix Dependabot vulnerability CVE-2026-93753 (deepmerge prototype pollution) in osis-smait-fi/package.json by updating deepmerge or overriding to the patched version. Also update .github/workflows/security-scan.yml to use runs-on: self-hosted instead of ubuntu-latest so that it runs on the user's self-hosted GitHub Actions runner. Ensure build passes. Commit with [skip ci] if appropriate.",
+    "url": "https://jules.google.com/session/8380328524958393866",
+    "id": "8380328524958393866",
+    "archived": false,
+    "outputs": [],
+    "outcome": {
+      "sessionId": "8380328524958393866",
+      "title": "Fix deepmerge vulnerability and switch workflow to self-hosted runner",
+      "state": "completed",
+      "outputs": []
+    }
+  },
+  "_lastSyncedAt": 1796105987633
+}

@@ -1,0 +1,28 @@
+{
+  "resource": {
+    "name": "sessions/997678967203900585",
+    "title": "Analisis Menyeluruh Repositori",
+    "createTime": "2026-11-11T03:41:14.168230889Z",
+    "updateTime": "2026-11-11T03:53:24.688167Z",
+    "state": "completed",
+    "sourceContext": {
+      "source": "sources/github/biezz-2/OSIS-SMAIT-FI-WEBSITE-WITH-CMS",
+      "githubRepoContext": {
+        "startingBranch": "main"
+      },
+      "environmentVariablesEnabled": true
+    },
+    "prompt": "analsis secara menyeluruh hingga semua filenya lalu beritau aku apa repo tersebut.",
+    "url": "https://jules.google.com/session/997678967203900585",
+    "id": "997678967203900585",
+    "archived": false,
+    "outputs": [],
+    "outcome": {
+      "sessionId": "997678967203900585",
+      "title": "Analisis Menyeluruh Repositori",
+      "state": "completed",
+      "outputs": []
+    }
+  },
+  "_lastSyncedAt": 1796105987636
+}

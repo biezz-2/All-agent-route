@@ -154,6 +154,43 @@ test('Tier2 approval: expired approval cannot be decided or consumed', () => {
   db.close();
 });
 
+test('Tier2 approval: expired rows are swept to EXPIRED and hidden from PENDING', () => {
+  const { db, gateway } = makeGateway();
+  const live = gateway.requestTier2Approval('client-a', 'srv', 'purge_all', {});
+  const dead = gateway.requestTier2Approval('client-b', 'srv', 'purge_all', {}, -1000);
+
+  const pending = gateway.listTier2Approvals('PENDING');
+  assert.deepEqual(
+    pending.map((r) => r.id),
+    [live.approvalId],
+    'expired PENDING row must not appear in PENDING list'
+  );
+
+  const deadRow = db
+    .prepare('SELECT status FROM pending_approvals WHERE id = ?')
+    .get(dead.approvalId) as { status: string };
+  assert.equal(deadRow.status, 'EXPIRED');
+
+  const expired = gateway.listTier2Approvals('EXPIRED');
+  assert.equal(expired.length, 1);
+  assert.equal(expired[0].id, dead.approvalId);
+  db.close();
+});
+
+test('Tier2 approval: expired APPROVED row is swept to EXPIRED on list', () => {
+  const { db, gateway } = makeGateway();
+  const args = {};
+  const { approvalId } = gateway.requestTier2Approval('client-a', 'srv', 'purge_all', args, -1000);
+  db.prepare("UPDATE pending_approvals SET status='APPROVED' WHERE id = ?").run(approvalId);
+
+  gateway.listTier2Approvals();
+  const row = db.prepare('SELECT status FROM pending_approvals WHERE id = ?').get(approvalId) as {
+    status: string;
+  };
+  assert.equal(row.status, 'EXPIRED');
+  db.close();
+});
+
 test('Tier2 approval: reject flow blocks consumption', () => {
   const { db, gateway } = makeGateway();
   const args = { x: 1 };

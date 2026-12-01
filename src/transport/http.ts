@@ -459,9 +459,16 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
 
   // --- Agent endpoints -----------------------------------------------------
 
-  // Session lifecycle constants
-  const SESSION_IDLE_TTL_MS = 30 * 60 * 1000; // 30 menit idle -> ditutup reaper
-  const MAX_SESSIONS = 100;
+  // Session lifecycle constants — idle TTL bisa di-override via env
+  // OMNIGATE_MCP_SESSION_IDLE_MS (ms). Default 30 menit; naikkan untuk
+  // klien yang idle lama (mis. agent yang berpikir lama antar tool call).
+  const SESSION_IDLE_TTL_MS =
+    Number(process.env.OMNIGATE_MCP_SESSION_IDLE_MS) > 0
+      ? Number(process.env.OMNIGATE_MCP_SESSION_IDLE_MS)
+      : 30 * 60 * 1000;
+  const MAX_SESSIONS = Number(process.env.OMNIGATE_MCP_MAX_SESSIONS) > 0
+    ? Number(process.env.OMNIGATE_MCP_MAX_SESSIONS)
+    : 100;
 
   interface McpSession {
     transport: StreamableHTTPServerTransport;
@@ -876,6 +883,7 @@ export function buildHttpTransportServer(deps: HttpTransportDeps): FastifyInstan
     publicUrl: deps.publicUrl,
     protocol: deps.tls ? 'https' : 'http',
     gateway,
+    serverRuntime: deps.serverRuntime,
     // Hitungan live sesi MCP aktif (Streamable HTTP + legacy SSE) untuk
     // counter `mcp_sessions` di dashboard overview.
     mcpSessionCount: () => mcpSessions.size + sseSessions.size,

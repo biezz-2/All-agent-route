@@ -693,6 +693,20 @@ export class GatewayCore {
   }
 
   /**
+   * Lazy sweep: approval PENDING/APPROVED yang sudah melewati expires_at
+   * ditandai EXPIRED. Tanpa ini baris kedaluwarsa tetap berstatus PENDING
+   * di DB dan tampil "hidup" di dashboard padahal decide selalu gagal 400.
+   */
+  private sweepExpiredApprovals(): void {
+    this.db
+      .prepare(`
+        UPDATE pending_approvals SET status = 'EXPIRED'
+        WHERE status IN ('PENDING', 'APPROVED') AND expires_at <= ?
+      `)
+      .run(Date.now());
+  }
+
+  /**
    * Keputusan admin (APPROVED/REJECTED). Hanya baris yang masih PENDING dan
    * belum kedaluwarsa yang bisa diputuskan — return true bila UPDATE mengenai.
    */
@@ -701,6 +715,7 @@ export class GatewayCore {
     decision: 'APPROVED' | 'REJECTED',
     decidedBy: string
   ): boolean {
+    this.sweepExpiredApprovals();
     const res = this.db
       .prepare(`
         UPDATE pending_approvals
@@ -713,6 +728,7 @@ export class GatewayCore {
 
   /** Daftar approval terbaru (maks 200), opsional difilter per status. */
   public listTier2Approvals(status?: string): Array<Record<string, unknown>> {
+    this.sweepExpiredApprovals();
     const valid = ['PENDING', 'APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED'];
     if (status !== undefined && !valid.includes(status)) {
       throw new Error(`E_INVALID_APPROVAL_STATUS: status must be one of ${valid.join(', ')}.`);

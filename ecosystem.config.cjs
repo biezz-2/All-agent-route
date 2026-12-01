@@ -23,6 +23,16 @@ module.exports = {
         // default (admin terbatas: tier-2 destructive & mutasi server-ops
         // tetap dibatasi via client_grants + guard oauth:*).
         OMNIGATE_OAUTH_ADMIN_CLIENTS: 'ai-studio',
+        // DCR (RFC 7591) ON agar ChatGPT connector bisa registrasi klien.
+        // Tetap aman: /authorize wajib consent sesi dashboard admin, jadi
+        // orang luar hanya bisa membuat client_id, tidak bisa dapat token.
+        OMNIGATE_OAUTH_DCR: 'true',
+        // Sesi MCP idle TTL 2 jam (default 30 mnt) — agent yang berpikir
+        // lama antar tool call tidak diputus reaper terlalu cepat.
+        OMNIGATE_MCP_SESSION_IDLE_MS: '7200000',
+        // Cap session MCP dinaikkan ke 1000; session di-reset harian
+        // via cron `pm2 restart omnigate` (lihat crontab).
+        OMNIGATE_MCP_MAX_SESSIONS: '1000',
         NODE_ENV: 'production',
       },
       max_memory_restart: '600M',
