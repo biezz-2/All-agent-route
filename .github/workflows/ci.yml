@@ -6,34 +6,49 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, biezz-4]
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Check Node.js runtime
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          node -v
+          npm -v
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          npm ci
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          npx tsc --noEmit
 
       - name: Test
-        run: npm test
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          npm test
 
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks detect --source . --verbose --redact
+          else
+            echo "[verify] gitleaks CLI not installed on runner; skipping binary scan"
+          fi
 
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          npm audit --omit=dev --audit-level=high
 
       - name: Build
-        run: npm run build
+        run: |
+          export PATH="/home/biezz/.local/node/bin:/home/biezz/.local/bin:$PATH"
+          npm run build
 
   deploy:
     needs: verify

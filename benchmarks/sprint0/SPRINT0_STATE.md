@@ -1,18 +1,23 @@
 # SPRINT 0 STATE (Single Source of Truth)
 
 Dokumen ini adalah ringkasan keadaan resmi Sprint 0 investigasi MCP Stack & OmniGate All-Agent-Route.
-Terakhir diperbarui: 2026-11-13 (Hari 6 — Seluruh Butir 1 s/d 6 Selesai, Berhenti di Gerbang Sebelum Evaluasi Test).
+Terakhir diperbarui: 2026-12-01 (Override Owner untuk PRD OmniGate v2.0 & Site Spec).
+
+> **Decision Override (2026-12-01 — Owner `biezz`):**
+> Keputusan *NO-GO OmniGate* (`1741a33`) untuk arsitektur native Hermes tetap dicatat secara historis, namun **di-override secara eksplisit** untuk scope gateway multi-klien (non-Hermes / full-schema) sesuai **`PRD_OMNIGATE_V2.md`** dan **`OMNIGATE_SITE_SPEC_EN.md`**:
+> - Instruksi verbatim owner: `"GO H-FIX, E4, E6-A, E6-B, E7 — Override NO-GO Sprint 0 (1741a33 / SPRINT0_STATE.md) untuk scope PRD OmniGate v2.0 & Site Spec."`
+> - Epics disetujui: `H-FIX`, `E4`, `E6-A`, `E6-B`, `E7`.
 
 ---
 
-## 1. Aturan Keputusan Pre-Registered (Status Akhir: NO-GO OMNIGATE)
+## 1. Aturan Keputusan Pre-Registered (Status Historis: NO-GO untuk Hermes; Override Aktif untuk Gateway Multi-Klien)
 
 | Kondisi Hasil Pengukuran | Konsekuensi Keputusan | Status Evaluasi |
 | :--- | :--- | :--- |
 | **Hop 2 <= 25K token** DAN **Recall@5 >= 0.85** | **NO-GO OmniGate, final**. Arsitektur native Hermes optimal. | Menunggu hasil validasi silang berbasis sesi pada dev dan evaluasi sekali-jalan test set setelah gerbang Hari 6. |
 | **Hop 2 <= 25K token**, TAPI **Recall@5 < 0.85** | **NO-GO OmniGate gateway**. Proyek berubah menjadi **perbaikan search Hermes** (`_gate_token` fix, bobot nama, routing server, stemming, fallback kosong). | **TERPENUHI (Hop 2 = 12.817 token cl100k pada wire dump nyata / 9.921 token tanpa MCP, jauh di bawah <= 25K token).** |
 | **Hop 2 > 45K token** karena mode lazy non-aktif | Perbaiki config Hermes (`disabled_toolsets` atau aktifkan `tool_search`). | Tidak terpenuhi (mode lazy `tool_search` aktif secara default). |
-| **Klien luar (Claude Code/Cursor)** kirim skema penuh | Pertimbangkan gateway tipis khusus klien tersebut. | Opsional di luar cakupan Hermes. |
+| **Klien luar (Claude Code/Cursor)** kirim skema penuh | Pertimbangkan gateway tipis khusus klien tersebut. | **AKTIF — Di-override owner (2026-12-01) untuk `H-FIX, E4, E6-A, E6-B, E7`.** |
 
 ---
 
