@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/authorize?client_id=test&redirect_uri=%F0%9F%91%8D%F0%9F%8F%BD%20thumbs&response_type=code&code_challenge=abc&code_challenge_method=S256"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

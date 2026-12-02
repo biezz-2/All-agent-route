@@ -1,0 +1,17 @@
+{"name":"health-ok","method":"GET","path":"/health"}
+{"name":"root-page","method":"GET","path":"/"}
+{"name":"login-page","method":"GET","path":"/login"}
+{"name":"well-known-as","method":"GET","path":"/.well-known/oauth-authorization-server"}
+{"name":"well-known-pr","method":"GET","path":"/.well-known/oauth-protected-resource"}
+{"name":"well-known-pr-mcp","method":"GET","path":"/.well-known/oauth-protected-resource/mcp"}
+{"name":"mcp-unauth","method":"POST","path":"/mcp","headers":{"content-type":"application/json"},"body":"{}"}
+{"name":"register-dcr-off","method":"POST","path":"/register","headers":{"content-type":"application/json"},"body":"{\"client_name\":\"test\",\"redirect_uris\":[\"http://127.0.0.1/cb\"]}"}
+{"name":"admin-servers-unauth","method":"GET","path":"/admin/servers"}
+{"name":"admin-tools-unauth","method":"GET","path":"/admin/tools"}
+{"name":"dashboard-api-unauth","method":"GET","path":"/dashboard/api/overview"}
+{"name":"token-missing-grant","method":"POST","path":"/token","headers":{"content-type":"application/x-www-form-urlencoded"},"body":""}
+{"name":"authorize-no-session","method":"GET","path":"/authorize?client_id=test&redirect_uri=http://127.0.0.1/cb&response_type=code&code_challenge=abc&code_challenge_method=S256"}
+{"name":"bad-host-dns-rebinding","method":"GET","path":"/health","headers":{"host":"evil.example.com"}}
+{"name":"bad-origin-hijack","method":"GET","path":"/health","headers":{"origin":"https://evil.example.com"}}
+{"name":"null-origin-hijack","method":"GET","path":"/health","headers":{"origin":"null"}}
+{"name":"not-found","method":"GET","path":"/does-not-exist-404"}

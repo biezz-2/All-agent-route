@@ -1,0 +1,26 @@
+{
+  "unit": "src/retrieval/",
+  "files": 2,
+  "fingerprint": "84029dfbd121a212",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false
+  },
+  "cases": 722,
+  "cases_hash": "35758e8ba54708e3",
+  "coverage": {
+    "lines": 262,
+    "reached": 180,
+    "files": [
+      {
+        "file": "src/retrieval/semantic.ts",
+        "lines": 262,
+        "reached": 180,
+        "missed": "168-174, 178-179, 203-206, 215-217, 219-227, 229-233, 235-238, 240-244, 252-253, 255-259, 261-268, 270-284, 286-298"
+      }
+    ]
+  },
+  "generated": 722,
+  "dropped": 0,
+  "inapplicable": 0
+}

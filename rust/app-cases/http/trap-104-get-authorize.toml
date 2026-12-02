@@ -1,0 +1,11 @@
+[request]
+method = "GET"
+path = "/authorize?client_id=%C4%B1l%C4%B1k%20%C4%B1rmak&redirect_uri=http://127.0.0.1/cb&response_type=code&code_challenge=abc&code_challenge_method=S256"
+
+[response]
+status = 429
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"
+retry-after = "60"

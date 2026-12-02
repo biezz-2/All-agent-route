@@ -1,5 +1,9 @@
-node_modules/
-dist/
+rust/**/target/
+target/
+*.bak
+.reticle/
+.reticle-setup-crash.log
+.jules/
 __pycache__/
 *.pyc
 *.pyo
@@ -8,7 +12,6 @@ __pycache__/
 !.env.example
 secrets.env
 omnigate.servers.yaml
-.reticle/
 *.db
 *.db-wal
 *.db-shm

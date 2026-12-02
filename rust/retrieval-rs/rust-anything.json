@@ -1,0 +1,170 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/retrieval/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "retrieval-rs",
+  "exports": [
+    {
+      "name": "reciprocalRankFusion",
+      "file": "src/retrieval/semantic.ts",
+      "line": 75,
+      "params": [
+        {
+          "name": "rankings",
+          "ts_type": "readonly (readonly string[])[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "k",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "weights",
+          "ts_type": "readonly number[]",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "FusedResult[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "cosineSimilarity",
+      "file": "src/retrieval/semantic.ts",
+      "line": 111,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "Float32Array",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "b",
+          "ts_type": "Float32Array",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeEmbedding",
+      "file": "src/retrieval/semantic.ts",
+      "line": 133,
+      "params": [
+        {
+          "name": "vec",
+          "ts_type": "Float32Array",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Buffer",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeEmbedding",
+      "file": "src/retrieval/semantic.ts",
+      "line": 142,
+      "params": [
+        {
+          "name": "blob",
+          "ts_type": "Buffer | Uint8Array",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "expectedDim",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "Float32Array",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "truncateToTokenBudget",
+      "file": "src/retrieval/semantic.ts",
+      "line": 186,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "maxChars",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "HybridRetrievalEngine",
+      "file": "src/retrieval/engine.ts",
+      "line": 48,
+      "reason": "class: `HybridRetrievalEngine constructor`: uses `RetrievalEngineConfig`, which mentions `Absolute`, a class or library type"
+    },
+    {
+      "name": "SemanticNotImplementedError",
+      "file": "src/retrieval/semantic.ts",
+      "line": 202,
+      "reason": "class: extends another class"
+    },
+    {
+      "name": "OnnxEmbedder",
+      "file": "src/retrieval/semantic.ts",
+      "line": 214,
+      "reason": "class: public field `modelId`, public field `dim`, async or generator method `embedQuery`, async or generator method `embedDocument`"
+    },
+    {
+      "name": "SemanticIndex",
+      "file": "src/retrieval/semantic.ts",
+      "line": 251,
+      "reason": "class: `SemanticIndex constructor`: uses `EMBEDDER_CANDIDATES`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "buildDocumentText",
+      "file": "src/retrieval/semantic.ts",
+      "line": 167,
+      "reason": "uses `EmbedderCandidate`, which mentions `MiniLM`, a class or library type"
+    },
+    {
+      "name": "buildQueryText",
+      "file": "src/retrieval/semantic.ts",
+      "line": 177,
+      "reason": "uses `EmbedderCandidate`, which mentions `MiniLM`, a class or library type"
+    }
+  ],
+  "end_state": "scaffold"
+}

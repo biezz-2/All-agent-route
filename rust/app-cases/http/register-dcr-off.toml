@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/register"
+body = '{"client_name":"test","redirect_uris":["http://127.0.0.1/cb"]}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 403
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

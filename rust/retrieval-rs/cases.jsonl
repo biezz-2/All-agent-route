@@ -1,0 +1,722 @@
+{"fn":"reciprocalRankFusion","args":[[["﻿bom","日本語のテキスト"],[]],9007199254740992],"ok":[{"id":"﻿bom","rrfScore":1.1102230246251565e-16},{"id":"日本語のテキスト","rrfScore":1.1102230246251563e-16}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$undefined":true},[{"$num":"-Infinity"},1000000,{"$num":"-Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"Infinity"},[{"$num":"-0"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"-Infinity"},[3,-1]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a:b:chello world","Hello World"],[]],{"$num":"-0"},{"$undefined":true}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json"]],{"$num":"NaN"},[10,2,100]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["abc","a.b.chello"],["key_name-1","{name} has {count} items","Hello World"]],1000,{"$undefined":true}],"ok":[{"id":"abc","rrfScore":0.000999000999000999},{"id":"key_name-1","rrfScore":0.000999000999000999},{"id":"a.b.chello","rrfScore":0.000998003992015968},{"id":"{name} has {count} items","rrfScore":0.000998003992015968},{"id":"Hello World","rrfScore":0.0009970089730807576}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["日本語のテキスト","key_name-1"],["﻿bom"]],42,[-1,-1,1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["😀"]],{"$undefined":true}],"ok":[{"id":"😀","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["﻿bom"]],1000000],"ok":[{"id":"﻿bom","rrfScore":9.99999000001e-7}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"Infinity"}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["HELLO"],["ab"],["line1\nline2"]],100,{"$undefined":true}],"ok":[{"id":"HELLO","rrfScore":0.009900990099009901},{"id":"ab","rrfScore":0.009900990099009901},{"id":"line1\nline2","rrfScore":0.009900990099009901}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"Infinity"},[1000000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c"],["Hello World"]],2,[1000000,{"$num":"-0"},{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["./x/**/*.json","ΣΊΣΥΦΟΣ"]],{"$num":"Infinity"},[{"$num":"-Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["é"],["Hello World","emoji 👍🏽 mix"]],-1],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["src/a/b.ts","key_name-1","hello"],["  padded  日本語のテキスト",".leading"],["a:b:c","a..b"]],-1,[-2.5,2147483648,1]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[".leading","emoji 👍🏽 mix"]],2,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[0.5]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"NaN"},[{"$num":"-0"},1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["line1\nline2"],[]],{"$undefined":true},[0.5,{"$num":"-Infinity"},1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} items","abc","Hello World"],["😀"]],100,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],2,[0,{"$num":"NaN"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],0,{"$undefined":true}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c"],["a..bé","hello world"],["trailing."]],10,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],2147483648,[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["tab\tseparated"]],{"$undefined":true},[2147483648]],"ok":[{"id":"tab\tseparated","rrfScore":35204649.96721312}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["hello world","  padded  "]],-1,[{"$num":"NaN"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["trailing../x/**/*.json"],[]],3,[0,3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["abc","İstanbul😀","ΣΊΣΥΦΟΣİstanbul"]],10,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["😀"],[],["a.b.c","{name} has {count} items","﻿bomtrailing."]],2,[3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["key_name-1","key_name-1","ünïcödé"],["Hello World","ns:key.path","abc"],["İstanbul","a:b:c😀"]],{"$undefined":true},{"$undefined":true}],"ok":[{"id":"key_name-1","rrfScore":0.03252247488101534},{"id":"Hello World","rrfScore":0.01639344262295082},{"id":"İstanbul","rrfScore":0.01639344262295082},{"id":"a:b:c😀","rrfScore":0.016129032258064516},{"id":"ns:key.path","rrfScore":0.016129032258064516},{"id":"abc","rrfScore":0.015873015873015872},{"id":"ünïcödé","rrfScore":0.015873015873015872}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["é","ns:key.path","a😀b😀c"],["key_name-1","日本語のテキストİstanbul","😀"],["{name} has {count} items"]],1000000,[-1,42,0.5]],"ok":[{"id":"key_name-1","rrfScore":0.000041999958000042},{"id":"日本語のテキストİstanbul","rrfScore":0.000041999916000168},{"id":"😀","rrfScore":0.000041999874000378},{"id":"{name} has {count} items","rrfScore":4.999995000005e-7},{"id":"a😀b😀c","rrfScore":-9.99997000009e-7},{"id":"ns:key.path","rrfScore":-9.99998000004e-7},{"id":"é","rrfScore":-9.99999000001e-7}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],3,[0.5,1000,10]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  "]],100,[1000000]],"ok":[{"id":"  padded  ","rrfScore":9900.990099009901}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],42,[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a..b",""]],10,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["./x/**/*.json",":"]],{"$num":"Infinity"},{"$undefined":true}],"ok":[{"id":"./x/**/*.json","rrfScore":0},{"id":":","rrfScore":0}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json日本語のテキスト","ahello world","  padded  "],["é","trailing."],[]],{"$num":"NaN"},[42,1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"-Infinity"}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],1,[1000,{"$num":"-Infinity"},9007199254740992]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],[],["src/a/b.ts","日本語のテキスト"]],1000],"ok":[{"id":"src/a/b.ts","rrfScore":0.000999000999000999},{"id":"日本語のテキスト","rrfScore":0.000998003992015968}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["line1\nline2","ΣΊΣΥΦΟΣ.leading",":"]],{"$num":"Infinity"},[2147483648]],"ok":[{"id":":","rrfScore":0},{"id":"line1\nline2","rrfScore":0},{"id":"ΣΊΣΥΦΟΣ.leading","rrfScore":0}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["ab"],["hello"],["ΣΊΣΥΦΟΣ","trailing.","😀"]],2,[10]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],1000000,[42,0,{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a:b:c","a:b:c"],["﻿bomkey_name-1"]],{"$num":"-Infinity"},[-2.5,1,-2.5]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"-0"},{"$undefined":true}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["ΣΊΣΥΦΟΣ","{name} has {count} items","HELLO"],["src/a/b.ts"]],2147483648],"ok":[{"id":"src/a/b.ts","rrfScore":4.656612870908988e-10},{"id":"ΣΊΣΥΦΟΣ","rrfScore":4.656612870908988e-10},{"id":"{name} has {count} items","rrfScore":4.656612868740584e-10},{"id":"HELLO","rrfScore":4.6566128665721795e-10}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"-Infinity"},[100,1000000,42]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["HELLO"],["line1\nline2","abc"],[]],-1,[2,{"$num":"-Infinity"},2147483648]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a",":"]],3,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","straße","HELLO"],[],["abc","İstanbul","./x/**/*.json"]],2147483648,{"$undefined":true}],"ok":[{"id":"  padded  ","rrfScore":4.656612870908988e-10},{"id":"abc","rrfScore":4.656612870908988e-10},{"id":"straße","rrfScore":4.656612868740584e-10},{"id":"İstanbul","rrfScore":4.656612868740584e-10},{"id":"./x/**/*.json","rrfScore":4.6566128665721795e-10},{"id":"HELLO","rrfScore":4.6566128665721795e-10}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["emoji 👍🏽 mix","emoji 👍🏽 mixns:key.path"],["  padded  ","﻿bom","a"]],9007199254740992,{"$undefined":true}],"ok":[{"id":"  padded  ","rrfScore":1.1102230246251565e-16},{"id":"emoji 👍🏽 mix","rrfScore":1.1102230246251565e-16},{"id":"emoji 👍🏽 mixns:key.path","rrfScore":1.1102230246251563e-16},{"id":"﻿bom","rrfScore":1.1102230246251563e-16},{"id":"a","rrfScore":1.110223024625156e-16}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[".leadingé",".leading"]],3,[1,42]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["straße"]],{"$undefined":true},[{"$num":"-0"}]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["﻿bom",".leading"]],{"$num":"NaN"},[0,{"$num":"Infinity"},1000000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["😀key_name-1","a.b.c","Hello World"],["ab","İstanbulline1\nline2","﻿bom"]],{"$undefined":true}],"ok":[{"id":"ab","rrfScore":0.01639344262295082},{"id":"😀key_name-1","rrfScore":0.01639344262295082},{"id":"a.b.c","rrfScore":0.016129032258064516},{"id":"İstanbulline1\nline2","rrfScore":0.016129032258064516},{"id":"Hello World","rrfScore":0.015873015873015872},{"id":"﻿bom","rrfScore":0.015873015873015872}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["hello","a..b","İstanbul"]],1000000,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["日本語のテキスト","hellohello"],["trailing.","HELLOhello","a:b:c"],["hello"]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],1,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["hello","hello world"],["hello","trailing.","./x/**/*.json"]],{"$undefined":true},{"$undefined":true}],"ok":[{"id":"hello","rrfScore":0.03278688524590164},{"id":"hello world","rrfScore":0.016129032258064516},{"id":"trailing.","rrfScore":0.016129032258064516},{"id":"./x/**/*.json","rrfScore":0.015873015873015872}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["key_name-1tab\tseparated"],["  padded  "]],{"$num":"Infinity"},{"$undefined":true}],"ok":[{"id":"  padded  ","rrfScore":0},{"id":"key_name-1tab\tseparated","rrfScore":0}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["straße"]],2147483648],"ok":[{"id":"straße","rrfScore":4.656612870908988e-10}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"Infinity"},[{"$num":"NaN"},3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  .leading",""]],{"$num":"-0"},[1000000,{"$num":"Infinity"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c"],["hello world","a😀b😀c","ünïcödé"]]],"ok":[{"id":"a.b.c","rrfScore":0.01639344262295082},{"id":"hello world","rrfScore":0.01639344262295082},{"id":"a😀b😀c","rrfScore":0.016129032258064516},{"id":"ünïcödé","rrfScore":0.015873015873015872}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],2147483648,[0,{"$num":"-Infinity"},0]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["abé",":","日本語のテキスト"]],{"$undefined":true},[1000]],"ok":[{"id":"abé","rrfScore":16.39344262295082},{"id":":","rrfScore":16.129032258064516},{"id":"日本語のテキスト","rrfScore":15.873015873015873}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","HELLO:","a😀b😀c"]],9007199254740992,[100,{"$num":"-Infinity"},{"$num":"NaN"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} items","emoji 👍🏽 mix  padded  ","a.b.c  padded  "]],0.5,[2147483648,0.5,-2.5]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["key_name-1"],["tab\tseparated","abc"],["{name} has {count} items","a","  padded  "]],100,[1,1000000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],-2.5,[1,0.5]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],2,[42]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["emoji 👍🏽 mix","a.b.c"]],{"$undefined":true},[100,9007199254740992,2147483648]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],100,[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],1000,[0.5,{"$num":"-0"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a..b"]],1000000,[0.5,{"$num":"Infinity"},-1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],0.5,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["日本語のテキスト","ns:key.path"],["ns:key.patha:b:c",""],["Hello World"]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["trailing.","emoji 👍🏽 mix"]],-2.5,[-2.5,1]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["straße","a:b:c","日本語のテキスト"],["key_name-1straße"],[]],1000000,[0,42]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],1,[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["hello world","ns:key.path"]],{"$num":"-0"},[2147483648,-1,{"$num":"-Infinity"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} items"],[]],100,[10]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["emoji 👍🏽 mix","a:b:cns:key.path"]],100,{"$undefined":true}],"ok":[{"id":"emoji 👍🏽 mix","rrfScore":0.009900990099009901},{"id":"a:b:cns:key.path","rrfScore":0.00980392156862745}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["İstanbul","HELLO",":"],["Hello World"],["  padded  ","HELLO","ab"]],100,[1000000,9007199254740992]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["ns:key.path"]],{"$num":"-0"}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["key_name-1","HELLO","emoji 👍🏽 mix"],[],["HELLO","hello world"]],2147483648,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["hello worlda😀b😀c"],[]],-1],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["日本語のテキスト","key_name-1","tab\tseparated"],[]],1,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],9007199254740992],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["ünïcödé","src/a/b.tsΣΊΣΥΦΟΣ"]],{"$undefined":true},[10,1000000]],"ok":[{"id":"ünïcödé","rrfScore":16393.44262295082},{"id":"src/a/b.tsΣΊΣΥΦΟΣ","rrfScore":16129.032258064517}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[9007199254740992,{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],0.5,[1000,3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"Infinity"},[]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["key_name-1ns:key.path","a:b:c"],[]],100,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["﻿bom","ΣΊΣΥΦΟΣ"]],{"$num":"NaN"},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["ns:key.path"]],0,[1,1000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],1,[9007199254740992]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["line1\nline2","日本語のテキスト","  padded  "],["emoji 👍🏽 mix","  padded  "]],100],"ok":[{"id":"  padded  ","rrfScore":0.01951265943270512},{"id":"emoji 👍🏽 mix","rrfScore":0.009900990099009901},{"id":"line1\nline2","rrfScore":0.009900990099009901},{"id":"日本語のテキスト","rrfScore":0.00980392156862745}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["İstanbul"],["ünïcödé","ünïcödé","tab\tseparated"],[".leading","tab\tseparated"]],9007199254740992,[{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c"],["ns:key.path"],["HELLO","日本語のテキストab"]],{"$num":"-Infinity"},[2]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["İstanbul"],[".leadingé","line1\nline2","trailing.  padded  "]],{"$num":"NaN"},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["日本語のテキスト","éünïcödé"],["İstanbulHello World","ns:key.path"],[]],{"$undefined":true},[1000000,{"$num":"NaN"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],0.5],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","hello world"]],{"$num":"-Infinity"},[1000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["abc","{name} has {count} items",".leadingline1\nline2"],[]],42,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],3,[42,2147483648]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a..b","straße"],["trailing.","a😀b😀ca","trailing."]],{"$undefined":true},[100]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[10]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} items","emoji 👍🏽 mix"],["key_name-1","HELLO"],[]],0.5,{"$undefined":true}],"ok":[{"id":"key_name-1","rrfScore":0.6666666666666666},{"id":"{name} has {count} items","rrfScore":0.6666666666666666},{"id":"HELLO","rrfScore":0.4},{"id":"emoji 👍🏽 mix","rrfScore":0.4}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["é",".leading","./x/**/*.json"],["line1\nline2","  padded  "]],{"$num":"Infinity"},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["HELLO","a","日本語のテキスト"],["hello","İstanbul","HELLO"],["ab","a:b:cΣΊΣΥΦΟΣ"]],1,{"$undefined":true}],"ok":[{"id":"HELLO","rrfScore":0.75},{"id":"ab","rrfScore":0.5},{"id":"hello","rrfScore":0.5},{"id":"a","rrfScore":0.3333333333333333},{"id":"a:b:cΣΊΣΥΦΟΣ","rrfScore":0.3333333333333333},{"id":"İstanbul","rrfScore":0.3333333333333333},{"id":"日本語のテキスト","rrfScore":0.25}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a:b:ca..b"]],{"$undefined":true},[0.5,1,100]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} itemsHello World"],[":"],[".leading"]]],"ok":[{"id":".leading","rrfScore":0.01639344262295082},{"id":":","rrfScore":0.01639344262295082},{"id":"{name} has {count} itemsHello World","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],2,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["日本語のテキスト"],["","a:b:c","İstanbul"]],100],"ok":[{"id":"","rrfScore":0.009900990099009901},{"id":"日本語のテキスト","rrfScore":0.009900990099009901},{"id":"a:b:c","rrfScore":0.00980392156862745},{"id":"İstanbul","rrfScore":0.009708737864077669}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["src/a/b.tsHELLO"]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["éünïcödé"],[],["a..bkey_name-1","﻿bomHELLO"]],1,{"$undefined":true}],"ok":[{"id":"a..bkey_name-1","rrfScore":0.5},{"id":"éünïcödé","rrfScore":0.5},{"id":"﻿bomHELLO","rrfScore":0.3333333333333333}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["ΣΊΣΥΦΟΣ"],["./x/**/*.json",".leading"],[]],2,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[3,3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["aünïcödé","a😀b😀c","ns:key.path  padded  "],["a😀b😀cHello World",".leading"]],10],"ok":[{"id":"aünïcödé","rrfScore":0.09090909090909091},{"id":"a😀b😀cHello World","rrfScore":0.09090909090909091},{"id":".leading","rrfScore":0.08333333333333333},{"id":"a😀b😀c","rrfScore":0.08333333333333333},{"id":"ns:key.path  padded  ","rrfScore":0.07692307692307693}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"NaN"},[2147483648,1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["{name} has {count} items","tab\tseparated"]],1000,{"$undefined":true}],"ok":[{"id":"{name} has {count} items","rrfScore":0.000999000999000999},{"id":"tab\tseparated","rrfScore":0.000998003992015968}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json","﻿bom"],["straße"]],2147483648,[100,10,1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json","hello world","日本語のテキスト"]],3],"ok":[{"id":"./x/**/*.json","rrfScore":0.25},{"id":"hello world","rrfScore":0.2},{"id":"日本語のテキスト","rrfScore":0.16666666666666666}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],2,[-2.5,-1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c","a..b","{name} has {count} items"]],1000,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$undefined":true},[42]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a.b.c"]],{"$num":"-Infinity"},[0.5,2,3]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["﻿bom","hello"],[],[]],10],"ok":[{"id":"﻿bom","rrfScore":0.09090909090909091},{"id":"hello","rrfScore":0.08333333333333333}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],2147483648,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["src/a/b.ts"],["a","hello"],["a.b.c","key_name-1emoji 👍🏽 mix","  padded  "]],{"$num":"-Infinity"},[42,2147483648]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],2,[2,{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[""]],1,{"$undefined":true}],"ok":[{"id":"","rrfScore":0.5}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a:b:c","tab\tseparatedtab\tseparated","emoji 👍🏽 mix"],["emoji 👍🏽 mix"],[]],{"$undefined":true},[-1,2147483648]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$undefined":true},{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["Hello World"],[]],0,[2,2147483648]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[""],["a.b.cemoji 👍🏽 mix"]],0,[{"$num":"-Infinity"},1,1000000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["abcünïcödé","İstanbul","helloİstanbul"],["HELLO","./x/**/*.json"]],9007199254740992,[-2.5,10]],"ok":[{"id":"HELLO","rrfScore":1.1102230246251565e-15},{"id":"./x/**/*.json","rrfScore":1.1102230246251563e-15},{"id":"helloİstanbul","rrfScore":-2.7755575615628904e-16},{"id":"İstanbul","rrfScore":-2.775557561562891e-16},{"id":"abcünïcödé","rrfScore":-2.7755575615628914e-16}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a:b:c","hello world"],[]],{"$num":"-0"},[{"$num":"Infinity"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  "]],100,[{"$num":"-Infinity"},2147483648]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"-0"}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[":","a"]],0,{"$undefined":true}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],10,[3]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],9007199254740992,[-2.5,0]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["{name} has {count} itemsHello World","hello worldstraße","emoji 👍🏽 mix"],["é"]],42,[1000000,1000,1000000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["emoji 👍🏽 mix  padded  ",":"]],{"$num":"Infinity"},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"Infinity"},[100,1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"-0"},[]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","a.b.c😀","ünïcödétab\tseparated"]],1000000,[100,-2.5]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$num":"-0"},[100,1000000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],{"$undefined":true},[{"$num":"NaN"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["ns:key.path./x/**/*.json","ab","a😀b😀c"]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["","﻿boma","HELLO"],["HELLO"]],100,[9007199254740992]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["emoji 👍🏽 mix","tab\tseparated","日本語のテキスト"]],1,[9007199254740992,{"$num":"NaN"}]],"ok":[{"id":"emoji 👍🏽 mix","rrfScore":{"$num":"NaN"}},{"id":"tab\tseparated","rrfScore":{"$num":"NaN"}},{"id":"日本語のテキスト","rrfScore":{"$num":"NaN"}}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["ünïcödé","straßeabc","a.b.c"],["abc","ns:key.path"]],1,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","line1\nline2","a:b:c"],["😀","😀","﻿bom"]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["hellohello world","é","key_name-1"],["é"]],2,[1000000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","日本語のテキスト"]],-1,[1,{"$num":"-0"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],10,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["straße  padded  "],["hello","﻿bom","hello world"],[]],10,[3,{"$num":"-Infinity"},{"$num":"-Infinity"}]],"ok":[{"id":"straße  padded  ","rrfScore":0.2727272727272727},{"id":"hello","rrfScore":{"$num":"-Infinity"}},{"id":"hello world","rrfScore":{"$num":"-Infinity"}},{"id":"﻿bom","rrfScore":{"$num":"-Infinity"}}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a","tab\tseparated"],[],["hello","emoji 👍🏽 mixa.b.c","straße"]],{"$undefined":true},[1000000,1,3]],"ok":[{"id":"a","rrfScore":16393.44262295082},{"id":"tab\tseparated","rrfScore":16129.032258064517},{"id":"hello","rrfScore":0.04918032786885246},{"id":"emoji 👍🏽 mixa.b.c","rrfScore":0.04838709677419355},{"id":"straße","rrfScore":0.047619047619047616}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[]],{"$num":"-0"},[2147483648,1000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["é"]],{"$undefined":true}],"ok":[{"id":"é","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["emoji 👍🏽 mix"],["a","tab\tseparated","abc"],["ΣΊΣΥΦΟΣa","{name} has {count} items",":"]],{"$undefined":true},[1000]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["İstanbul","trailing.","ΣΊΣΥΦΟΣ"],["﻿bom"],["a:b:c"]],100,[9007199254740992]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  "],["a😀b😀c"],[]],0.5,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json","İstanbul"],[],["a.b.c"]],1,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],1000,{"$undefined":true}],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["a.b.c","a:b:c日本語のテキスト"]],1000,[{"$num":"-Infinity"},1000]],"ok":[{"id":"a.b.c","rrfScore":0.999000999000999},{"id":"a:b:c日本語のテキスト","rrfScore":0.998003992015968}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["key_name-1","İstanbul","{name} has {count} items"],["line1\nline2",":emoji 👍🏽 mix"]],-1,[10,-2.5,9007199254740992]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["./x/**/*.json","a:b:c","emoji 👍🏽 mix日本語のテキスト"],[]],2,[9007199254740992,100]],"ok":[{"id":"./x/**/*.json","rrfScore":3002399751580330.5},{"id":"a:b:c","rrfScore":2251799813685248},{"id":"emoji 👍🏽 mix日本語のテキスト","rrfScore":1801439850948198.5}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["straße"]],42,{"$undefined":true}],"ok":[{"id":"straße","rrfScore":0.023255813953488372}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[],100,[{"$num":"NaN"},{"$num":"NaN"},-2.5]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["Hello World"],["straße","key_name-1"],["emoji 👍🏽 mix","src/a/b.ts","ns:key.path"]],10,[2147483648]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["日本語のテキストİstanbul"]],9007199254740992,{"$undefined":true}],"ok":[{"id":"日本語のテキストİstanbul","rrfScore":1.1102230246251565e-16}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["tab\tseparated","ns:key.path"],[],["tab\tseparated"]],{"$num":"NaN"},[100,9007199254740992]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],9007199254740992,[1,1,{"$num":"Infinity"}]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["key_name-1"],["hello"],[]],{"$num":"-0"},{"$undefined":true}],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["ΣΊΣΥΦΟΣ"]],{"$num":"-0"},[{"$num":"Infinity"}]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],[],["ns:key.pathns:key.path","hello"]],1,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a..b日本語のテキスト","key_name-1","a😀b😀c"],["trailing.",""]],{"$undefined":true},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["ΣΊΣΥΦΟΣtab\tseparated",".leading"],["{name} has {count} items","abcstraße"],["ünïcödéa"]],3,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[],1,[-2.5]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["emoji 👍🏽 mix"]],{"$num":"Infinity"},[{"$num":"NaN"},-2.5]],"ok":[{"id":"emoji 👍🏽 mix","rrfScore":0}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["emoji 👍🏽 mix","😀ab"],["a.b.c","hello world","line1\nline2ab"]],1,[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["  padded  ","a.b.cünïcödé"],["é","日本語のテキスト"]],3,[2,100]],"ok":[{"id":"é","rrfScore":25},{"id":"日本語のテキスト","rrfScore":20},{"id":"  padded  ","rrfScore":0.5},{"id":"a.b.cünïcödé","rrfScore":0.4}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["line1\nline2"]],{"$num":"-Infinity"},[]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["日本語のテキスト"],[],["abc","hello world"]],{"$num":"-Infinity"},[{"$num":"NaN"},10,1000]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["trailing.hello"]],2147483648,[{"$num":"NaN"}]],"ok":[{"id":"trailing.hello","rrfScore":{"$num":"NaN"}}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["hello worldstraße"],[],[":"]],{"$num":"NaN"},[]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["tab\tseparated","{name} has {count} items"]],0],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a..b","key_name-1"]],0,[0,9007199254740992]],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{},"x"],"error":"cosineSimilarity: dimension mismatch (undefined vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[0,"x"],"error":"cosineSimilarity: dimension mismatch (undefined vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},true],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[0,{"a":"b"}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":["x",[]],"error":"cosineSimilarity: dimension mismatch (1 vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[null,[]],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[[],"x"],"error":"cosineSimilarity: dimension mismatch (0 vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},true],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[null,0],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[0,null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[["a",1],{}],"error":"cosineSimilarity: dimension mismatch (2 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[["a",1],null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[true,true],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[null,"x"],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[0,["a",1]],"error":"cosineSimilarity: dimension mismatch (undefined vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},{}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[0,{}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[null,null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[null,["a",1]],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},[]],"error":"cosineSimilarity: dimension mismatch (undefined vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[true,{"a":"b"}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[true,0],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[[],true],"error":"cosineSimilarity: dimension mismatch (0 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[true,{}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":["x",null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[null,{"a":"b"}],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},0],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[0,[]],"error":"cosineSimilarity: dimension mismatch (undefined vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{},true],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[["a",1],{"a":{"b":"c"}}],"error":"cosineSimilarity: dimension mismatch (2 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},["a",1]],"error":"cosineSimilarity: dimension mismatch (undefined vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[0,0],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[[],[]],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[[],{"a":"b"}],"error":"cosineSimilarity: dimension mismatch (0 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},"x"],"error":"cosineSimilarity: dimension mismatch (undefined vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[["a",1],["a",1]],"ok":{"$num":"NaN"},"post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{},["a",1]],"error":"cosineSimilarity: dimension mismatch (undefined vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[[],0],"error":"cosineSimilarity: dimension mismatch (0 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[null,true],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},{"a":{"b":"c"}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[["a",1],"x"],"error":"cosineSimilarity: dimension mismatch (2 vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[[],null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},{"a":"b"}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{},{"a":{"b":"c"}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{"a":{"b":"c"}},[]],"error":"cosineSimilarity: dimension mismatch (undefined vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{},null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[null,{}],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[true,{"a":{"b":"c"}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":["x","x"],"ok":{"$num":"NaN"},"post":true}
+{"fn":"cosineSimilarity","args":[["a",1],{"a":"b"}],"error":"cosineSimilarity: dimension mismatch (2 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x",{}],"error":"cosineSimilarity: dimension mismatch (1 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[["a",1],0],"error":"cosineSimilarity: dimension mismatch (2 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[true,null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[[],["a",1]],"error":"cosineSimilarity: dimension mismatch (0 vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x",{"a":{"b":"c"}}],"error":"cosineSimilarity: dimension mismatch (1 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[true,"x"],"error":"cosineSimilarity: dimension mismatch (undefined vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{},{}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[0,{"a":{"b":"c"}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[0,true],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[["a",1],true],"error":"cosineSimilarity: dimension mismatch (2 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[null,{"a":{"b":"c"}}],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},"x"],"error":"cosineSimilarity: dimension mismatch (undefined vs 1)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},{"a":"b"}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":["x",{"a":"b"}],"error":"cosineSimilarity: dimension mismatch (1 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[[],{}],"error":"cosineSimilarity: dimension mismatch (0 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x",["a",1]],"error":"cosineSimilarity: dimension mismatch (1 vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},["a",1]],"error":"cosineSimilarity: dimension mismatch (undefined vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[["a",1],[]],"error":"cosineSimilarity: dimension mismatch (2 vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{},0],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},{"a":{"b":"c"}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[[],{"a":{"b":"c"}}],"error":"cosineSimilarity: dimension mismatch (0 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},0],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[true,[]],"error":"cosineSimilarity: dimension mismatch (undefined vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[{"a":"b"},{}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{},{"a":"b"}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{},[]],"error":"cosineSimilarity: dimension mismatch (undefined vs 0)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":[true,["a",1]],"error":"cosineSimilarity: dimension mismatch (undefined vs 2)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x",0],"error":"cosineSimilarity: dimension mismatch (1 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x",true],"error":"cosineSimilarity: dimension mismatch (1 vs undefined)","error_type":"Error","post":true}
+{"fn":"cosineSimilarity","args":["x","X"],"ok":{"$num":"NaN"},"post":true}
+{"fn":"cosineSimilarity","args":["X","x"],"ok":{"$num":"NaN"},"post":true}
+{"fn":"encodeEmbedding","args":[null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"encodeEmbedding","args":[{"a":"b"}],"error":"encodeEmbedding: expected 384 dims, got undefined","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[[]],"error":"encodeEmbedding: expected 384 dims, got 0","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[["a",1]],"error":"encodeEmbedding: expected 384 dims, got 2","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[true],"error":"encodeEmbedding: expected 384 dims, got undefined","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[{"a":{"b":"c"}}],"error":"encodeEmbedding: expected 384 dims, got undefined","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":["x"],"error":"encodeEmbedding: expected 384 dims, got 1","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[{}],"error":"encodeEmbedding: expected 384 dims, got undefined","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[0],"error":"encodeEmbedding: expected 384 dims, got undefined","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x"],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[]],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,{"$num":"NaN"}],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[true,1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,1000],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[null,{"$num":"Infinity"}],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":["x",42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,9007199254740992],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":["x",0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,100],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,42],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,1000000],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[true,-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,{"$undefined":true}],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":["x",-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,-2.5],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[[],{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,0.5],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[null,1],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[0,100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],{"$undefined":true}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1]],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,2],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,3],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[0,-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],-2.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},0.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,{"$num":"-0"}],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[0,2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},-1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,-1],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",2147483648],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,2147483648],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],10],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},{"$num":"NaN"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{},1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,10],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],42],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",{"$num":"Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,0],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,1000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":["x",1000000],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},0],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],9007199254740992],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,2],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},{"$num":"-0"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[null,{"$num":"-Infinity"}],"error":"Cannot read properties of null (reading 'byteLength')","error_type":"TypeError","post":true}
+{"fn":"decodeEmbedding","args":[["a",1],1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[true,3],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[0,{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":{"b":"c"}},100],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[[],{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},{"$num":"-Infinity"}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},-7.5],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},0.1],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},0.30000000000000004],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1e+21],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1e-7],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},5e-324],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"a":"b"},1.7976931348623157e+308],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO{name} has {count} items",3],"ok":"HEL","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ",100],"ok":"  padded  ","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",{"$num":"Infinity"}],"ok":"HELLO","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",3],"ok":"HEL","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ab",3],"ok":"ab","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.json",{"$num":"Infinity"}],"ok":"./x/**/*.json","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",100],"ok":"abc","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",1],"ok":"s","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",2147483648],"ok":".leading","post":true}
+{"fn":"truncateToTokenBudget","args":["",1],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",2147483648],"ok":"HELLO","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",100],"ok":"﻿bom","post":true}
+{"fn":"truncateToTokenBudget","args":["ns:key.path",2],"ok":"ns","post":true}
+{"fn":"truncateToTokenBudget","args":["a..b",-2.5],"ok":"a.","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ",42],"ok":"  padded  ","post":true}
+{"fn":"truncateToTokenBudget","args":["hello",2147483648],"ok":"hello","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} itemsHello World",{"$num":"Infinity"}],"ok":"{name} has {count} itemsHello World","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",1],"ok":"a","post":true}
+{"fn":"truncateToTokenBudget","args":["ab",2],"ok":"ab","post":true}
+{"fn":"truncateToTokenBudget","args":["a..b",100],"ok":"a..b","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.json",100],"ok":"./x/**/*.json","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",2147483648],"ok":"abc","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:ca..b",2147483648],"ok":"a:b:ca..b","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":[":",42],"ok":":","post":true}
+{"fn":"truncateToTokenBudget","args":["a..ba.b.c",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",{"$num":"Infinity"}],"ok":"a:b:c","post":true}
+{"fn":"truncateToTokenBudget","args":["a.b.c",100],"ok":"a.b.c","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",10],"ok":"日本語のテキスト","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.",1000000],"ok":"trailing.","post":true}
+{"fn":"truncateToTokenBudget","args":["tab\tseparated",1],"ok":"t","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b😀c",2],"ok":{"$utf16":[97,55357]},"post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",2147483648],"ok":"ΣΊΣΥΦΟΣ","post":true}
+{"fn":"truncateToTokenBudget","args":["",9007199254740992],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿boma.b.c",2],"ok":"﻿b","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2",100],"ok":"line1\nline2","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a..b",1000000],"ok":"a..b","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} items",10],"ok":"{name} has","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",1000],"ok":"😀","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b😀c",42],"ok":"a😀b😀c","post":true}
+{"fn":"truncateToTokenBudget","args":["Hello World",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ab",1000],"ok":"ab","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",3],"ok":".le","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",2],"ok":"he","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",2],"ok":"a:","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",-2.5],"ok":"HEL","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.tsİstanbul",{"$num":"Infinity"}],"ok":"src/a/b.tsİstanbul","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul",9007199254740992],"ok":"İstanbul","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",-2.5],"ok":"emoji 👍🏽 m","post":true}
+{"fn":"truncateToTokenBudget","args":["",1000],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣa😀b😀c",1000000],"ok":"ΣΊΣΥΦΟΣa😀b😀c","post":true}
+{"fn":"truncateToTokenBudget","args":["ns:key.path",2147483648],"ok":"ns:key.path","post":true}
+{"fn":"truncateToTokenBudget","args":["a.b.c",-2.5],"ok":"a.b","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.ts",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a..bhello",-2.5],"ok":"a..bhel","post":true}
+{"fn":"truncateToTokenBudget","args":["ünïcödétab\tseparated",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a.b.c",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",1000000],"ok":"emoji 👍🏽 mix","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.ts",42],"ok":"src/a/b.ts","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",-2.5],"ok":"﻿b","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",{"$num":"Infinity"}],"ok":".leading","post":true}
+{"fn":"truncateToTokenBudget","args":["Hello World",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading.leading",-1],"ok":".leading.leadin","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",1000000],"ok":"日本語のテキスト","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",42],"ok":"😀","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul  padded  ",2],"ok":"İs","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",1],"ok":"H","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.ts",3],"ok":"src","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",10],"ok":"straße","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLOabc",{"$num":"Infinity"}],"ok":"HELLOabc","post":true}
+{"fn":"truncateToTokenBudget","args":["a..b",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",3],"ok":"key","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",42],"ok":"ΣΊΣΥΦΟΣ","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.Hello World",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",100],"ok":"emoji 👍🏽 mix","post":true}
+{"fn":"truncateToTokenBudget","args":[":a😀b😀c",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} items",-1],"ok":"{name} has {count} item","post":true}
+{"fn":"truncateToTokenBudget","args":["a",9007199254740992],"ok":"a","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c😀",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["straße{name} has {count} items",3],"ok":"str","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["tab\tseparated",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b😀c",1],"ok":"a","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2",1],"ok":"l","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",-1],"ok":"ΣΊΣΥΦΟ","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",100],"ok":"hello world","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b😀c",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",10],"ok":"key_name-1","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul😀",100],"ok":"İstanbul😀","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",3],"ok":"hel","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul",100],"ok":"İstanbul","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",-1],"ok":"日本語のテキス","post":true}
+{"fn":"truncateToTokenBudget","args":["tab\tseparated",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",1],"ok":"日","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",2147483648],"ok":"😀","post":true}
+{"fn":"truncateToTokenBudget","args":["Hello Worldline1\nline2",42],"ok":"Hello Worldline1\nline2","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["hello",100],"ok":"hello","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world:",2147483648],"ok":"hello world:","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} items",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",1],"ok":"e","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",-1],"ok":"﻿bo","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",3],"ok":"日本語","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul",42],"ok":"İstanbul","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.json",-1],"ok":"./x/**/*.jso","post":true}
+{"fn":"truncateToTokenBudget","args":["a",10],"ok":"a","post":true}
+{"fn":"truncateToTokenBudget","args":["a..b",{"$num":"Infinity"}],"ok":"a..b","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.src/a/b.ts",-1],"ok":"trailing.src/a/b.t","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul",3],"ok":"İst","post":true}
+{"fn":"truncateToTokenBudget","args":["İstanbul./x/**/*.json",1000000],"ok":"İstanbul./x/**/*.json","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",42],"ok":".leading","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",3],"ok":"abc","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",1],"ok":"Σ","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2",{"$num":"Infinity"}],"ok":"line1\nline2","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",-2.5],"ok":".leadi","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} items",9007199254740992],"ok":"{name} has {count} items","post":true}
+{"fn":"truncateToTokenBudget","args":["ünïcödé",3],"ok":"ünï","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",42],"ok":"a:b:c","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト",{"$num":"Infinity"}],"ok":"日本語のテキスト","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b😀c",3],"ok":"a😀","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ",1000000],"ok":"  padded  ","post":true}
+{"fn":"truncateToTokenBudget","args":["  padded  ünïcödé",10],"ok":"  padded  ","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",1000000],"ok":"abc","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["{name} has {count} items",2],"ok":"{n","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2trailing.",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":[".leadingİstanbul",3],"ok":".le","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",2],"ok":".l","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",42],"ok":"emoji 👍🏽 mix","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.jsontab\tseparated",1],"ok":".","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",2],"ok":"ΣΊ","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキスト日本語のテキスト",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a..bhello world",42],"ok":"a..bhello world","post":true}
+{"fn":"truncateToTokenBudget","args":["hello",1],"ok":"h","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLOab",9007199254740992],"ok":"HELLOab","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2",1000],"ok":"line1\nline2","post":true}
+{"fn":"truncateToTokenBudget","args":["",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["tab\tseparated",100],"ok":"tab\tseparated","post":true}
+{"fn":"truncateToTokenBudget","args":["hello",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",1000000],"ok":"hello world","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",10],"ok":".leading","post":true}
+{"fn":"truncateToTokenBudget","args":[":",100],"ok":":","post":true}
+{"fn":"truncateToTokenBudget","args":["Hello World",2147483648],"ok":"Hello World","post":true}
+{"fn":"truncateToTokenBudget","args":[".leading",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2  padded  ",1000],"ok":"line1\nline2  padded  ","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c日本語のテキスト",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",1000000],"ok":"HELLO","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.json",42],"ok":"./x/**/*.json","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",1],"ok":"h","post":true}
+{"fn":"truncateToTokenBudget","args":[":",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["😀line1\nline2",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ab",-2.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mix",2147483648],"ok":"emoji 👍🏽 mix","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",1000],"ok":"HELLO","post":true}
+{"fn":"truncateToTokenBudget","args":["😀",10],"ok":"😀","post":true}
+{"fn":"truncateToTokenBudget","args":["﻿bom",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["straße",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.ts",2],"ok":"sr","post":true}
+{"fn":"truncateToTokenBudget","args":["a..bHello World",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ünïcödé",1000],"ok":"ünïcödé","post":true}
+{"fn":"truncateToTokenBudget","args":["./x/**/*.json",3],"ok":"./x","post":true}
+{"fn":"truncateToTokenBudget","args":["HELLO",10],"ok":"HELLO","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["é",2147483648],"ok":"é","post":true}
+{"fn":"truncateToTokenBudget","args":["ünïcödé",-2.5],"ok":"ünïcö","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.tstrailing.",-2.5],"ok":"src/a/b.tstrailin","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:cünïcödé",{"$num":"-Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["Hello Worlda:b:c",1000000],"ok":"Hello Worlda:b:c","post":true}
+{"fn":"truncateToTokenBudget","args":["src/a/b.tsa:b:c",10],"ok":"src/a/b.ts","post":true}
+{"fn":"truncateToTokenBudget","args":["a",100],"ok":"a","post":true}
+{"fn":"truncateToTokenBudget","args":["hello world",42],"ok":"hello world","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",-1],"ok":"key_name-","post":true}
+{"fn":"truncateToTokenBudget","args":["a:b:c",0],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["line1\nline2",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["é",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["",{"$num":"Infinity"}],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["trailing.",-1],"ok":"trailing","post":true}
+{"fn":"truncateToTokenBudget","args":["emoji 👍🏽 mixİstanbul",-2.5],"ok":"emoji 👍🏽 mixİstanb","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語のテキストa",3],"ok":"日本語","post":true}
+{"fn":"truncateToTokenBudget","args":["a.b.c",9007199254740992],"ok":"a.b.c","post":true}
+{"fn":"truncateToTokenBudget","args":["é.leading",9007199254740992],"ok":"é.leading","post":true}
+{"fn":"truncateToTokenBudget","args":["héllo wörld",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["👍🏽 thumbs",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["日本語",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["é",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ılık ırmak",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["👨‍👩‍👧 family",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a b",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["ΣΊΣΥΦΟΣ",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a😀b",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a²b x½ y①",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["aⅠb Ⅻ",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["a𐐀b 𝐀bc",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["कि ٣٤",0.5],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",-7.5],"ok":"key","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",0.1],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",0.30000000000000004],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",1e+21],"ok":"key_name-1","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",1e-7],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",5e-324],"ok":"","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",1.7976931348623157e+308],"ok":"key_name-1","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",9007199254740992],"ok":"key_name-1","post":true}
+{"fn":"truncateToTokenBudget","args":["key_name-1",{"$num":"-0"}],"ok":"","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a","b","c"]]],"ok":[{"id":"a","rrfScore":0.01639344262295082},{"id":"b","rrfScore":0.016129032258064516},{"id":"c","rrfScore":0.015873015873015872}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["x","shared"],["shared","y"]]],"ok":[{"id":"shared","rrfScore":0.03252247488101534},{"id":"x","rrfScore":0.01639344262295082},{"id":"y","rrfScore":0.016129032258064516}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a","b"]],10],"ok":[{"id":"a","rrfScore":0.09090909090909091},{"id":"b","rrfScore":0.08333333333333333}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a","b"]],100],"ok":[{"id":"a","rrfScore":0.009900990099009901},{"id":"b","rrfScore":0.00980392156862745}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],["only"]]],"ok":[{"id":"only","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[[],[]]],"ok":[],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a"],["b"]],60,[2,1]],"ok":[{"id":"a","rrfScore":0.03278688524590164},{"id":"b","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"reciprocalRankFusion","args":[[["a"],["b"]],60,[1]],"error":"reciprocalRankFusion: weights length must match rankings length","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["a"]],0],"error":"reciprocalRankFusion: k must be > 0","error_type":"Error","post":true}
+{"fn":"reciprocalRankFusion","args":[[["z"],["a"]]],"ok":[{"id":"a","rrfScore":0.01639344262295082},{"id":"z","rrfScore":0.01639344262295082}],"post":true}
+{"fn":"cosineSimilarity","args":[{"$typed":{"kind":"Float32Array","values":[1,0,0]}},{"$typed":{"kind":"Float32Array","values":[2,0,0]}}],"ok":1,"post":true}
+{"fn":"cosineSimilarity","args":[{"$typed":{"kind":"Float32Array","values":[1,0,0]}},{"$typed":{"kind":"Float32Array","values":[0,1,0]}}],"ok":0,"post":true}
+{"fn":"cosineSimilarity","args":[{"$typed":{"kind":"Float32Array","values":[0,0,0]}},{"$typed":{"kind":"Float32Array","values":[0,0,0,0]}}],"error":"cosineSimilarity: dimension mismatch (3 vs 4)","error_type":"Error","post":true}
+{"fn":"encodeEmbedding","args":[{"$typed":{"kind":"Float32Array","values":[0,0.0026041667442768812,0.0052083334885537624,0.0078125,0.010416666977107525,0.013020833022892475,0.015625,0.01822916604578495,0.02083333395421505,0.0234375,0.02604166604578495,0.02864583395421505,0.03125,0.0338541679084301,0.0364583320915699,0.0390625,0.0416666679084301,0.0442708320915699,0.046875,0.0494791679084301,0.0520833320915699,0.0546875,0.0572916679084301,0.0598958320915699,0.0625,0.0651041641831398,0.0677083358168602,0.0703125,0.0729166641831398,0.0755208358168602,0.078125,0.0807291641831398,0.0833333358168602,0.0859375,0.0885416641831398,0.0911458358168602,0.09375,0.0963541641831398,0.0989583358168602,0.1015625,0.1041666641831398,0.1067708358168602,0.109375,0.1119791641831398,0.1145833358168602,0.1171875,0.1197916641831398,0.1223958358168602,0.125,0.1276041716337204,0.1302083283662796,0.1328125,0.1354166716337204,0.1380208283662796,0.140625,0.1432291716337204,0.1458333283662796,0.1484375,0.1510416716337204,0.1536458283662796,0.15625,0.1588541716337204,0.1614583283662796,0.1640625,0.1666666716337204,0.1692708283662796,0.171875,0.1744791716337204,0.1770833283662796,0.1796875,0.1822916716337204,0.1848958283662796,0.1875,0.1901041716337204,0.1927083283662796,0.1953125,0.1979166716337204,0.2005208283662796,0.203125,0.2057291716337204,0.2083333283662796,0.2109375,0.2135416716337204,0.2161458283662796,0.21875,0.2213541716337204,0.2239583283662796,0.2265625,0.2291666716337204,0.2317708283662796,0.234375,0.2369791716337204,0.2395833283662796,0.2421875,0.2447916716337204,0.2473958283662796,0.25,0.2526041567325592,0.2552083432674408,0.2578125,0.2604166567325592,0.2630208432674408,0.265625,0.2682291567325592,0.2708333432674408,0.2734375,0.2760416567325592,0.2786458432674408,0.28125,0.2838541567325592,0.2864583432674408,0.2890625,0.2916666567325592,0.2942708432674408,0.296875,0.2994791567325592,0.3020833432674408,0.3046875,0.3072916567325592,0.3098958432674408,0.3125,0.3151041567325592,0.3177083432674408,0.3203125,0.3229166567325592,0.3255208432674408,0.328125,0.3307291567325592,0.3333333432674408,0.3359375,0.3385416567325592,0.3411458432674408,0.34375,0.3463541567325592,0.3489583432674408,0.3515625,0.3541666567325592,0.3567708432674408,0.359375,0.3619791567325592,0.3645833432674408,0.3671875,0.3697916567325592,0.3723958432674408,0.375,0.3776041567325592,0.3802083432674408,0.3828125,0.3854166567325592,0.3880208432674408,0.390625,0.3932291567325592,0.3958333432674408,0.3984375,0.4010416567325592,0.4036458432674408,0.40625,0.4088541567325592,0.4114583432674408,0.4140625,0.4166666567325592,0.4192708432674408,0.421875,0.4244791567325592,0.4270833432674408,0.4296875,0.4322916567325592,0.4348958432674408,0.4375,0.4401041567325592,0.4427083432674408,0.4453125,0.4479166567325592,0.4505208432674408,0.453125,0.4557291567325592,0.4583333432674408,0.4609375,0.4635416567325592,0.4661458432674408,0.46875,0.4713541567325592,0.4739583432674408,0.4765625,0.4791666567325592,0.4817708432674408,0.484375,0.4869791567325592,0.4895833432674408,0.4921875,0.4947916567325592,0.4973958432674408,0.5,0.5026041865348816,0.5052083134651184,0.5078125,0.5104166865348816,0.5130208134651184,0.515625,0.5182291865348816,0.5208333134651184,0.5234375,0.5260416865348816,0.5286458134651184,0.53125,0.5338541865348816,0.5364583134651184,0.5390625,0.5416666865348816,0.5442708134651184,0.546875,0.5494791865348816,0.5520833134651184,0.5546875,0.5572916865348816,0.5598958134651184,0.5625,0.5651041865348816,0.5677083134651184,0.5703125,0.5729166865348816,0.5755208134651184,0.578125,0.5807291865348816,0.5833333134651184,0.5859375,0.5885416865348816,0.5911458134651184,0.59375,0.5963541865348816,0.5989583134651184,0.6015625,0.6041666865348816,0.6067708134651184,0.609375,0.6119791865348816,0.6145833134651184,0.6171875,0.6197916865348816,0.6223958134651184,0.625,0.6276041865348816,0.6302083134651184,0.6328125,0.6354166865348816,0.6380208134651184,0.640625,0.6432291865348816,0.6458333134651184,0.6484375,0.6510416865348816,0.6536458134651184,0.65625,0.6588541865348816,0.6614583134651184,0.6640625,0.6666666865348816,0.6692708134651184,0.671875,0.6744791865348816,0.6770833134651184,0.6796875,0.6822916865348816,0.6848958134651184,0.6875,0.6901041865348816,0.6927083134651184,0.6953125,0.6979166865348816,0.7005208134651184,0.703125,0.7057291865348816,0.7083333134651184,0.7109375,0.7135416865348816,0.7161458134651184,0.71875,0.7213541865348816,0.7239583134651184,0.7265625,0.7291666865348816,0.7317708134651184,0.734375,0.7369791865348816,0.7395833134651184,0.7421875,0.7447916865348816,0.7473958134651184,0.75,0.7526041865348816,0.7552083134651184,0.7578125,0.7604166865348816,0.7630208134651184,0.765625,0.7682291865348816,0.7708333134651184,0.7734375,0.7760416865348816,0.7786458134651184,0.78125,0.7838541865348816,0.7864583134651184,0.7890625,0.7916666865348816,0.7942708134651184,0.796875,0.7994791865348816,0.8020833134651184,0.8046875,0.8072916865348816,0.8098958134651184,0.8125,0.8151041865348816,0.8177083134651184,0.8203125,0.8229166865348816,0.8255208134651184,0.828125,0.8307291865348816,0.8333333134651184,0.8359375,0.8385416865348816,0.8411458134651184,0.84375,0.8463541865348816,0.8489583134651184,0.8515625,0.8541666865348816,0.8567708134651184,0.859375,0.8619791865348816,0.8645833134651184,0.8671875,0.8697916865348816,0.8723958134651184,0.875,0.8776041865348816,0.8802083134651184,0.8828125,0.8854166865348816,0.8880208134651184,0.890625,0.8932291865348816,0.8958333134651184,0.8984375,0.9010416865348816,0.9036458134651184,0.90625,0.9088541865348816,0.9114583134651184,0.9140625,0.9166666865348816,0.9192708134651184,0.921875,0.9244791865348816,0.9270833134651184,0.9296875,0.9322916865348816,0.9348958134651184,0.9375,0.9401041865348816,0.9427083134651184,0.9453125,0.9479166865348816,0.9505208134651184,0.953125,0.9557291865348816,0.9583333134651184,0.9609375,0.9635416865348816,0.9661458134651184,0.96875,0.9713541865348816,0.9739583134651184,0.9765625,0.9791666865348816,0.9817708134651184,0.984375,0.9869791865348816,0.9895833134651184,0.9921875,0.9947916865348816,0.9973958134651184]}}],"ok":{"$buffer":[0,0,0,0,171,170,42,59,171,170,170,59,0,0,0,60,171,170,42,60,85,85,85,60,0,0,128,60,85,85,149,60,171,170,170,60,0,0,192,60,85,85,213,60,171,170,234,60,0,0,0,61,171,170,10,61,85,85,21,61,0,0,32,61,171,170,42,61,85,85,53,61,0,0,64,61,171,170,74,61,85,85,85,61,0,0,96,61,171,170,106,61,85,85,117,61,0,0,128,61,85,85,133,61,171,170,138,61,0,0,144,61,85,85,149,61,171,170,154,61,0,0,160,61,85,85,165,61,171,170,170,61,0,0,176,61,85,85,181,61,171,170,186,61,0,0,192,61,85,85,197,61,171,170,202,61,0,0,208,61,85,85,213,61,171,170,218,61,0,0,224,61,85,85,229,61,171,170,234,61,0,0,240,61,85,85,245,61,171,170,250,61,0,0,0,62,171,170,2,62,85,85,5,62,0,0,8,62,171,170,10,62,85,85,13,62,0,0,16,62,171,170,18,62,85,85,21,62,0,0,24,62,171,170,26,62,85,85,29,62,0,0,32,62,171,170,34,62,85,85,37,62,0,0,40,62,171,170,42,62,85,85,45,62,0,0,48,62,171,170,50,62,85,85,53,62,0,0,56,62,171,170,58,62,85,85,61,62,0,0,64,62,171,170,66,62,85,85,69,62,0,0,72,62,171,170,74,62,85,85,77,62,0,0,80,62,171,170,82,62,85,85,85,62,0,0,88,62,171,170,90,62,85,85,93,62,0,0,96,62,171,170,98,62,85,85,101,62,0,0,104,62,171,170,106,62,85,85,109,62,0,0,112,62,171,170,114,62,85,85,117,62,0,0,120,62,171,170,122,62,85,85,125,62,0,0,128,62,85,85,129,62,171,170,130,62,0,0,132,62,85,85,133,62,171,170,134,62,0,0,136,62,85,85,137,62,171,170,138,62,0,0,140,62,85,85,141,62,171,170,142,62,0,0,144,62,85,85,145,62,171,170,146,62,0,0,148,62,85,85,149,62,171,170,150,62,0,0,152,62,85,85,153,62,171,170,154,62,0,0,156,62,85,85,157,62,171,170,158,62,0,0,160,62,85,85,161,62,171,170,162,62,0,0,164,62,85,85,165,62,171,170,166,62,0,0,168,62,85,85,169,62,171,170,170,62,0,0,172,62,85,85,173,62,171,170,174,62,0,0,176,62,85,85,177,62,171,170,178,62,0,0,180,62,85,85,181,62,171,170,182,62,0,0,184,62,85,85,185,62,171,170,186,62,0,0,188,62,85,85,189,62,171,170,190,62,0,0,192,62,85,85,193,62,171,170,194,62,0,0,196,62,85,85,197,62,171,170,198,62,0,0,200,62,85,85,201,62,171,170,202,62,0,0,204,62,85,85,205,62,171,170,206,62,0,0,208,62,85,85,209,62,171,170,210,62,0,0,212,62,85,85,213,62,171,170,214,62,0,0,216,62,85,85,217,62,171,170,218,62,0,0,220,62,85,85,221,62,171,170,222,62,0,0,224,62,85,85,225,62,171,170,226,62,0,0,228,62,85,85,229,62,171,170,230,62,0,0,232,62,85,85,233,62,171,170,234,62,0,0,236,62,85,85,237,62,171,170,238,62,0,0,240,62,85,85,241,62,171,170,242,62,0,0,244,62,85,85,245,62,171,170,246,62,0,0,248,62,85,85,249,62,171,170,250,62,0,0,252,62,85,85,253,62,171,170,254,62,0,0,0,63,171,170,0,63,85,85,1,63,0,0,2,63,171,170,2,63,85,85,3,63,0,0,4,63,171,170,4,63,85,85,5,63,0,0,6,63,171,170,6,63,85,85,7,63,0,0,8,63,171,170,8,63,85,85,9,63,0,0,10,63,171,170,10,63,85,85,11,63,0,0,12,63,171,170,12,63,85,85,13,63,0,0,14,63,171,170,14,63,85,85,15,63,0,0,16,63,171,170,16,63,85,85,17,63,0,0,18,63,171,170,18,63,85,85,19,63,0,0,20,63,171,170,20,63,85,85,21,63,0,0,22,63,171,170,22,63,85,85,23,63,0,0,24,63,171,170,24,63,85,85,25,63,0,0,26,63,171,170,26,63,85,85,27,63,0,0,28,63,171,170,28,63,85,85,29,63,0,0,30,63,171,170,30,63,85,85,31,63,0,0,32,63,171,170,32,63,85,85,33,63,0,0,34,63,171,170,34,63,85,85,35,63,0,0,36,63,171,170,36,63,85,85,37,63,0,0,38,63,171,170,38,63,85,85,39,63,0,0,40,63,171,170,40,63,85,85,41,63,0,0,42,63,171,170,42,63,85,85,43,63,0,0,44,63,171,170,44,63,85,85,45,63,0,0,46,63,171,170,46,63,85,85,47,63,0,0,48,63,171,170,48,63,85,85,49,63,0,0,50,63,171,170,50,63,85,85,51,63,0,0,52,63,171,170,52,63,85,85,53,63,0,0,54,63,171,170,54,63,85,85,55,63,0,0,56,63,171,170,56,63,85,85,57,63,0,0,58,63,171,170,58,63,85,85,59,63,0,0,60,63,171,170,60,63,85,85,61,63,0,0,62,63,171,170,62,63,85,85,63,63,0,0,64,63,171,170,64,63,85,85,65,63,0,0,66,63,171,170,66,63,85,85,67,63,0,0,68,63,171,170,68,63,85,85,69,63,0,0,70,63,171,170,70,63,85,85,71,63,0,0,72,63,171,170,72,63,85,85,73,63,0,0,74,63,171,170,74,63,85,85,75,63,0,0,76,63,171,170,76,63,85,85,77,63,0,0,78,63,171,170,78,63,85,85,79,63,0,0,80,63,171,170,80,63,85,85,81,63,0,0,82,63,171,170,82,63,85,85,83,63,0,0,84,63,171,170,84,63,85,85,85,63,0,0,86,63,171,170,86,63,85,85,87,63,0,0,88,63,171,170,88,63,85,85,89,63,0,0,90,63,171,170,90,63,85,85,91,63,0,0,92,63,171,170,92,63,85,85,93,63,0,0,94,63,171,170,94,63,85,85,95,63,0,0,96,63,171,170,96,63,85,85,97,63,0,0,98,63,171,170,98,63,85,85,99,63,0,0,100,63,171,170,100,63,85,85,101,63,0,0,102,63,171,170,102,63,85,85,103,63,0,0,104,63,171,170,104,63,85,85,105,63,0,0,106,63,171,170,106,63,85,85,107,63,0,0,108,63,171,170,108,63,85,85,109,63,0,0,110,63,171,170,110,63,85,85,111,63,0,0,112,63,171,170,112,63,85,85,113,63,0,0,114,63,171,170,114,63,85,85,115,63,0,0,116,63,171,170,116,63,85,85,117,63,0,0,118,63,171,170,118,63,85,85,119,63,0,0,120,63,171,170,120,63,85,85,121,63,0,0,122,63,171,170,122,63,85,85,123,63,0,0,124,63,171,170,124,63,85,85,125,63,0,0,126,63,171,170,126,63,85,85,127,63]},"post":true}
+{"fn":"decodeEmbedding","args":[{"$buffer":[0,0,0,0,171,170,42,59,171,170,170,59,0,0,0,60,171,170,42,60,85,85,85,60,0,0,128,60,85,85,149,60,171,170,170,60,0,0,192,60,85,85,213,60,171,170,234,60,0,0,0,61,171,170,10,61,85,85,21,61,0,0,32,61,171,170,42,61,85,85,53,61,0,0,64,61,171,170,74,61,85,85,85,61,0,0,96,61,171,170,106,61,85,85,117,61,0,0,128,61,85,85,133,61,171,170,138,61,0,0,144,61,85,85,149,61,171,170,154,61,0,0,160,61,85,85,165,61,171,170,170,61,0,0,176,61,85,85,181,61,171,170,186,61,0,0,192,61,85,85,197,61,171,170,202,61,0,0,208,61,85,85,213,61,171,170,218,61,0,0,224,61,85,85,229,61,171,170,234,61,0,0,240,61,85,85,245,61,171,170,250,61,0,0,0,62,171,170,2,62,85,85,5,62,0,0,8,62,171,170,10,62,85,85,13,62,0,0,16,62,171,170,18,62,85,85,21,62,0,0,24,62,171,170,26,62,85,85,29,62,0,0,32,62,171,170,34,62,85,85,37,62,0,0,40,62,171,170,42,62,85,85,45,62,0,0,48,62,171,170,50,62,85,85,53,62,0,0,56,62,171,170,58,62,85,85,61,62,0,0,64,62,171,170,66,62,85,85,69,62,0,0,72,62,171,170,74,62,85,85,77,62,0,0,80,62,171,170,82,62,85,85,85,62,0,0,88,62,171,170,90,62,85,85,93,62,0,0,96,62,171,170,98,62,85,85,101,62,0,0,104,62,171,170,106,62,85,85,109,62,0,0,112,62,171,170,114,62,85,85,117,62,0,0,120,62,171,170,122,62,85,85,125,62,0,0,128,62,85,85,129,62,171,170,130,62,0,0,132,62,85,85,133,62,171,170,134,62,0,0,136,62,85,85,137,62,171,170,138,62,0,0,140,62,85,85,141,62,171,170,142,62,0,0,144,62,85,85,145,62,171,170,146,62,0,0,148,62,85,85,149,62,171,170,150,62,0,0,152,62,85,85,153,62,171,170,154,62,0,0,156,62,85,85,157,62,171,170,158,62,0,0,160,62,85,85,161,62,171,170,162,62,0,0,164,62,85,85,165,62,171,170,166,62,0,0,168,62,85,85,169,62,171,170,170,62,0,0,172,62,85,85,173,62,171,170,174,62,0,0,176,62,85,85,177,62,171,170,178,62,0,0,180,62,85,85,181,62,171,170,182,62,0,0,184,62,85,85,185,62,171,170,186,62,0,0,188,62,85,85,189,62,171,170,190,62,0,0,192,62,85,85,193,62,171,170,194,62,0,0,196,62,85,85,197,62,171,170,198,62,0,0,200,62,85,85,201,62,171,170,202,62,0,0,204,62,85,85,205,62,171,170,206,62,0,0,208,62,85,85,209,62,171,170,210,62,0,0,212,62,85,85,213,62,171,170,214,62,0,0,216,62,85,85,217,62,171,170,218,62,0,0,220,62,85,85,221,62,171,170,222,62,0,0,224,62,85,85,225,62,171,170,226,62,0,0,228,62,85,85,229,62,171,170,230,62,0,0,232,62,85,85,233,62,171,170,234,62,0,0,236,62,85,85,237,62,171,170,238,62,0,0,240,62,85,85,241,62,171,170,242,62,0,0,244,62,85,85,245,62,171,170,246,62,0,0,248,62,85,85,249,62,171,170,250,62,0,0,252,62,85,85,253,62,171,170,254,62,0,0,0,63,171,170,0,63,85,85,1,63,0,0,2,63,171,170,2,63,85,85,3,63,0,0,4,63,171,170,4,63,85,85,5,63,0,0,6,63,171,170,6,63,85,85,7,63,0,0,8,63,171,170,8,63,85,85,9,63,0,0,10,63,171,170,10,63,85,85,11,63,0,0,12,63,171,170,12,63,85,85,13,63,0,0,14,63,171,170,14,63,85,85,15,63,0,0,16,63,171,170,16,63,85,85,17,63,0,0,18,63,171,170,18,63,85,85,19,63,0,0,20,63,171,170,20,63,85,85,21,63,0,0,22,63,171,170,22,63,85,85,23,63,0,0,24,63,171,170,24,63,85,85,25,63,0,0,26,63,171,170,26,63,85,85,27,63,0,0,28,63,171,170,28,63,85,85,29,63,0,0,30,63,171,170,30,63,85,85,31,63,0,0,32,63,171,170,32,63,85,85,33,63,0,0,34,63,171,170,34,63,85,85,35,63,0,0,36,63,171,170,36,63,85,85,37,63,0,0,38,63,171,170,38,63,85,85,39,63,0,0,40,63,171,170,40,63,85,85,41,63,0,0,42,63,171,170,42,63,85,85,43,63,0,0,44,63,171,170,44,63,85,85,45,63,0,0,46,63,171,170,46,63,85,85,47,63,0,0,48,63,171,170,48,63,85,85,49,63,0,0,50,63,171,170,50,63,85,85,51,63,0,0,52,63,171,170,52,63,85,85,53,63,0,0,54,63,171,170,54,63,85,85,55,63,0,0,56,63,171,170,56,63,85,85,57,63,0,0,58,63,171,170,58,63,85,85,59,63,0,0,60,63,171,170,60,63,85,85,61,63,0,0,62,63,171,170,62,63,85,85,63,63,0,0,64,63,171,170,64,63,85,85,65,63,0,0,66,63,171,170,66,63,85,85,67,63,0,0,68,63,171,170,68,63,85,85,69,63,0,0,70,63,171,170,70,63,85,85,71,63,0,0,72,63,171,170,72,63,85,85,73,63,0,0,74,63,171,170,74,63,85,85,75,63,0,0,76,63,171,170,76,63,85,85,77,63,0,0,78,63,171,170,78,63,85,85,79,63,0,0,80,63,171,170,80,63,85,85,81,63,0,0,82,63,171,170,82,63,85,85,83,63,0,0,84,63,171,170,84,63,85,85,85,63,0,0,86,63,171,170,86,63,85,85,87,63,0,0,88,63,171,170,88,63,85,85,89,63,0,0,90,63,171,170,90,63,85,85,91,63,0,0,92,63,171,170,92,63,85,85,93,63,0,0,94,63,171,170,94,63,85,85,95,63,0,0,96,63,171,170,96,63,85,85,97,63,0,0,98,63,171,170,98,63,85,85,99,63,0,0,100,63,171,170,100,63,85,85,101,63,0,0,102,63,171,170,102,63,85,85,103,63,0,0,104,63,171,170,104,63,85,85,105,63,0,0,106,63,171,170,106,63,85,85,107,63,0,0,108,63,171,170,108,63,85,85,109,63,0,0,110,63,171,170,110,63,85,85,111,63,0,0,112,63,171,170,112,63,85,85,113,63,0,0,114,63,171,170,114,63,85,85,115,63,0,0,116,63,171,170,116,63,85,85,117,63,0,0,118,63,171,170,118,63,85,85,119,63,0,0,120,63,171,170,120,63,85,85,121,63,0,0,122,63,171,170,122,63,85,85,123,63,0,0,124,63,171,170,124,63,85,85,125,63,0,0,126,63,171,170,126,63,85,85,127,63]}],"ok":{"$typed":{"kind":"Float32Array","values":[0,0.0026041667442768812,0.0052083334885537624,0.0078125,0.010416666977107525,0.013020833022892475,0.015625,0.01822916604578495,0.02083333395421505,0.0234375,0.02604166604578495,0.02864583395421505,0.03125,0.0338541679084301,0.0364583320915699,0.0390625,0.0416666679084301,0.0442708320915699,0.046875,0.0494791679084301,0.0520833320915699,0.0546875,0.0572916679084301,0.0598958320915699,0.0625,0.0651041641831398,0.0677083358168602,0.0703125,0.0729166641831398,0.0755208358168602,0.078125,0.0807291641831398,0.0833333358168602,0.0859375,0.0885416641831398,0.0911458358168602,0.09375,0.0963541641831398,0.0989583358168602,0.1015625,0.1041666641831398,0.1067708358168602,0.109375,0.1119791641831398,0.1145833358168602,0.1171875,0.1197916641831398,0.1223958358168602,0.125,0.1276041716337204,0.1302083283662796,0.1328125,0.1354166716337204,0.1380208283662796,0.140625,0.1432291716337204,0.1458333283662796,0.1484375,0.1510416716337204,0.1536458283662796,0.15625,0.1588541716337204,0.1614583283662796,0.1640625,0.1666666716337204,0.1692708283662796,0.171875,0.1744791716337204,0.1770833283662796,0.1796875,0.1822916716337204,0.1848958283662796,0.1875,0.1901041716337204,0.1927083283662796,0.1953125,0.1979166716337204,0.2005208283662796,0.203125,0.2057291716337204,0.2083333283662796,0.2109375,0.2135416716337204,0.2161458283662796,0.21875,0.2213541716337204,0.2239583283662796,0.2265625,0.2291666716337204,0.2317708283662796,0.234375,0.2369791716337204,0.2395833283662796,0.2421875,0.2447916716337204,0.2473958283662796,0.25,0.2526041567325592,0.2552083432674408,0.2578125,0.2604166567325592,0.2630208432674408,0.265625,0.2682291567325592,0.2708333432674408,0.2734375,0.2760416567325592,0.2786458432674408,0.28125,0.2838541567325592,0.2864583432674408,0.2890625,0.2916666567325592,0.2942708432674408,0.296875,0.2994791567325592,0.3020833432674408,0.3046875,0.3072916567325592,0.3098958432674408,0.3125,0.3151041567325592,0.3177083432674408,0.3203125,0.3229166567325592,0.3255208432674408,0.328125,0.3307291567325592,0.3333333432674408,0.3359375,0.3385416567325592,0.3411458432674408,0.34375,0.3463541567325592,0.3489583432674408,0.3515625,0.3541666567325592,0.3567708432674408,0.359375,0.3619791567325592,0.3645833432674408,0.3671875,0.3697916567325592,0.3723958432674408,0.375,0.3776041567325592,0.3802083432674408,0.3828125,0.3854166567325592,0.3880208432674408,0.390625,0.3932291567325592,0.3958333432674408,0.3984375,0.4010416567325592,0.4036458432674408,0.40625,0.4088541567325592,0.4114583432674408,0.4140625,0.4166666567325592,0.4192708432674408,0.421875,0.4244791567325592,0.4270833432674408,0.4296875,0.4322916567325592,0.4348958432674408,0.4375,0.4401041567325592,0.4427083432674408,0.4453125,0.4479166567325592,0.4505208432674408,0.453125,0.4557291567325592,0.4583333432674408,0.4609375,0.4635416567325592,0.4661458432674408,0.46875,0.4713541567325592,0.4739583432674408,0.4765625,0.4791666567325592,0.4817708432674408,0.484375,0.4869791567325592,0.4895833432674408,0.4921875,0.4947916567325592,0.4973958432674408,0.5,0.5026041865348816,0.5052083134651184,0.5078125,0.5104166865348816,0.5130208134651184,0.515625,0.5182291865348816,0.5208333134651184,0.5234375,0.5260416865348816,0.5286458134651184,0.53125,0.5338541865348816,0.5364583134651184,0.5390625,0.5416666865348816,0.5442708134651184,0.546875,0.5494791865348816,0.5520833134651184,0.5546875,0.5572916865348816,0.5598958134651184,0.5625,0.5651041865348816,0.5677083134651184,0.5703125,0.5729166865348816,0.5755208134651184,0.578125,0.5807291865348816,0.5833333134651184,0.5859375,0.5885416865348816,0.5911458134651184,0.59375,0.5963541865348816,0.5989583134651184,0.6015625,0.6041666865348816,0.6067708134651184,0.609375,0.6119791865348816,0.6145833134651184,0.6171875,0.6197916865348816,0.6223958134651184,0.625,0.6276041865348816,0.6302083134651184,0.6328125,0.6354166865348816,0.6380208134651184,0.640625,0.6432291865348816,0.6458333134651184,0.6484375,0.6510416865348816,0.6536458134651184,0.65625,0.6588541865348816,0.6614583134651184,0.6640625,0.6666666865348816,0.6692708134651184,0.671875,0.6744791865348816,0.6770833134651184,0.6796875,0.6822916865348816,0.6848958134651184,0.6875,0.6901041865348816,0.6927083134651184,0.6953125,0.6979166865348816,0.7005208134651184,0.703125,0.7057291865348816,0.7083333134651184,0.7109375,0.7135416865348816,0.7161458134651184,0.71875,0.7213541865348816,0.7239583134651184,0.7265625,0.7291666865348816,0.7317708134651184,0.734375,0.7369791865348816,0.7395833134651184,0.7421875,0.7447916865348816,0.7473958134651184,0.75,0.7526041865348816,0.7552083134651184,0.7578125,0.7604166865348816,0.7630208134651184,0.765625,0.7682291865348816,0.7708333134651184,0.7734375,0.7760416865348816,0.7786458134651184,0.78125,0.7838541865348816,0.7864583134651184,0.7890625,0.7916666865348816,0.7942708134651184,0.796875,0.7994791865348816,0.8020833134651184,0.8046875,0.8072916865348816,0.8098958134651184,0.8125,0.8151041865348816,0.8177083134651184,0.8203125,0.8229166865348816,0.8255208134651184,0.828125,0.8307291865348816,0.8333333134651184,0.8359375,0.8385416865348816,0.8411458134651184,0.84375,0.8463541865348816,0.8489583134651184,0.8515625,0.8541666865348816,0.8567708134651184,0.859375,0.8619791865348816,0.8645833134651184,0.8671875,0.8697916865348816,0.8723958134651184,0.875,0.8776041865348816,0.8802083134651184,0.8828125,0.8854166865348816,0.8880208134651184,0.890625,0.8932291865348816,0.8958333134651184,0.8984375,0.9010416865348816,0.9036458134651184,0.90625,0.9088541865348816,0.9114583134651184,0.9140625,0.9166666865348816,0.9192708134651184,0.921875,0.9244791865348816,0.9270833134651184,0.9296875,0.9322916865348816,0.9348958134651184,0.9375,0.9401041865348816,0.9427083134651184,0.9453125,0.9479166865348816,0.9505208134651184,0.953125,0.9557291865348816,0.9583333134651184,0.9609375,0.9635416865348816,0.9661458134651184,0.96875,0.9713541865348816,0.9739583134651184,0.9765625,0.9791666865348816,0.9817708134651184,0.984375,0.9869791865348816,0.9895833134651184,0.9921875,0.9947916865348816,0.9973958134651184]}},"post":true}
+{"fn":"encodeEmbedding","args":[{"$typed":{"kind":"Float32Array","values":[0,0,0,0,0,0,0,0,0,0]}}],"error":"encodeEmbedding: expected 384 dims, got 10","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"$buffer":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}],"error":"decodeEmbedding: blob size is not a multiple of 4 bytes","error_type":"Error","post":true}
+{"fn":"decodeEmbedding","args":[{"$buffer":[0,0,0,0,0,0,0,0]}],"error":"decodeEmbedding: expected 384 dims (1536 bytes), got 2","error_type":"Error","post":true}
+{"fn":"truncateToTokenBudget","args":["abc",10],"ok":"abc","post":true}
+{"fn":"truncateToTokenBudget","args":["abcdefghij",5],"ok":"abcde","post":true}

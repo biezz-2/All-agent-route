@@ -1,0 +1,1 @@
+{"resource":"http://127.0.0.1:[..]/mcp","authorization_servers":["http://127.0.0.1:[..]"],"bearer_methods_supported":["header"],"scopes_supported":["agent"]}

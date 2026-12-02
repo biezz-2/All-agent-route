@@ -1,0 +1,11 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "index",
+  "commands": [],
+  "units": [],
+  "kind": "http",
+  "routes": [
+    "GET /",
+    "GET /rust-anything-missing"
+  ]
+}
