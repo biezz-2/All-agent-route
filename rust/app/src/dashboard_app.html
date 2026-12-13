@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMNIGATE / Control Plane</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#111111;
+  --ghost:#1C1C1B;
+  --paper:#E6E4DE;
+  --bone:#F3F0E6;
+  --muted-dark:#B5B2A8;
+  --muted-light:#47453F;
+  --rule-dark:#3A3A38;
+  --accent:#F4F03A;
+  --ok:#B9F0C6;
+  --warn:#E3A83C;
+  --danger-bg:#B33100;
+  --danger-ink:#FF5A14;
+  --danger-soft:#FF8A5B;
+}
+*{margin:0;padding:0;box-sizing:border-box;border-radius:0}
+html{background:var(--ink);color:var(--bone);font-family:'Inter Tight',system-ui,sans-serif;line-height:1.4}
+body{min-height:100dvh;display:flex;flex-direction:column;overflow-x:clip}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;margin:-1px;padding:0;border:0;white-space:nowrap}
+a[href],button:not(:disabled),summary,select,label[for],input[type="checkbox"],input[type="radio"]{cursor:pointer}
+button:disabled,input:disabled,select:disabled{cursor:not-allowed;opacity:.55}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel :focus-visible,dialog :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--accent);color:var(--ink);padding:12px 16px;font-weight:700;z-index:100}
+.skip-link:focus{left:12px;top:12px}
+
+/* Top bar */
+.topbar{background:var(--ink);border-bottom:1.5px solid var(--rule-dark);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand-row{display:flex;align-items:center;gap:14px;min-width:0}
+.brand-title{font-weight:700;font-size:22px;letter-spacing:-0.02em;text-transform:uppercase;line-height:1}
+.brand-title b{color:var(--accent);font-weight:700}
+.brand-url{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted-dark);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status-pill{border:1.5px solid var(--rule-dark);background:var(--ghost);padding:8px 12px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.status-dot{width:8px;height:8px;background:var(--ok);display:inline-block}
+.status-dot.warn{background:var(--warn)}
+
+/* Buttons */
+.btn{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;min-height:44px;background:transparent;color:var(--bone);border:1.5px solid var(--bone);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;transition:background .12s,color .12s,transform .08s}
+.btn:hover:not(:disabled){background:var(--bone);color:var(--ink)}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.btn.primary:hover:not(:disabled){background:var(--bone);border-color:var(--bone);color:var(--ink)}
+.btn.light{border-color:var(--ink);color:var(--ink);background:transparent}
+.btn.light:hover:not(:disabled){background:var(--ink);color:var(--bone)}
+.btn.light.primary{background:var(--accent);border-color:var(--ink);color:var(--ink)}
+.btn.light.primary:hover:not(:disabled){background:var(--ink);color:var(--bone)}
+.btn.danger{background:var(--danger-bg);border-color:var(--danger-bg);color:var(--bone)}
+.btn.danger:hover:not(:disabled){background:var(--ink);border-color:var(--ink);color:var(--bone)}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:11px}
+@media(pointer:coarse){.btn.sm{min-height:44px;padding:8px 12px}}
+
+/* Shell: Sidebar + Content */
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);flex:1;min-height:0}
+.nav-rail{background:var(--ghost);border-right:1.5px solid var(--rule-dark);padding:16px 12px;display:flex;flex-direction:column;gap:18px}
+.nav-group-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-dark);padding:0 10px 6px}
+.nav-list{list-style:none;display:flex;flex-direction:column;gap:4px}
+.nav-btn{width:100%;text-align:left;background:transparent;color:var(--bone);border:1.5px solid transparent;padding:11px 12px;min-height:44px;font-family:'Inter Tight',sans-serif;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative}
+.nav-btn:hover{background:var(--ink);border-color:var(--rule-dark)}
+.nav-btn[aria-current="page"]{background:var(--ink);color:var(--accent);border-color:var(--accent);border-left-width:5px}
+.nav-count{font-family:'JetBrains Mono',monospace;font-size:11px;padding:2px 6px;background:var(--ink);color:var(--bone);border:1px solid var(--rule-dark)}
+.nav-btn[aria-current="page"] .nav-count{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+
+.mobile-menu-btn{display:none}
+.content{padding:24px;min-width:0;display:flex;flex-direction:column;gap:18px}
+
+/* Status notification region */
+.toast-bar{display:none;padding:12px 16px;border:1.5px solid var(--ink);background:var(--ok);color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;justify-content:space-between;align-items:center;gap:12px}
+.toast-bar.show{display:flex}
+.toast-bar.err{background:var(--danger-bg);color:var(--bone);border-color:var(--bone)}
+
+/* View sections */
+.view[hidden]{display:none}
+.view{display:flex;flex-direction:column;gap:18px;min-width:0}
+.view-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1.5px solid var(--rule-dark)}
+.view-head h1{font-weight:600;font-size:clamp(24px,3vw,34px);letter-spacing:-0.02em;line-height:1.05}
+.view-sub{font-size:14px;color:var(--muted-dark);margin-top:4px}
+.view-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Overview metrics */
+.kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi{border:1.5px solid var(--rule-dark);background:var(--ghost);padding:16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.kpi.highlight{background:var(--accent);color:var(--ink);border-color:var(--ink)}
+.kpi.highlight .kpi-label,.kpi.highlight .kpi-sub{color:var(--ink)}
+.kpi-label{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-dark)}
+.kpi-val{font-size:clamp(30px,4vw,44px);font-weight:600;line-height:1;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
+.kpi-sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted-dark)}
+.bar-track{height:10px;background:var(--ink);border:1px solid var(--rule-dark);margin-top:4px;overflow:hidden}
+.bar-fill{height:100%;background:var(--ok);width:0}
+.bar-fill.warn{background:var(--warn)}
+.bar-fill.hot{background:var(--danger-ink)}
+
+/* Panels & Tables */
+.panel{background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);min-width:0}
+.panel-head{padding:14px 18px;border-bottom:1.5px solid var(--ink);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel-head h2{font-size:18px;font-weight:700;letter-spacing:-0.01em;text-transform:uppercase}
+.panel-body{padding:18px}
+.toolbar{padding:12px 18px;border-bottom:1px solid var(--ink);background:var(--bone);display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field-inline{display:flex;flex-direction:column;gap:4px;min-width:140px;flex:1 1 160px}
+.field-inline label{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-light)}
+.input,select.input,textarea.input{font-family:'JetBrains Mono',monospace;font-size:13px;padding:10px 12px;min-height:44px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);width:100%}
+.panel .input{background:#ffffff}
+textarea.input{min-height:96px;resize:vertical;line-height:1.45}
+
+.table-wrap{overflow:auto;max-inline-size:100%;max-block-size:520px;container-type:inline-size}
+table{width:100%;border-collapse:separate;border-spacing:0;font-family:'JetBrains Mono',monospace;font-size:12px}
+thead{position:sticky;top:0;z-index:2}
+th{background:var(--ink);color:var(--bone);text-align:left;padding:10px 14px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px dashed var(--rule-dark);vertical-align:middle}
+tbody tr:hover{background:rgba(17,17,17,.06)}
+.cell-wrap{white-space:normal;word-break:break-word;max-width:340px}
+.cell-actions{white-space:nowrap;display:flex;gap:6px;flex-wrap:wrap}
+.state-cell{padding:28px 18px;text-align:center;color:var(--muted-light);font-size:13px;font-family:'Inter Tight',sans-serif}
+
+/* Badges */
+.badge{display:inline-block;padding:3px 8px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--ink)}
+.badge.ok{background:var(--ok);color:var(--ink)}
+.badge.warn{background:var(--warn);color:var(--ink)}
+.badge.danger{background:var(--danger-bg);color:var(--bone);border-color:var(--danger-bg)}
+.badge.muted{background:var(--ink);color:var(--bone)}
+.badge.accent{background:var(--accent);color:var(--ink)}
+
+/* Two-column splits */
+.split-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.split-main-side{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+.form-stack{display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.field .hint{font-size:12px;color:var(--muted-light)}
+.check-row{display:flex;align-items:center;gap:10px;min-height:44px}
+.check-row input[type="checkbox"]{width:20px;height:20px;accent-color:var(--ink)}
+.check-row label{font-size:14px;font-weight:600;color:var(--ink)}
+fieldset{border:1.5px solid var(--ink);padding:14px;display:flex;flex-direction:column;gap:12px}
+legend{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:0 6px}
+.radio-group{display:flex;gap:16px;flex-wrap:wrap}
+.radio-opt{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:600}
+.radio-opt input[type="radio"]{width:18px;height:18px;accent-color:var(--ink)}
+
+.secret-box{background:var(--ok);border:1.5px solid var(--ink);padding:14px;margin-top:12px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--ink);word-break:break-all}
+.err-text{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--danger-bg);font-weight:700;min-height:16px}
+.pre-code{background:var(--ink);color:var(--bone);padding:14px;font-family:'JetBrains Mono',monospace;font-size:12px;overflow:auto;max-height:300px;white-space:pre-wrap;word-break:break-word;border:1.5px solid var(--ink)}
+
+/* System specs strip */
+.sys-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));border-top:1.5px solid var(--ink)}
+.sys-cell{padding:14px 16px;border-right:1px dashed var(--rule-dark);border-bottom:1px dashed var(--rule-dark)}
+.sys-cell .k{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;color:var(--muted-light);letter-spacing:.08em}
+.sys-cell .v{font-size:18px;font-weight:600;margin-top:4px;word-break:break-word;font-variant-numeric:tabular-nums}
+
+/* Native <dialog> modals */
+dialog{margin:auto;padding:0;border:2px solid var(--ink);background:var(--paper);color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavior:contain}
+.dlg-head{padding:16px 20px;border-bottom:1.5px solid var(--ink);background:var(--ink);color:var(--bone);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dlg-head h1{font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+.dlg-body{padding:20px;display:flex;flex-direction:column;gap:14px}
+.dlg-foot{padding:14px 20px;border-top:1.5px solid var(--ink);background:var(--bone);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+
+/* Responsive tablet & mobile states */
+@media(max-width:1024px){
+  .shell{grid-template-columns:1fr}
+  .mobile-menu-btn{display:inline-flex}
+  .nav-rail{border-right:none;border-bottom:1.5px solid var(--rule-dark);padding:10px 16px;gap:8px}
+  .nav-rail.collapsed .nav-groups{display:none}
+  .nav-groups{display:flex;flex-direction:column;gap:12px}
+  .split-2,.split-main-side{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .topbar{padding:10px 14px}
+  .content{padding:14px}
+  .brand-url{max-width:200px}
+  .panel-head,.panel-body,.toolbar{padding:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+<header class="topbar">
+  <div class="brand-row">
+    <button class="btn sm mobile-menu-btn" id="btn-mobile-menu" type="button" aria-expanded="false" aria-controls="nav-rail">Menu</button>
+    <div>
+      <div class="brand-title">OMNI<b>GATE</b></div>
+      <div class="brand-url" id="public-url">__PUBLIC_URL__</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="status-pill" id="head-status"><span class="status-dot" aria-hidden="true"></span><span>Loading</span></div>
+    <div class="status-pill" id="head-ver">v-</div>
+    <button class="btn sm" id="btn-refresh" type="button">Refresh</button>
+    <form method="post" action="/logout" style="margin:0"><button class="btn sm" type="submit">Logout</button></form>
+  </div>
+</header>
+
+<div class="shell">
+  <nav id="nav-rail" class="nav-rail collapsed" aria-label="Control Plane Navigation">
+    <div class="nav-groups">
+      <div>
+        <div class="nav-group-label">Operations</div>
+        <ul class="nav-list">
+          <li><button type="button" class="nav-btn" data-view="overview" aria-current="page"><span>Overview</span><span class="nav-count" id="nc-overview">-</span></button></li>
+          <li><button type="button" class="nav-btn" data-view="sessions"><span>Live Sessions</span><span class="nav-count" id="nc-sessions">0</span></button></li>
+        </ul>
+      </div>
+      <div>
+        <div class="nav-group-label">MCP Registry</div>
+        <ul class="nav-list">
+          <li><button type="button" class="nav-btn" data-view="servers"><span>Upstream Servers</span><span class="nav-count" id="nc-servers">0</span></button></li>
+          <li><button type="button" class="nav-btn" data-view="tools"><span>Tools &amp; Playground</span><span class="nav-count" id="nc-tools">0</span></button></li>
+        </ul>
+      </div>
+      <div>
+        <div class="nav-group-label">Security &amp; Access</div>
+        <ul class="nav-list">
+          <li><button type="button" class="nav-btn" data-view="access"><span>Clients &amp; Tokens</span><span class="nav-count" id="nc-access">0</span></button></li>
+          <li><button type="button" class="nav-btn" data-view="security"><span>Approvals &amp; Audit</span><span class="nav-count" id="nc-approvals">0</span></button></li>
+        </ul>
+      </div>
+      <div>
+        <div class="nav-group-label">Configuration</div>
+        <ul class="nav-list">
+          <li><button type="button" class="nav-btn" data-view="settings"><span>Gateway Settings</span><span class="nav-count">Live</span></button></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main-content" class="content">
+    <div id="toast-bar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toast-msg"></span>
+      <button type="button" class="btn sm light" id="toast-close" aria-label="Dismiss notification">Close</button>
+    </div>
+
+    <!-- 1. OVERVIEW -->
+    <section class="view" id="view-overview" aria-labelledby="h-overview">
+      <div class="view-head">
+        <div>
+          <h1 id="h-overview">Gateway Overview</h1>
+          <p class="view-sub" id="ov-uptime">Loading gateway telemetry...</p>
+        </div>
+        <div class="view-actions">
+          <button type="button" class="btn primary" id="ov-sync-all">Sync All Upstreams</button>
+          <button type="button" class="btn" id="ov-clear-sessions">Clear Idle Sessions</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi highlight">
+          <div class="kpi-label">Upstreams Active</div>
+          <div class="kpi-val" id="m-active">0</div>
+          <div class="kpi-sub" id="m-active-sub">of 0 total</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">MCP Sessions (LRU)</div>
+          <div class="kpi-val" id="m-sessions">0</div>
+          <div class="kpi-sub" id="m-sessions-sub">of 1000 max</div>
+          <div class="bar-track"><div class="bar-fill" id="m-sessions-bar"></div></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Parallel Concurrency</div>
+          <div class="kpi-val" id="m-parallel">32</div>
+          <div class="kpi-sub">max parallel batch calls</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Tools Enabled</div>
+          <div class="kpi-val" id="m-tools">0</div>
+          <div class="kpi-sub" id="m-tools-sub">0 pending review</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Audit Calls (24h)</div>
+          <div class="kpi-val" id="m-audit">0</div>
+          <div class="kpi-sub" id="m-audit-sub">0 non-success</div>
+        </div>
+      </div>
+
+      <div class="split-main-side">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Attention Needed: Degraded or Disabled Servers</h2>
+            <button type="button" class="btn sm light" data-jump="servers">Manage Servers</button>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Degraded servers">
+            <table>
+              <thead><tr><th>Server</th><th>Status</th><th>Transport</th><th>Action</th></tr></thead>
+              <tbody id="ov-degraded-body"><tr><td colspan="4" class="state-cell">Loading server health...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Host System</h2>
+            <button type="button" class="btn sm light" id="sys-refresh">Refresh</button>
+          </div>
+          <div class="sys-strip" id="sys-grid"><div class="state-cell">Loading host telemetry...</div></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 2. UPSTREAM SERVERS -->
+    <section class="view" id="view-servers" aria-labelledby="h-servers" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-servers">Upstream MCP Servers</h1>
+          <p class="view-sub">Add, edit, reconnect, enable/disable, or roll back upstream stdio and Streamable HTTP servers.</p>
+        </div>
+        <div class="view-actions">
+          <button type="button" class="btn primary" id="btn-add-server">Add Server</button>
+          <button type="button" class="btn" id="btn-sync-all-srv">Sync All Parallel</button>
+        </div>
+      </div>
+
+      <section class="panel">
+        <search class="toolbar">
+          <div class="field-inline">
+            <label for="srv-filter-q">Search Server</label>
+            <input id="srv-filter-q" class="input" type="search" placeholder="Name, ID, or URL" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field-inline" style="max-width:200px">
+            <label for="srv-filter-st">Status</label>
+            <select id="srv-filter-st" class="input">
+              <option value="">All statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="DEGRADED">DEGRADED</option>
+              <option value="DISABLED">DISABLED</option>
+            </select>
+          </div>
+          <button type="button" class="btn light" id="srv-reload">Reload</button>
+        </search>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Upstream servers list">
+          <table>
+            <thead><tr><th>Server</th><th>Status</th><th>Link</th><th>Transport</th><th>Tools</th><th>Last Call</th><th>Actions</th></tr></thead>
+            <tbody id="srv-body"><tr><td colspan="7" class="state-cell">Loading upstream servers...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Configuration Snapshots &amp; Rollback</h2>
+          <button type="button" class="btn sm light" id="hist-refresh">Refresh History</button>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Configuration history snapshots" style="max-block-size:280px">
+          <table>
+            <thead><tr><th>Snapshot File</th><th>Reason</th><th>Size</th><th>Action</th></tr></thead>
+            <tbody id="hist-body"><tr><td colspan="4" class="state-cell">Loading snapshots...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 3. TOOLS & PLAYGROUND -->
+    <section class="view" id="view-tools" aria-labelledby="h-tools" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-tools">Tools Registry &amp; Playground</h1>
+          <p class="view-sub">Change tool security tiers (T0 Read / T1 Write / T2 Destructive), toggle availability, approve pending schemas, and test tools live.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <search class="toolbar">
+          <div class="field-inline">
+            <label for="tool-q">Search Tool</label>
+            <input id="tool-q" class="input" type="search" placeholder="Tool name, server, or description" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field-inline" style="max-width:210px">
+            <label for="tool-srv">Server</label>
+            <select id="tool-srv" class="input"><option value="">All servers</option></select>
+          </div>
+          <div class="field-inline" style="max-width:190px">
+            <label for="tool-status">Status</label>
+            <select id="tool-status" class="input">
+              <option value="">All statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
+              <option value="LOCKED_PENDING_REVIEW">LOCKED_PENDING_REVIEW</option>
+              <option value="DISABLED">DISABLED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+          </div>
+          <div class="field-inline" style="max-width:150px">
+            <label for="tool-tier">Tier</label>
+            <select id="tool-tier" class="input">
+              <option value="">All tiers</option>
+              <option value="0">T0 Read</option>
+              <option value="1">T1 Write</option>
+              <option value="2">T2 Destructive</option>
+            </select>
+          </div>
+          <button type="button" class="btn light" id="tool-refresh">Apply</button>
+        </search>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Registered tools">
+          <table>
+            <thead><tr><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th><th>Actions</th></tr></thead>
+            <tbody id="tool-body"><tr><td colspan="6" class="state-cell">Loading tools...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 4. LIVE SESSIONS -->
+    <section class="view" id="view-sessions" aria-labelledby="h-sessions" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-sessions">Live MCP Sessions</h1>
+          <p class="view-sub" id="sess-limits-sub">Automatic per-client cap and LRU eviction prevent session exhaustion.</p>
+        </div>
+        <div class="view-actions">
+          <button type="button" class="btn" id="sess-refresh">Refresh</button>
+          <button type="button" class="btn danger" id="sess-clear-all">Terminate All Sessions</button>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Active Sessions</h2>
+          <span class="mono" id="sess-count-label">0 active</span>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Active MCP sessions">
+          <table>
+            <thead><tr><th>Client</th><th>Role</th><th>Session ID</th><th>Requests</th><th>Idle</th><th>Actions</th></tr></thead>
+            <tbody id="sess-body"><tr><td colspan="6" class="state-cell">Loading active sessions...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 5. ACCESS: OAUTH CLIENTS, API TOKENS, GRANTS -->
+    <section class="view" id="view-access" aria-labelledby="h-access" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-access">Clients, API Tokens &amp; Grants</h1>
+          <p class="view-sub">Manage OAuth 2.0 applications, static Bearer API tokens, ADMIN/AGENT roles, and per-server tier ceilings.</p>
+        </div>
+      </div>
+
+      <div class="split-main-side">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Static Bearer &amp; Client Permissions</h2>
+            <button type="button" class="btn sm light" id="tok-refresh">Refresh</button>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Client tokens" style="max-block-size:360px">
+            <table>
+              <thead><tr><th>Client</th><th>Type</th><th>Role</th><th>Last Used</th><th>Actions</th></tr></thead>
+              <tbody id="tok-body"><tr><td colspan="5" class="state-cell">Loading client tokens...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Create API Bearer Token</h2></div>
+          <div class="panel-body">
+            <form id="tok-form" class="form-stack" autocomplete="off" aria-labelledby="h-tok-form">
+              <span id="h-tok-form" class="sr-only">Create static API Bearer token</span>
+              <div class="field">
+                <label for="tk-name">Client Name *</label>
+                <input id="tk-name" name="client_name" class="input" type="text" placeholder="e.g. cursor-local" required maxlength="120">
+              </div>
+              <fieldset>
+                <legend>Permission Level</legend>
+                <div class="radio-group">
+                  <label class="radio-opt"><input type="radio" name="permissions" value="AGENT" checked> AGENT (standard MCP)</label>
+                  <label class="radio-opt"><input type="radio" name="permissions" value="ADMIN AGENT"> ADMIN + AGENT</label>
+                </div>
+              </fieldset>
+              <button type="submit" class="btn light primary">Generate Bearer Token</button>
+              <div class="err-text" id="tok-err" aria-live="polite"></div>
+            </form>
+            <div id="tok-result"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="split-main-side">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>OAuth 2.0 Registered Clients</h2>
+            <button type="button" class="btn sm light" id="oauth-refresh">Refresh</button>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="OAuth clients" style="max-block-size:360px">
+            <table>
+              <thead><tr><th>Client</th><th>Role</th><th>Active Tokens</th><th>Redirect URIs</th><th>Actions</th></tr></thead>
+              <tbody id="oauth-body"><tr><td colspan="5" class="state-cell">Loading OAuth clients...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Register OAuth Client</h2></div>
+          <div class="panel-body">
+            <form id="oauth-form" class="form-stack" autocomplete="off">
+              <div class="field">
+                <label for="oc-name">Client Name *</label>
+                <input id="oc-name" name="client_name" class="input" type="text" placeholder="e.g. gemini-custom" required>
+              </div>
+              <div class="field">
+                <label for="oc-uris">Redirect URIs (one per line) *</label>
+                <textarea id="oc-uris" name="redirect_uris" class="input" placeholder="https://example.com/oauth/callback" required></textarea>
+              </div>
+              <div class="field">
+                <label for="oc-grants">Grant Types (comma separated)</label>
+                <input id="oc-grants" name="grant_types" class="input" type="text" placeholder="authorization_code,refresh_token">
+              </div>
+              <button type="submit" class="btn light primary">Create OAuth Client</button>
+              <div class="err-text" id="oauth-err" aria-live="polite"></div>
+            </form>
+            <div id="oauth-result"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="split-main-side">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Client Grants (Per-Server Tier Ceiling)</h2>
+            <button type="button" class="btn sm light" id="grant-refresh">Refresh</button>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Client grants" style="max-block-size:320px">
+            <table>
+              <thead><tr><th>Client ID</th><th>Server Pattern</th><th>Max Tier</th><th>Created</th><th>Action</th></tr></thead>
+              <tbody id="grant-body"><tr><td colspan="5" class="state-cell">Loading grants...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Upsert Client Grant</h2></div>
+          <div class="panel-body">
+            <form id="grant-form" class="form-stack" autocomplete="off">
+              <div class="field">
+                <label for="gr-client">Client ID *</label>
+                <input id="gr-client" name="client_id" list="client-id-list" class="input" type="text" placeholder="oauth:oc_... or tok-..." required>
+                <datalist id="client-id-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="gr-pattern">Server Pattern *</label>
+                <input id="gr-pattern" name="server_pattern" list="server-id-list" class="input" type="text" placeholder="* or server-ops" required>
+                <datalist id="server-id-list"></datalist>
+              </div>
+              <fieldset>
+                <legend>Maximum Allowed Tier</legend>
+                <div class="radio-group">
+                  <label class="radio-opt"><input type="radio" name="max_tier" value="0"> T0 Read</label>
+                  <label class="radio-opt"><input type="radio" name="max_tier" value="1" checked> T1 Write</label>
+                  <label class="radio-opt"><input type="radio" name="max_tier" value="2"> T2 Destructive</label>
+                </div>
+              </fieldset>
+              <button type="submit" class="btn light primary">Save Grant</button>
+              <div class="err-text" id="grant-err" aria-live="polite"></div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 6. SECURITY: APPROVALS & AUDIT -->
+    <section class="view" id="view-security" aria-labelledby="h-security" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-security">Tier-2 Approvals &amp; Audit Log</h1>
+          <p class="view-sub">Review human-in-the-loop destructive approval requests and filter gateway execution history.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Tier-2 Destructive Approvals</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label for="appr-status" class="sr-only">Approval status filter</label>
+            <select id="appr-status" class="input" style="width:auto;min-height:36px;padding:6px 10px">
+              <option value="PENDING" selected>PENDING</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="CONSUMED">CONSUMED</option>
+              <option value="EXPIRED">EXPIRED</option>
+              <option value="">ALL</option>
+            </select>
+            <button type="button" class="btn sm light" id="appr-refresh">Refresh</button>
+          </div>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tier 2 approvals" style="max-block-size:300px">
+          <table>
+            <thead><tr><th>Created</th><th>Client</th><th>Tool</th><th>Args (masked)</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="appr-body"><tr><td colspan="6" class="state-cell">Loading approvals...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <search class="toolbar">
+          <div class="field-inline">
+            <label for="audit-q">Search Tool or Client</label>
+            <input id="audit-q" class="input" type="search" placeholder="Filter by tool_id or client" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field-inline" style="max-width:190px">
+            <label for="audit-status">Status</label>
+            <select id="audit-status" class="input">
+              <option value="">All statuses</option>
+              <option value="SUCCESS">SUCCESS</option>
+              <option value="ERROR">ERROR</option>
+              <option value="DENIED_TIER">DENIED_TIER</option>
+              <option value="DENIED_PERMISSION">DENIED_PERMISSION</option>
+              <option value="TIMEOUT">TIMEOUT</option>
+            </select>
+          </div>
+          <div class="field-inline" style="max-width:160px">
+            <label for="audit-tier">Tier</label>
+            <select id="audit-tier" class="input">
+              <option value="">All tiers</option>
+              <option value="READ">READ</option>
+              <option value="WRITE">WRITE</option>
+              <option value="DESTRUCTIVE">DESTRUCTIVE</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+          </div>
+          <div class="field-inline" style="max-width:120px">
+            <label for="audit-limit">Limit</label>
+            <select id="audit-limit" class="input">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+            </select>
+          </div>
+          <button type="button" class="btn light" id="audit-refresh">Filter</button>
+        </search>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Audit logs">
+          <table>
+            <thead><tr><th>Time (UTC)</th><th>Client</th><th>Tool</th><th>Tier</th><th>Status</th><th>Latency</th><th>Details</th></tr></thead>
+            <tbody id="audit-body"><tr><td colspan="7" class="state-cell">Loading audit events...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 7. GATEWAY SETTINGS -->
+    <section class="view" id="view-settings" aria-labelledby="h-settings" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-settings">Gateway Runtime Settings</h1>
+          <p class="view-sub">Changes save directly to SQLite and apply immediately without restarting OmniGate.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-body">
+          <form id="settings-form" class="form-stack" autocomplete="off">
+            <div class="split-2">
+              <fieldset>
+                <legend>Parallelism &amp; Sessions</legend>
+                <div class="field">
+                  <label for="set-max-sessions">Max Active MCP Sessions (10 - 50000)</label>
+                  <input id="set-max-sessions" name="mcp_max_sessions" class="input" type="number" min="10" max="50000" required>
+                  <span class="hint">Oldest idle sessions are evicted automatically via LRU when full.</span>
+                </div>
+                <div class="field">
+                  <label for="set-per-client">Max Sessions Per Client (0 = unlimited)</label>
+                  <input id="set-per-client" name="mcp_max_sessions_per_client" class="input" type="number" min="0" max="50000" required>
+                  <span class="hint">Prevents stateless clients (e.g. Muse) from taking slots from Gemini or Claude.</span>
+                </div>
+                <div class="field">
+                  <label for="set-idle-min">Session Idle Timeout (minutes)</label>
+                  <input id="set-idle-min" name="mcp_session_idle_min" class="input" type="number" min="1" max="1440" required>
+                </div>
+                <div class="field">
+                  <label for="set-parallel">Max Parallel MCP Calls (1 - 256)</label>
+                  <input id="set-parallel" name="mcp_max_parallel_calls" class="input" type="number" min="1" max="256" required>
+                  <span class="hint">Concurrency cap for JSON-RPC batch execution and parallel upstream sync.</span>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Security, OAuth &amp; Output Governor</legend>
+                <div class="check-row">
+                  <input id="set-dcr" name="oauth_dcr_enabled" type="checkbox">
+                  <label for="set-dcr">Enable OAuth Dynamic Client Registration (POST /register)</label>
+                </div>
+                <div class="check-row">
+                  <input id="set-grants" name="enforce_client_grants" type="checkbox">
+                  <label for="set-grants">Strict Client Grants (deny clients with zero grant rows)</label>
+                </div>
+                <div class="field">
+                  <label for="set-out-limit">Output Governor Char Limit (1000 - 500000)</label>
+                  <input id="set-out-limit" name="output_char_limit" class="input" type="number" min="1000" max="500000" required>
+                  <span class="hint">Larger tool responses are truncated and stored as chunked artifacts.</span>
+                </div>
+                <div class="field">
+                  <label for="set-hosts">Allowed Host Headers (comma separated)</label>
+                  <input id="set-hosts" name="allowed_hosts" class="input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+                <div class="field">
+                  <label for="set-origins">Allowed Origins (comma separated)</label>
+                  <input id="set-origins" name="allowed_origins" class="input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+              </fieldset>
+            </div>
+
+            <fieldset>
+              <legend>Custom MCP System Instructions (sent on initialize)</legend>
+              <div class="field">
+                <label for="set-instructions">Instructions Override (leave blank to use built-in default)</label>
+                <textarea id="set-instructions" name="mcp_instructions" class="input" style="min-height:150px"></textarea>
+              </div>
+              <div>
+                <button type="button" class="btn sm light" id="btn-reset-instr">Restore Default Instructions</button>
+              </div>
+            </fieldset>
+
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+              <button type="submit" class="btn light primary">Save Settings Live</button>
+              <span class="err-text" id="set-err" aria-live="polite"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<!-- MODAL: ADD / EDIT SERVER -->
+<dialog id="dlg-server" closedby="any" aria-labelledby="dlg-server-title">
+  <div class="dlg-head">
+    <h1 id="dlg-server-title">Add Upstream Server</h1>
+    <button type="button" class="btn sm" data-close-dlg="dlg-server" aria-label="Close server dialog">Close</button>
+  </div>
+  <form id="server-form" autocomplete="off">
+    <div class="dlg-body">
+      <div class="split-2">
+        <div class="field">
+          <label for="sf-id">Server ID *</label>
+          <input id="sf-id" name="id" class="input" type="text" placeholder="e.g. github-mcp" required autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="sf-name">Display Name</label>
+          <input id="sf-name" name="displayName" class="input" type="text" placeholder="Human readable label">
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Transport Type</legend>
+        <div class="radio-group">
+          <label class="radio-opt"><input type="radio" name="transportMode" value="http" checked> Streamable HTTP (URL)</label>
+          <label class="radio-opt"><input type="radio" name="transportMode" value="stdio"> Local Stdio Process (Command)</label>
+          <label class="radio-opt"><input type="radio" name="transportMode" value="raw"> Raw JSON</label>
+        </div>
+      </fieldset>
+
+      <div id="sf-http-box" class="form-stack">
+        <div class="field">
+          <label for="sf-url">MCP Endpoint URL *</label>
+          <input id="sf-url" name="url" class="input" type="url" placeholder="https://example.com/mcp" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="sf-headers">HTTP Headers (one KEY: VALUE per line)</label>
+          <textarea id="sf-headers" name="headers" class="input" placeholder="Authorization: Bearer ${API_KEY}"></textarea>
+        </div>
+      </div>
+
+      <div id="sf-stdio-box" class="form-stack" hidden>
+        <div class="split-2">
+          <div class="field">
+            <label for="sf-cmd">Command *</label>
+            <input id="sf-cmd" name="command" class="input" type="text" placeholder="npx or /usr/local/bin/mcp" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="sf-cwd">Working Directory (optional)</label>
+            <input id="sf-cwd" name="cwd" class="input" type="text" placeholder="/home/user/project" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+        </div>
+        <div class="field">
+          <label for="sf-args">Arguments (one per line)</label>
+          <textarea id="sf-args" name="args" class="input" placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;/tmp"></textarea>
+        </div>
+        <div class="field">
+          <label for="sf-env">Environment Variables (one KEY=VALUE per line)</label>
+          <textarea id="sf-env" name="env" class="input" placeholder="NODE_ENV=production"></textarea>
+        </div>
+      </div>
+
+      <div id="sf-raw-box" class="form-stack" hidden>
+        <div class="field">
+          <label for="sf-raw">Server Entry JSON</label>
+          <textarea id="sf-raw" class="input" style="min-height:180px" placeholder='{"url":"https://example.com/mcp","defaultTier":1,"enabled":true}'></textarea>
+        </div>
+      </div>
+
+      <div id="sf-common-opts" class="split-2">
+        <div class="field">
+          <label for="sf-tier">Default Tool Tier</label>
+          <select id="sf-tier" name="defaultTier" class="input">
+            <option value="0">0 - Read Only</option>
+            <option value="1" selected>1 - Read + Write</option>
+            <option value="2">2 - Destructive</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sf-timeout">Request Timeout (ms)</label>
+          <input id="sf-timeout" name="requestTimeoutMs" class="input" type="number" min="1000" max="600000" value="60000">
+        </div>
+      </div>
+
+      <div id="sf-common-checks" style="display:flex;gap:20px;flex-wrap:wrap">
+        <div class="check-row">
+          <input id="sf-enabled" type="checkbox" checked>
+          <label for="sf-enabled">Enabled</label>
+        </div>
+        <div class="check-row">
+          <input id="sf-autoapprove" type="checkbox" checked>
+          <label for="sf-autoapprove">Auto-approve discovered tools</label>
+        </div>
+      </div>
+
+      <div class="err-text" id="sf-err" aria-live="polite"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn light" data-close-dlg="dlg-server">Cancel</button>
+      <button type="submit" class="btn light primary" id="sf-submit">Save Server</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- MODAL: TOOL INSPECTOR & PLAYGROUND -->
+<dialog id="dlg-tool" closedby="any" aria-labelledby="dlg-tool-title">
+  <div class="dlg-head">
+    <h1 id="dlg-tool-title">Tool Inspector</h1>
+    <button type="button" class="btn sm" data-close-dlg="dlg-tool" aria-label="Close tool inspector">Close</button>
+  </div>
+  <div class="dlg-body">
+    <div id="td-meta" class="mono" style="font-size:12px"></div>
+    <p id="td-desc" style="font-size:14px"></p>
+    <div class="split-2">
+      <div class="field">
+        <label for="td-tier">Security Tier</label>
+        <select id="td-tier" class="input">
+          <option value="0">T0 - Read Only</option>
+          <option value="1">T1 - Write</option>
+          <option value="2">T2 - Destructive</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+        <div class="check-row"><input id="td-enabled" type="checkbox"><label for="td-enabled">Enabled</label></div>
+        <div class="check-row"><input id="td-pinned" type="checkbox"><label for="td-pinned">Pinned</label></div>
+        <button type="button" class="btn light primary" id="td-save">Save Tool</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Input JSON Schema</label>
+      <pre class="pre-code" id="td-schema">{}</pre>
+    </div>
+    <form id="td-play-form" class="form-stack">
+      <div class="field">
+        <label for="td-args">Live Playground Arguments (JSON object)</label>
+        <textarea id="td-args" class="input" style="min-height:90px">{}</textarea>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button type="submit" class="btn light primary" id="td-run">Run Tool Live</button>
+        <span class="mono" id="td-latency" style="font-size:12px"></span>
+      </div>
+      <pre class="pre-code" id="td-output" hidden></pre>
+    </form>
+  </div>
+</dialog>
+
+<!-- MODAL: AUDIT DETAILS -->
+<dialog id="dlg-audit" closedby="any" aria-labelledby="dlg-audit-title">
+  <div class="dlg-head">
+    <h1 id="dlg-audit-title">Audit Event Details</h1>
+    <button type="button" class="btn sm" data-close-dlg="dlg-audit" aria-label="Close audit details">Close</button>
+  </div>
+  <div class="dlg-body">
+    <div id="ad-meta" class="mono" style="font-size:12px"></div>
+    <div class="field">
+      <label>Masked Arguments</label>
+      <pre class="pre-code" id="ad-args">{}</pre>
+    </div>
+  </div>
+</dialog>
+
+<!-- MODAL: CONFIRMATION -->
+<dialog id="dlg-confirm" aria-labelledby="dlg-confirm-title">
+  <div class="dlg-head">
+    <h1 id="dlg-confirm-title">Confirm Action</h1>
+  </div>
+  <div class="dlg-body">
+    <p id="dlg-confirm-msg" style="font-size:15px"></p>
+  </div>
+  <form method="dialog" class="dlg-foot">
+    <button type="submit" value="cancel" class="btn light" autofocus>Cancel</button>
+    <button type="submit" value="confirm" class="btn danger" id="dlg-confirm-ok">Confirm</button>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  view: 'overview',
+  upstreams: [],
+  auditRows: [],
+  defaultInstructions: '',
+  editingServerId: null,
+  activeToolId: null,
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function fmtUptime(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = n => String(n).padStart(2, '0');
+  return (d ? d + 'd ' : '') + p(h) + ':' + p(m) + ':' + p(s);
+}
+function fmtBytes(b) {
+  if (b == null) return '-';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0, v = b;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i];
+}
+function statusBadge(st) {
+  const map = {
+    ACTIVE: 'ok', SUCCESS: 'ok', APPROVED: 'ok', CONNECTED: 'ok',
+    DEGRADED: 'warn', PENDING_APPROVAL: 'warn', LOCKED_PENDING_REVIEW: 'warn', PENDING: 'warn',
+    DOWN: 'danger', ERROR: 'danger', REJECTED: 'danger', DENIED_TIER: 'danger', DENIED_PERMISSION: 'danger', TIMEOUT: 'danger',
+    DISABLED: 'muted', EXPIRED: 'muted', CONSUMED: 'muted',
+  };
+  return '<span class="badge ' + (map[st] || 'muted') + '">' + esc(st) + '</span>';
+}
+
+let toastTimer = null;
+function notify(msg, isErr) {
+  const bar = $('toast-bar');
+  $('toast-msg').textContent = msg;
+  bar.classList.toggle('err', !!isErr);
+  bar.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { bar.classList.remove('show'); }, 6000);
+}
+$('toast-close').addEventListener('click', () => $('toast-bar').classList.remove('show'));
+
+// Fallback for <dialog closedby="any"> on browsers without native support
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, d) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const d of document.querySelectorAll('dialog[closedby="any"]')) {
+    let downOut = false;
+    d.addEventListener('pointerdown', e => { downOut = outside(e, d); });
+    d.addEventListener('pointerup', e => { if (downOut && outside(e, d)) d.close(); });
+  }
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-close-dlg]');
+  if (btn) { const d = $(btn.dataset.closeDlg); if (d && d.open) d.close(); }
+});
+
+function confirmDialog(title, msg, okLabel) {
+  return new Promise(resolve => {
+    const dlg = $('dlg-confirm');
+    $('dlg-confirm-title').textContent = title;
+    $('dlg-confirm-msg').textContent = msg;
+    $('dlg-confirm-ok').textContent = okLabel || 'Confirm';
+    dlg.returnValue = '';
+    const onClose = () => {
+      dlg.removeEventListener('close', onClose);
+      const val = dlg.returnValue;
+      dlg.returnValue = '';
+      resolve(val === 'confirm');
+    };
+    dlg.addEventListener('close', onClose);
+    dlg.showModal();
+  });
+}
+
+async function fetchApi(path, opts) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 30000);
+  try {
+    return await fetch('/dashboard/api/' + path, { ...(opts || {}), signal: c.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+async function apiJson(path, opts) {
+  const r = await fetchApi(path, opts);
+  if (r.status === 401) { location.href = '/'; throw new Error('Authentication expired'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || data.error_description || data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+// Navigation
+function setView(name) {
+  state.view = name;
+  document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    if (b.dataset.view === name) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  $('nav-rail').classList.add('collapsed');
+  $('btn-mobile-menu').setAttribute('aria-expanded', 'false');
+  loadCurrentView();
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => setView(b.dataset.jump)));
+$('btn-mobile-menu').addEventListener('click', () => {
+  const rail = $('nav-rail');
+  const open = rail.classList.toggle('collapsed') === false;
+  $('btn-mobile-menu').setAttribute('aria-expanded', String(open));
+});
+
+// 1. Overview & System
+async function loadOverview() {
+  try {
+    const o = await apiJson('overview');
+    $('head-ver').textContent = 'v' + o.version + ' / ' + o.transport.toUpperCase();
+    const dotCls = o.servers.degraded > 0 ? 'status-dot warn' : 'status-dot';
+    $('head-status').innerHTML = '<span class="' + dotCls + '" aria-hidden="true"></span><span>' + o.servers.active + '/' + o.servers.total + ' UP</span>';
+    $('ov-uptime').textContent = 'Host: ' + o.hostname + ' | Uptime: ' + fmtUptime(o.uptime_seconds) + ' | Parallel upstream multiplexing enabled';
+    $('m-active').textContent = o.servers.active;
+    $('m-active-sub').textContent = 'of ' + o.servers.total + ' total (' + o.servers.degraded + ' degraded, ' + o.servers.down + ' down)';
+    $('m-sessions').textContent = o.mcp_sessions;
+    $('m-sessions-sub').textContent = 'of ' + o.mcp_max_sessions + ' max (LRU auto-evict)';
+    const pct = o.mcp_max_sessions ? Math.min(100, Math.round(100 * o.mcp_sessions / o.mcp_max_sessions)) : 0;
+    const bar = $('m-sessions-bar');
+    bar.style.width = pct + '%';
+    bar.className = 'bar-fill' + (pct >= 85 ? ' hot' : pct >= 60 ? ' warn' : '');
+    $('m-parallel').textContent = o.mcp_max_parallel_calls;
+    $('m-tools').textContent = o.tools.enabled;
+    $('m-tools-sub').textContent = o.tools.total + ' total / ' + (o.tools.pending || 0) + ' pending';
+    $('m-audit').textContent = o.audit_24h;
+    $('m-audit-sub').textContent = (o.errors_24h || 0) + ' errors or denials in 24h';
+
+    $('nc-overview').textContent = o.servers.active + '/' + o.servers.total;
+    $('nc-sessions').textContent = o.mcp_sessions;
+    $('nc-servers').textContent = o.servers.total;
+    $('nc-tools').textContent = o.tools.enabled;
+    $('nc-access').textContent = (o.oauth_clients || 0) + (o.api_tokens || 0);
+    $('nc-approvals').textContent = o.pending_approvals || 0;
+  } catch (e) {
+    notify('Overview load failed: ' + e.message, true);
+  }
+}
+
+async function loadSystem() {
+  try {
+    const s = await apiJson('system');
+    const pct = s.memory && s.memory.total ? Math.round(100 * s.memory.used / s.memory.total) : 0;
+    const disk = s.disk && s.disk.total_bytes ? fmtBytes(s.disk.total_bytes - s.disk.free_bytes) + ' / ' + fmtBytes(s.disk.total_bytes) : 'n/a';
+    $('sys-grid').innerHTML = [
+      ['Hostname', esc(s.hostname)],
+      ['Platform', esc(s.platform + ' ' + (s.arch || ''))],
+      ['Kernel', esc(s.release || '-')],
+      ['Host Uptime', fmtUptime(s.uptime_seconds || 0)],
+      ['CPU Cores', String(s.cpu_count || '-')],
+      ['Memory', fmtBytes(s.memory?.used) + ' / ' + fmtBytes(s.memory?.total) + ' (' + pct + '%)'],
+      ['Root Disk', disk],
+      ['Runtime', esc(s.node || '-')],
+    ].map(c => '<div class="sys-cell"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div></div>').join('');
+  } catch (e) {
+    $('sys-grid').innerHTML = '<div class="state-cell">Failed to load system info: ' + esc(e.message) + '</div>';
+  }
+}
+
+// 2. Servers
+async function loadUpstreams() {
+  try {
+    const rows = await apiJson('upstreams');
+    state.upstreams = rows;
+    populateServerLists(rows);
+    renderServersTable();
+    renderOverviewDegraded(rows);
+  } catch (e) {
+    $('srv-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed to load servers: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+function populateServerLists(rows) {
+  const sel = $('tool-srv');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">All servers</option>' + rows.map(s => '<option value="' + esc(s.id) + '">' + esc(s.display_name || s.id) + ' (' + esc(s.id) + ')</option>').join('');
+  sel.value = prev;
+  $('server-id-list').innerHTML = '<option value="*"></option>' + rows.map(s => '<option value="' + esc(s.id) + '"></option>').join('');
+}
+
+function renderOverviewDegraded(rows) {
+  const bad = rows.filter(s => s.status !== 'ACTIVE');
+  if (!bad.length) {
+    $('ov-degraded-body').innerHTML = '<tr><td colspan="4" class="state-cell">All ' + rows.length + ' upstream servers are ACTIVE.</td></tr>';
+    return;
+  }
+  $('ov-degraded-body').innerHTML = bad.slice(0, 12).map(s =>
+    '<tr><td><b>' + esc(s.display_name || s.id) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + '</div></td>'
+    + '<td>' + statusBadge(s.status) + '</td><td>' + esc(s.transport) + '</td>'
+    + '<td class="cell-actions">'
+    + (s.status === 'DISABLED'
+      ? '<button type="button" class="btn sm light" data-srv-act="enable" data-srv-id="' + esc(s.id) + '">Enable</button>'
+      : '<button type="button" class="btn sm light" data-srv-act="reconnect" data-srv-id="' + esc(s.id) + '">Reconnect</button>')
+    + '</td></tr>'
+  ).join('');
+}
+
+function renderServersTable() {
+  const q = $('srv-filter-q').value.trim().toLowerCase();
+  const st = $('srv-filter-st').value;
+  const rows = state.upstreams.filter(s => {
+    if (st && s.status !== st) return false;
+    if (q && !(String(s.id).toLowerCase().includes(q) || String(s.display_name || '').toLowerCase().includes(q) || String(s.url || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+  if (!rows.length) {
+    $('srv-body').innerHTML = '<tr><td colspan="7" class="state-cell">No servers match your filter. Clear filters or click Add Server.</td></tr>';
+    return;
+  }
+  $('srv-body').innerHTML = rows.map(s => {
+    const linkBadge = s.connected ? '<span class="badge ok">LIVE</span>' : '<span class="badge muted">IDLE</span>';
+    const actBtns = [];
+    if (!s.builtin) {
+      actBtns.push('<button type="button" class="btn sm light" data-srv-act="reconnect" data-srv-id="' + esc(s.id) + '">Sync</button>');
+    }
+    if (s.managed) {
+      actBtns.push('<button type="button" class="btn sm light" data-srv-act="edit" data-srv-id="' + esc(s.id) + '">Edit</button>');
+      actBtns.push('<button type="button" class="btn sm light" data-srv-act="' + (s.status === 'DISABLED' ? 'enable' : 'disable') + '" data-srv-id="' + esc(s.id) + '">' + (s.status === 'DISABLED' ? 'Enable' : 'Disable') + '</button>');
+      actBtns.push('<button type="button" class="btn sm danger" data-srv-act="delete" data-srv-id="' + esc(s.id) + '">Delete</button>');
+    }
+    actBtns.push('<button type="button" class="btn sm light" data-srv-act="tools" data-srv-id="' + esc(s.id) + '">Tools</button>');
+    return '<tr>'
+      + '<td class="cell-wrap"><b>' + esc(s.display_name || s.id) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + (s.url ? ' | ' + esc(s.url) : '') + '</div></td>'
+      + '<td>' + statusBadge(s.status) + '</td>'
+      + '<td>' + linkBadge + '</td>'
+      + '<td>' + esc(s.transport) + '</td>'
+      + '<td>' + s.tools_enabled + '/' + s.tools_count + '</td>'
+      + '<td>' + (s.last_call ? statusBadge(s.last_call.status) + ' ' + Math.round(s.last_call.latency_ms) + 'ms' : '-') + '</td>'
+      + '<td class="cell-actions">' + actBtns.join('') + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function handleServerAction(act, id) {
+  if (act === 'tools') {
+    $('tool-srv').value = id;
+    setView('tools');
+    return;
+  }
+  if (act === 'edit') {
+    await openServerModal(id);
+    return;
+  }
+  if (act === 'delete') {
+    const ok = await confirmDialog('Delete Server', 'Remove server "' + id + '" from servers.yaml and disable its tools? A rollback snapshot will be saved.', 'Delete Server');
+    if (!ok) return;
+    try {
+      await apiJson('servers-managed/' + encodeURIComponent(id), { method: 'DELETE' });
+      notify('Deleted server ' + id);
+      await Promise.all([loadUpstreams(), loadHistory(), loadOverview()]);
+    } catch (e) { notify(e.message, true); }
+    return;
+  }
+  if (act === 'reconnect') {
+    notify('Reconnecting and syncing tools for ' + id + '...');
+    try {
+      const res = await apiJson('servers-managed/' + encodeURIComponent(id) + '/reconnect', { method: 'POST' });
+      notify('Synced ' + id + ': ' + (res.tools_synced ?? 0) + ' tools');
+      await Promise.all([loadUpstreams(), loadOverview()]);
+    } catch (e) { notify('Sync failed for ' + id + ': ' + e.message, true); }
+    return;
+  }
+  if (act === 'enable' || act === 'disable') {
+    try {
+      await apiJson('servers-managed/' + encodeURIComponent(id) + '/' + act, { method: 'POST' });
+      notify('Server ' + id + ' ' + act + 'd');
+      await Promise.all([loadUpstreams(), loadHistory(), loadOverview()]);
+    } catch (e) { notify(e.message, true); }
+  }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-srv-act]');
+  if (b) handleServerAction(b.dataset.srvAct, b.dataset.srvId);
+});
+
+// Server Modal (Guided + Raw)
+function updateServerModeFields() {
+  const mode = document.querySelector('input[name="transportMode"]:checked').value;
+  $('sf-http-box').hidden = mode !== 'http';
+  $('sf-stdio-box').hidden = mode !== 'stdio';
+  $('sf-raw-box').hidden = mode !== 'raw';
+  $('sf-common-opts').hidden = mode === 'raw';
+  $('sf-common-checks').hidden = mode === 'raw';
+}
+document.querySelectorAll('input[name="transportMode"]').forEach(r => r.addEventListener('change', updateServerModeFields));
+
+async function openServerModal(editId) {
+  state.editingServerId = editId || null;
+  $('sf-err').textContent = '';
+  $('server-form').reset();
+  $('sf-id').disabled = !!editId;
+  $('dlg-server-title').textContent = editId ? ('Edit Server: ' + editId) : 'Add Upstream Server';
+  $('sf-submit').textContent = editId ? 'Save Changes' : 'Add & Connect';
+
+  if (editId) {
+    try {
+      const data = await apiJson('servers-managed/' + encodeURIComponent(editId));
+      const e = data.entry || {};
+      $('sf-id').value = editId;
+      $('sf-name').value = e.displayName || '';
+      $('sf-tier').value = String(e.defaultTier ?? 1);
+      $('sf-timeout').value = String(e.requestTimeoutMs ?? (e.timeout ? e.timeout * 1000 : 60000));
+      $('sf-enabled').checked = e.enabled !== false;
+      $('sf-autoapprove').checked = e.autoApprove !== false;
+      $('sf-raw').value = JSON.stringify(e, null, 2);
+      if (e.command) {
+        document.querySelector('input[name="transportMode"][value="stdio"]').checked = true;
+        $('sf-cmd').value = e.command || '';
+        $('sf-cwd').value = e.cwd || '';
+        $('sf-args').value = (e.args || []).join('\n');
+        $('sf-env').value = Object.entries(e.env || {}).map(([k, v]) => k + '=' + v).join('\n');
+      } else {
+        document.querySelector('input[name="transportMode"][value="http"]').checked = true;
+        $('sf-url').value = e.url || '';
+        $('sf-headers').value = Object.entries(e.headers || {}).map(([k, v]) => k + ': ' + v).join('\n');
+      }
+    } catch (err) {
+      notify('Failed loading server config: ' + err.message, true);
+      return;
+    }
+  } else {
+    document.querySelector('input[name="transportMode"][value="http"]').checked = true;
+  }
+  updateServerModeFields();
+  $('dlg-server').showModal();
+}
+
+$('btn-add-server').addEventListener('click', () => openServerModal(null));
+$('server-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('sf-err').textContent = '';
+  const mode = document.querySelector('input[name="transportMode"]:checked').value;
+  const id = $('sf-id').value.trim();
+  let payload;
+  if (mode === 'raw') {
+    try { payload = JSON.parse($('sf-raw').value); } catch (err) { $('sf-err').textContent = 'Invalid JSON: ' + err.message; return; }
+    if (!state.editingServerId && id) payload.id = id;
+  } else {
+    payload = {
+      displayName: $('sf-name').value.trim() || undefined,
+      defaultTier: Number($('sf-tier').value),
+      requestTimeoutMs: Number($('sf-timeout').value) || 60000,
+      enabled: $('sf-enabled').checked,
+      autoApprove: $('sf-autoapprove').checked,
+    };
+    if (!state.editingServerId && id) payload.id = id;
+    if (mode === 'http') {
+      const url = $('sf-url').value.trim();
+      if (!url) { $('sf-err').textContent = 'MCP Endpoint URL is required.'; return; }
+      payload.url = url;
+      payload.command = '';
+      const headers = {};
+      for (const line of $('sf-headers').value.split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx > 0) headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
+      payload.headers = headers;
+    } else {
+      const cmd = $('sf-cmd').value.trim();
+      if (!cmd) { $('sf-err').textContent = 'Command is required for stdio server.'; return; }
+      payload.command = cmd;
+      payload.url = '';
+      payload.cwd = $('sf-cwd').value.trim() || undefined;
+      payload.args = $('sf-args').value.split('\n').map(s => s.trim()).filter(Boolean);
+      const env = {};
+      for (const line of $('sf-env').value.split('\n')) {
+        const idx = line.indexOf('=');
+        if (idx > 0) env[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
+      payload.env = env;
+    }
+  }
+  const btn = $('sf-submit');
+  btn.disabled = true;
+  try {
+    const path = state.editingServerId ? ('servers-managed/' + encodeURIComponent(state.editingServerId)) : 'servers-managed';
+    const res = await apiJson(path, { method: state.editingServerId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    $('dlg-server').close();
+    notify('Saved server ' + res.id + ' (' + res.status + ')');
+    await Promise.all([loadUpstreams(), loadHistory(), loadOverview()]);
+  } catch (err) {
+    $('sf-err').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function runSyncAll(triggerBtn) {
+  if (triggerBtn) triggerBtn.disabled = true;
+  notify('Syncing all upstream servers in parallel...');
+  try {
+    const res = await apiJson('servers-managed/sync-all', { method: 'POST' });
+    notify('Parallel sync done: ' + res.synced + ' connected, ' + res.failed_count + ' failed');
+    await Promise.all([loadUpstreams(), loadOverview()]);
+  } catch (e) { notify('Sync failed: ' + e.message, true); }
+  finally { if (triggerBtn) triggerBtn.disabled = false; }
+}
+$('ov-sync-all').addEventListener('click', e => runSyncAll(e.currentTarget));
+$('btn-sync-all-srv').addEventListener('click', e => runSyncAll(e.currentTarget));
+
+async function loadHistory() {
+  try {
+    const d = await apiJson('servers-history');
+    const rows = d.history || [];
+    $('hist-body').innerHTML = rows.length ? rows.map(h =>
+      '<tr><td>' + esc(h.file) + '</td><td>' + esc(h.reason || '-') + '</td><td>' + fmtBytes(h.bytes) + '</td>'
+      + '<td><button type="button" class="btn sm light" data-rollback="' + esc(h.file) + '">Rollback</button></td></tr>'
+    ).join('') : '<tr><td colspan="4" class="state-cell">No configuration snapshots yet. Snapshots are created automatically on every server change.</td></tr>';
+  } catch (e) {
+    $('hist-body').innerHTML = '<tr><td colspan="4" class="state-cell">Failed to load snapshots: ' + esc(e.message) + '</td></tr>';
+  }
+}
+$('hist-body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-rollback]');
+  if (!b) return;
+  const ok = await confirmDialog('Rollback Configuration', 'Restore servers.yaml from snapshot "' + b.dataset.rollback + '"?', 'Rollback');
+  if (!ok) return;
+  try {
+    await apiJson('servers-rollback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ snapshot: b.dataset.rollback }) });
+    notify('Restored snapshot ' + b.dataset.rollback);
+    await Promise.all([loadHistory(), loadUpstreams(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+
+// 3. Tools & Playground
+async function loadTools() {
+  const qs = new URLSearchParams();
+  if ($('tool-q').value.trim()) qs.set('q', $('tool-q').value.trim());
+  if ($('tool-srv').value) qs.set('server', $('tool-srv').value);
+  if ($('tool-status').value) qs.set('status', $('tool-status').value);
+  if ($('tool-tier').value !== '') qs.set('tier', $('tool-tier').value);
+  try {
+    const rows = await apiJson('tools?' + qs.toString());
+    if (!rows.length) {
+      $('tool-body').innerHTML = '<tr><td colspan="6" class="state-cell">No tools match these filters. Try clearing the search or syncing an upstream server.</td></tr>';
+      return;
+    }
+    $('tool-body').innerHTML = rows.map(t => {
+      const pending = t.status === 'PENDING_APPROVAL' || t.status === 'LOCKED_PENDING_REVIEW';
+      const btns = ['<button type="button" class="btn sm light" data-tool-inspect="' + esc(t.id) + '">Inspect / Test</button>'];
+      if (pending) {
+        btns.push('<button type="button" class="btn sm light primary" data-tool-act="approve" data-tool-id="' + esc(t.id) + '">Approve</button>');
+        btns.push('<button type="button" class="btn sm danger" data-tool-act="reject" data-tool-id="' + esc(t.id) + '">Reject</button>');
+      } else {
+        btns.push('<button type="button" class="btn sm light" data-tool-toggle="' + esc(t.id) + '" data-next="' + (t.is_enabled ? '0' : '1') + '">' + (t.is_enabled ? 'Disable' : 'Enable') + '</button>');
+      }
+      return '<tr>'
+        + '<td><b>' + esc(t.name) + '</b>' + (t.is_pinned ? ' <span class="badge accent">PIN</span>' : '') + '</td>'
+        + '<td>' + esc(t.server_id) + '</td>'
+        + '<td><span class="badge ' + (t.tier === 2 ? 'danger' : t.tier === 1 ? 'warn' : 'ok') + '">T' + (t.tier ?? '-') + '</span></td>'
+        + '<td>' + statusBadge(t.status) + '</td>'
+        + '<td class="cell-wrap">' + esc((t.description_compact || '').slice(0, 140)) + '</td>'
+        + '<td class="cell-actions">' + btns.join('') + '</td>'
+        + '</tr>';
+    }).join('');
+  } catch (e) {
+    $('tool-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed to load tools: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('tool-body').addEventListener('click', async e => {
+  const insp = e.target.closest('[data-tool-inspect]');
+  if (insp) { openToolInspector(insp.dataset.toolInspect); return; }
+  const actBtn = e.target.closest('[data-tool-act]');
+  if (actBtn) {
+    try {
+      await apiJson('tools/' + encodeURIComponent(actBtn.dataset.toolId) + '/' + actBtn.dataset.toolAct, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      notify('Tool ' + actBtn.dataset.toolAct + 'd');
+      await Promise.all([loadTools(), loadOverview()]);
+    } catch (err) { notify(err.message, true); }
+    return;
+  }
+  const tog = e.target.closest('[data-tool-toggle]');
+  if (tog) {
+    const en = tog.dataset.next === '1';
+    try {
+      await apiJson('tools/' + encodeURIComponent(tog.dataset.toolToggle), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ is_enabled: en }) });
+      notify('Tool ' + (en ? 'enabled' : 'disabled'));
+      await Promise.all([loadTools(), loadOverview()]);
+    } catch (err) { notify(err.message, true); }
+  }
+});
+
+async function openToolInspector(toolId) {
+  state.activeToolId = toolId;
+  $('td-output').hidden = true;
+  $('td-latency').textContent = '';
+  try {
+    const d = await apiJson('tools/' + encodeURIComponent(toolId));
+    $('dlg-tool-title').textContent = d.id;
+    $('td-meta').textContent = 'Server: ' + d.server_id + ' | Status: ' + d.status + ' | Approved Hash: ' + String(d.approved_hash || '').slice(0, 16);
+    $('td-desc').textContent = d.description_full || d.description_compact || 'No description provided.';
+    $('td-tier').value = String(d.tier ?? 1);
+    $('td-enabled').checked = !!d.is_enabled;
+    $('td-pinned').checked = !!d.is_pinned;
+    $('td-schema').textContent = JSON.stringify(d.schema || {}, null, 2);
+    // Build starter JSON object from required properties
+    const sample = {};
+    const req = d.schema?.required || [];
+    const props = d.schema?.properties || {};
+    for (const k of req) {
+      const t = props[k]?.type;
+      sample[k] = t === 'number' || t === 'integer' ? 0 : t === 'boolean' ? false : t === 'object' ? {} : t === 'array' ? [] : '';
+    }
+    $('td-args').value = JSON.stringify(sample, null, 2);
+    $('dlg-tool').showModal();
+  } catch (err) { notify('Failed loading tool details: ' + err.message, true); }
+}
+
+$('td-save').addEventListener('click', async () => {
+  if (!state.activeToolId) return;
+  try {
+    await apiJson('tools/' + encodeURIComponent(state.activeToolId), {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tier: Number($('td-tier').value), is_enabled: $('td-enabled').checked, is_pinned: $('td-pinned').checked }),
+    });
+    notify('Updated tool settings for ' + state.activeToolId);
+    await Promise.all([loadTools(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+
+$('td-play-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!state.activeToolId) return;
+  let parsedArgs;
+  try { parsedArgs = JSON.parse($('td-args').value || '{}'); } catch (err) { notify('Invalid JSON arguments: ' + err.message, true); return; }
+  const btn = $('td-run');
+  btn.disabled = true;
+  $('td-latency').textContent = 'Running...';
+  try {
+    const res = await apiJson('tools/' + encodeURIComponent(state.activeToolId) + '/test', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ arguments: parsedArgs }),
+    });
+    $('td-latency').textContent = (res.is_error ? 'ERROR' : 'OK') + ' | ' + Math.round(res.latency_ms) + ' ms';
+    $('td-output').textContent = res.output || '(empty output)';
+    $('td-output').hidden = false;
+  } catch (err) {
+    $('td-latency').textContent = 'FAILED';
+    $('td-output').textContent = err.message;
+    $('td-output').hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// 4. Sessions
+async function loadSessions() {
+  try {
+    const d = await apiJson('sessions');
+    $('sess-count-label').textContent = d.count + ' / ' + d.max_sessions + ' active';
+    $('sess-limits-sub').textContent = 'Max total: ' + d.max_sessions + ' | Per-client cap: ' + (d.max_sessions_per_client || 'unlimited') + ' | Idle TTL: ' + Math.round(d.idle_ttl_ms / 60000) + ' min';
+    const rows = d.sessions || [];
+    if (!rows.length) {
+      $('sess-body').innerHTML = '<tr><td colspan="6" class="state-cell">No active MCP sessions right now.</td></tr>';
+      return;
+    }
+    $('sess-body').innerHTML = rows.map(s =>
+      '<tr>'
+      + '<td><b>' + esc(s.client_name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.client_id) + '</div></td>'
+      + '<td>' + (s.is_admin ? '<span class="badge accent">ADMIN</span>' : '<span class="badge muted">AGENT</span>') + '</td>'
+      + '<td>' + esc(s.id.slice(0, 14)) + '...</td>'
+      + '<td>' + s.request_count + '</td>'
+      + '<td>' + fmtUptime(s.idle_seconds) + '</td>'
+      + '<td class="cell-actions">'
+      + '<button type="button" class="btn sm light" data-kill-sess="' + esc(s.id) + '">Kill</button>'
+      + '<button type="button" class="btn sm danger" data-kill-client="' + esc(s.client_id) + '">Kill Client</button>'
+      + '</td></tr>'
+    ).join('');
+  } catch (e) {
+    $('sess-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed to load sessions: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('sess-body').addEventListener('click', async e => {
+  const ks = e.target.closest('[data-kill-sess]');
+  if (ks) {
+    try {
+      await apiJson('sessions/' + encodeURIComponent(ks.dataset.killSess), { method: 'DELETE' });
+      notify('Session terminated');
+      await Promise.all([loadSessions(), loadOverview()]);
+    } catch (err) { notify(err.message, true); }
+    return;
+  }
+  const kc = e.target.closest('[data-kill-client]');
+  if (kc) {
+    try {
+      const res = await apiJson('sessions/client/' + encodeURIComponent(kc.dataset.killClient), { method: 'DELETE' });
+      notify('Terminated ' + res.deleted + ' sessions for ' + kc.dataset.killClient);
+      await Promise.all([loadSessions(), loadOverview()]);
+    } catch (err) { notify(err.message, true); }
+  }
+});
+
+async function clearAllSessions() {
+  const ok = await confirmDialog('Terminate All MCP Sessions', 'Disconnect all active MCP sessions? Clients will automatically re-initialize on their next call.', 'Terminate All');
+  if (!ok) return;
+  try {
+    const res = await apiJson('sessions', { method: 'DELETE' });
+    notify('Cleared ' + res.cleared + ' MCP sessions');
+    await Promise.all([loadSessions(), loadOverview()]);
+  } catch (e) { notify(e.message, true); }
+}
+$('sess-clear-all').addEventListener('click', clearAllSessions);
+$('ov-clear-sessions').addEventListener('click', clearAllSessions);
+
+// 5. Access: Tokens, OAuth Clients, Grants
+async function loadTokens() {
+  try {
+    const d = await apiJson('tokens');
+    const rows = d.tokens || [];
+    $('client-id-list').innerHTML = rows.map(t => '<option value="' + esc(t.id) + '">' + esc(t.client_name) + '</option>').join('');
+    if (!rows.length) {
+      $('tok-body').innerHTML = '<tr><td colspan="5" class="state-cell">No client tokens yet. Create a static Bearer token on the right.</td></tr>';
+      return;
+    }
+    $('tok-body').innerHTML = rows.map(t => {
+      const isAdmin = String(t.permissions || '').includes('ADMIN');
+      const nextPerm = isAdmin ? 'AGENT' : 'ADMIN AGENT';
+      return '<tr>'
+        + '<td class="cell-wrap"><b>' + esc(t.client_name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(t.id) + '</div></td>'
+        + '<td>' + (t.is_oauth ? '<span class="badge muted">OAUTH</span>' : '<span class="badge ok">STATIC</span>') + '</td>'
+        + '<td>' + (isAdmin ? '<span class="badge accent">ADMIN AGENT</span>' : '<span class="badge muted">AGENT</span>') + '</td>'
+        + '<td>' + esc(t.last_used_at || '-') + '</td>'
+        + '<td class="cell-actions">'
+        + '<button type="button" class="btn sm light" data-tok-perm="' + esc(t.id) + '" data-next-perm="' + nextPerm + '">Set ' + (isAdmin ? 'AGENT' : 'ADMIN') + '</button>'
+        + (!t.is_oauth ? '<button type="button" class="btn sm danger" data-tok-del="' + esc(t.id) + '">Revoke</button>' : '')
+        + '</td></tr>';
+    }).join('');
+  } catch (e) {
+    $('tok-body').innerHTML = '<tr><td colspan="5" class="state-cell">Failed to load tokens: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('tok-body').addEventListener('click', async e => {
+  const pb = e.target.closest('[data-tok-perm]');
+  if (pb) {
+    try {
+      await apiJson('tokens/' + encodeURIComponent(pb.dataset.tokPerm), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permissions: pb.dataset.nextPerm }) });
+      notify('Updated permissions for ' + pb.dataset.tokPerm);
+      await Promise.all([loadTokens(), loadOAuth()]);
+    } catch (err) { notify(err.message, true); }
+    return;
+  }
+  const db = e.target.closest('[data-tok-del]');
+  if (db) {
+    const ok = await confirmDialog('Revoke API Token', 'Permanently revoke Bearer token "' + db.dataset.tokDel + '"?', 'Revoke Token');
+    if (!ok) return;
+    try {
+      await apiJson('tokens/' + encodeURIComponent(db.dataset.tokDel), { method: 'DELETE' });
+      notify('Revoked token ' + db.dataset.tokDel);
+      await Promise.all([loadTokens(), loadOverview()]);
+    } catch (err) { notify(err.message, true); }
+  }
+});
+
+$('tok-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('tok-err').textContent = '';
+  const name = $('tk-name').value.trim();
+  const perms = document.querySelector('#tok-form input[name="permissions"]:checked').value;
+  try {
+    const d = await apiJson('tokens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, permissions: perms }) });
+    $('tok-result').innerHTML = '<div class="secret-box"><b>TOKEN CREATED (copy now, shown once)</b><br>ID: ' + esc(d.id) + '<br>BEARER: <b>' + esc(d.token) + '</b></div>';
+    $('tok-form').reset();
+    await Promise.all([loadTokens(), loadOverview()]);
+  } catch (err) { $('tok-err').textContent = err.message; }
+});
+
+async function loadOAuth() {
+  try {
+    const rows = await apiJson('oauth-clients');
+    if (!rows.length) {
+      $('oauth-body').innerHTML = '<tr><td colspan="5" class="state-cell">No OAuth clients registered.</td></tr>';
+      return;
+    }
+    $('oauth-body').innerHTML = rows.map(c =>
+      '<tr>'
+      + '<td class="cell-wrap"><b>' + esc(c.client_name || '-') + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(c.client_id) + '</div></td>'
+      + '<td>' + (String(c.permissions).includes('ADMIN') ? '<span class="badge accent">ADMIN</span>' : '<span class="badge muted">AGENT</span>') + '</td>'
+      + '<td>' + (c.active_tokens ?? 0) + '</td>'
+      + '<td class="cell-wrap">' + esc((c.redirect_uris || []).join(', ')) + '</td>'
+      + '<td><button type="button" class="btn sm danger" data-oauth-del="' + esc(c.client_id) + '">Revoke</button></td>'
+      + '</tr>'
+    ).join('');
+  } catch (e) {
+    $('oauth-body').innerHTML = '<tr><td colspan="5" class="state-cell">Failed to load OAuth clients: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('oauth-body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-oauth-del]');
+  if (!b) return;
+  const ok = await confirmDialog('Revoke OAuth Client', 'Delete OAuth client "' + b.dataset.oauthDel + '" and revoke all its access and refresh tokens?', 'Revoke Client');
+  if (!ok) return;
+  try {
+    await apiJson('oauth-clients/' + encodeURIComponent(b.dataset.oauthDel), { method: 'DELETE' });
+    notify('Revoked OAuth client ' + b.dataset.oauthDel);
+    await Promise.all([loadOAuth(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+
+$('oauth-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('oauth-err').textContent = '';
+  try {
+    const d = await apiJson('oauth-clients', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        client_name: $('oc-name').value.trim(),
+        redirect_uris: $('oc-uris').value.split('\n').map(s => s.trim()).filter(Boolean),
+        grant_types: $('oc-grants').value.split(',').map(s => s.trim()).filter(Boolean),
+      }),
+    });
+    $('oauth-result').innerHTML = '<div class="secret-box"><b>OAUTH CLIENT CREATED</b><br>CLIENT_ID: ' + esc(d.client_id) + '<br>CLIENT_SECRET: <b>' + esc(d.client_secret || '(public client)') + '</b></div>';
+    $('oauth-form').reset();
+    await Promise.all([loadOAuth(), loadOverview()]);
+  } catch (err) { $('oauth-err').textContent = err.message; }
+});
+
+async function loadGrants() {
+  try {
+    const d = await apiJson('grants');
+    const rows = d.grants || [];
+    if (!rows.length) {
+      $('grant-body').innerHTML = '<tr><td colspan="5" class="state-cell">No client grants configured. Add a grant rule to restrict tier ceilings per client and server.</td></tr>';
+      return;
+    }
+    $('grant-body').innerHTML = rows.map(g =>
+      '<tr><td><b>' + esc(g.client_id) + '</b></td><td>' + esc(g.server_pattern) + '</td><td><span class="badge accent">T' + esc(g.max_tier) + '</span></td><td>' + esc(g.created_at || '-') + '</td>'
+      + '<td><button type="button" class="btn sm danger" data-grant-del="' + esc(g.id) + '">Delete</button></td></tr>'
+    ).join('');
+  } catch (e) {
+    $('grant-body').innerHTML = '<tr><td colspan="5" class="state-cell">Failed to load grants: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('grant-body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-grant-del]');
+  if (!b) return;
+  try {
+    await apiJson('grants/' + encodeURIComponent(b.dataset.grantDel), { method: 'DELETE' });
+    notify('Grant deleted');
+    loadGrants();
+  } catch (err) { notify(err.message, true); }
+});
+
+$('grant-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('grant-err').textContent = '';
+  const tier = Number(document.querySelector('#grant-form input[name="max_tier"]:checked').value);
+  try {
+    await apiJson('grants', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_id: $('gr-client').value.trim(), server_pattern: $('gr-pattern').value.trim(), max_tier: tier }),
+    });
+    notify('Client grant saved');
+    $('grant-form').reset();
+    loadGrants();
+  } catch (err) { $('grant-err').textContent = err.message; }
+});
+
+// 6. Approvals & Audit
+async function loadApprovals() {
+  const st = $('appr-status').value;
+  try {
+    const d = await apiJson('approvals' + (st ? '?status=' + encodeURIComponent(st) : ''));
+    const rows = d.approvals || [];
+    if (!rows.length) {
+      $('appr-body').innerHTML = '<tr><td colspan="6" class="state-cell">No Tier-2 approval requests for this filter.</td></tr>';
+      return;
+    }
+    $('appr-body').innerHTML = rows.map(a =>
+      '<tr><td>' + esc(a.created_at || '-') + '</td><td>' + esc(a.client_id) + '</td><td><b>' + esc(a.tool_id) + '</b></td>'
+      + '<td class="cell-wrap">' + esc((a.masked_args_json || '').slice(0, 140)) + '</td>'
+      + '<td>' + statusBadge(a.status) + '</td>'
+      + '<td class="cell-actions">' + (a.status === 'PENDING'
+        ? '<button type="button" class="btn sm light primary" data-appr-id="' + esc(a.id) + '" data-appr-act="approve">Approve</button><button type="button" class="btn sm danger" data-appr-id="' + esc(a.id) + '" data-appr-act="reject">Reject</button>'
+        : esc(a.decided_by || '-'))
+      + '</td></tr>'
+    ).join('');
+  } catch (e) {
+    $('appr-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed to load approvals: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('appr-body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-appr-act]');
+  if (!b) return;
+  try {
+    await apiJson('approvals/' + encodeURIComponent(b.dataset.apprId) + '/' + b.dataset.apprAct, { method: 'POST' });
+    notify('Approval ' + b.dataset.apprAct + 'd');
+    await Promise.all([loadApprovals(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+
+async function loadAudit() {
+  const qs = new URLSearchParams();
+  if ($('audit-q').value.trim()) qs.set('q', $('audit-q').value.trim());
+  if ($('audit-status').value) qs.set('status', $('audit-status').value);
+  if ($('audit-tier').value) qs.set('tier', $('audit-tier').value);
+  qs.set('limit', $('audit-limit').value || '100');
+  try {
+    const rows = await apiJson('audit?' + qs.toString());
+    state.auditRows = rows;
+    if (!rows.length) {
+      $('audit-body').innerHTML = '<tr><td colspan="7" class="state-cell">No audit events match your filter.</td></tr>';
+      return;
+    }
+    $('audit-body').innerHTML = rows.map((a, idx) =>
+      '<tr><td>' + esc(a.created_at) + '</td><td>' + esc(a.client_name || a.client_id || '-') + '</td>'
+      + '<td><b>' + esc(a.tool_id || '-') + '</b></td><td>' + esc(a.action_tier) + '</td>'
+      + '<td>' + statusBadge(a.status) + '</td><td>' + Math.round(a.latency_ms) + 'ms</td>'
+      + '<td><button type="button" class="btn sm light" data-audit-idx="' + idx + '">Inspect</button></td></tr>'
+    ).join('');
+  } catch (e) {
+    $('audit-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed to load audit log: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('audit-body').addEventListener('click', e => {
+  const b = e.target.closest('[data-audit-idx]');
+  if (!b) return;
+  const row = state.auditRows[Number(b.dataset.auditIdx)];
+  if (!row) return;
+  $('ad-meta').textContent = 'Time: ' + (row.created_at || '-') + ' | Client: ' + (row.client_id || '-') + ' | Session: ' + (row.session_id || '-') + ' | Output chars: ' + (row.output_chars ?? '-');
+  let pretty = row.masked_args_json || '{}';
+  try { pretty = JSON.stringify(JSON.parse(pretty), null, 2); } catch {}
+  $('ad-args').textContent = pretty;
+  $('dlg-audit').showModal();
+});
+
+// 7. Settings
+async function loadSettings() {
+  try {
+    const d = await apiJson('settings');
+    const s = d.settings;
+    state.defaultInstructions = d.default_mcp_instructions || '';
+    $('set-max-sessions').value = s.mcp_max_sessions;
+    $('set-per-client').value = s.mcp_max_sessions_per_client;
+    $('set-idle-min').value = Math.max(1, Math.round(s.mcp_session_idle_ms / 60000));
+    $('set-parallel').value = s.mcp_max_parallel_calls;
+    $('set-dcr').checked = !!s.oauth_dcr_enabled;
+    $('set-grants').checked = !!s.enforce_client_grants;
+    $('set-out-limit').value = s.output_char_limit;
+    $('set-hosts').value = (s.allowed_hosts || []).join(', ');
+    $('set-origins').value = (s.allowed_origins || []).join(', ');
+    $('set-instructions').value = s.mcp_instructions || '';
+  } catch (e) { notify('Failed to load settings: ' + e.message, true); }
+}
+
+$('btn-reset-instr').addEventListener('click', () => {
+  $('set-instructions').value = '';
+  notify('Cleared custom override. Click Save Settings Live to apply built-in default.');
+});
+
+$('settings-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('set-err').textContent = '';
+  const payload = {
+    mcp_max_sessions: Number($('set-max-sessions').value),
+    mcp_max_sessions_per_client: Number($('set-per-client').value),
+    mcp_session_idle_ms: Number($('set-idle-min').value) * 60000,
+    mcp_max_parallel_calls: Number($('set-parallel').value),
+    oauth_dcr_enabled: $('set-dcr').checked,
+    enforce_client_grants: $('set-grants').checked,
+    output_char_limit: Number($('set-out-limit').value),
+    allowed_hosts: $('set-hosts').value,
+    allowed_origins: $('set-origins').value,
+    mcp_instructions: $('set-instructions').value,
+  };
+  try {
+    await apiJson('settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    notify('Gateway settings saved and applied live.');
+    loadOverview();
+  } catch (err) { $('set-err').textContent = err.message; }
+});
+
+// Filters & refresh bindings
+$('srv-filter-q').addEventListener('input', renderServersTable);
+$('srv-filter-st').addEventListener('change', renderServersTable);
+$('srv-reload').addEventListener('click', loadUpstreams);
+$('hist-refresh').addEventListener('click', loadHistory);
+$('sys-refresh').addEventListener('click', loadSystem);
+$('tool-refresh').addEventListener('click', loadTools);
+$('tool-q').addEventListener('input', loadTools);
+$('tool-srv').addEventListener('change', loadTools);
+$('tool-status').addEventListener('change', loadTools);
+$('tool-tier').addEventListener('change', loadTools);
+$('sess-refresh').addEventListener('click', loadSessions);
+$('tok-refresh').addEventListener('click', loadTokens);
+$('oauth-refresh').addEventListener('click', loadOAuth);
+$('grant-refresh').addEventListener('click', loadGrants);
+$('appr-refresh').addEventListener('click', loadApprovals);
+$('appr-status').addEventListener('change', loadApprovals);
+$('audit-refresh').addEventListener('click', loadAudit);
+$('btn-refresh').addEventListener('click', loadCurrentView);
+
+async function loadCurrentView() {
+  await loadOverview();
+  if (state.view === 'overview') { await Promise.allSettled([loadUpstreams(), loadSystem()]); }
+  else if (state.view === 'servers') { await Promise.allSettled([loadUpstreams(), loadHistory()]); }
+  else if (state.view === 'tools') { if (!state.upstreams.length) await loadUpstreams(); await loadTools(); }
+  else if (state.view === 'sessions') { await loadSessions(); }
+  else if (state.view === 'access') { await Promise.allSettled([loadTokens(), loadOAuth(), loadGrants(), loadUpstreams()]); }
+  else if (state.view === 'security') { await Promise.allSettled([loadApprovals(), loadAudit()]); }
+  else if (state.view === 'settings') { await loadSettings(); }
+}
+
+loadCurrentView();
+setInterval(() => { if (!document.hidden) loadOverview(); }, 30000);
+</script>
+</body>
+</html>

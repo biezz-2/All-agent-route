@@ -2,13 +2,321 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: i32 = 8;
+pub const SCHEMA_VERSION: i32 = 9;
 pub const SYSTEM_CLIENT_ID: &str = "system";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GatewayRuntimeConfig {
+    pub mcp_max_sessions: usize,
+    pub mcp_session_idle_ms: u64,
+    pub mcp_max_sessions_per_client: usize,
+    pub mcp_max_parallel_calls: usize,
+    pub oauth_dcr_enabled: bool,
+    pub enforce_client_grants: bool,
+    pub output_char_limit: usize,
+    pub allowed_hosts: Vec<String>,
+    pub allowed_origins: Vec<String>,
+    pub mcp_instructions: Option<String>,
+}
+
+fn parse_csv(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in raw.split(',') {
+        let t = part.trim();
+        if !t.is_empty() && !out.iter().any(|x: &String| x == t) {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
+impl GatewayRuntimeConfig {
+    pub fn from_env(public_url: Option<&str>) -> Self {
+        let mut allowed_hosts =
+            parse_csv(&std::env::var("OMNIGATE_ALLOWED_HOSTS").unwrap_or_default());
+        let mut allowed_origins =
+            parse_csv(&std::env::var("OMNIGATE_ALLOWED_ORIGINS").unwrap_or_default());
+        if let Some(pub_url) = public_url
+            && let Ok(parsed) = url::Url::parse(pub_url)
+            && (parsed.scheme() == "http" || parsed.scheme() == "https")
+        {
+            if let Some(h) = parsed.host_str()
+                && !allowed_hosts.iter().any(|x| x == h)
+            {
+                allowed_hosts.push(h.to_string());
+            }
+            let origin = parsed.origin().ascii_serialization();
+            if !allowed_origins.iter().any(|x| x == &origin) {
+                allowed_origins.push(origin);
+            }
+        }
+        Self {
+            mcp_max_sessions: std::env::var("OMNIGATE_MCP_MAX_SESSIONS")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|&v| v > 0)
+                .unwrap_or(1000),
+            mcp_session_idle_ms: std::env::var("OMNIGATE_MCP_SESSION_IDLE_MS")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .filter(|&v| v > 0)
+                .unwrap_or(15 * 60 * 1000),
+            mcp_max_sessions_per_client: std::env::var("OMNIGATE_MCP_MAX_SESSIONS_PER_CLIENT")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(50),
+            mcp_max_parallel_calls: std::env::var("OMNIGATE_MCP_MAX_PARALLEL_CALLS")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|&v| v > 0)
+                .unwrap_or(32),
+            oauth_dcr_enabled: std::env::var("OMNIGATE_OAUTH_DCR").as_deref() == Ok("true"),
+            enforce_client_grants: std::env::var("OMNIGATE_ENFORCE_CLIENT_GRANTS").as_deref()
+                == Ok("true"),
+            output_char_limit: std::env::var("OMNIGATE_OUTPUT_CHAR_LIMIT")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|&v| v >= 1000)
+                .unwrap_or(12_000),
+            allowed_hosts,
+            allowed_origins,
+            mcp_instructions: None,
+        }
+    }
+
+    pub fn load_from_db(conn: &Connection, public_url: Option<&str>) -> Self {
+        let mut cfg = Self::from_env(public_url);
+        let stored = load_raw_gateway_settings(conn);
+
+        if let Some(v) = stored
+            .get("mcp_max_sessions")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (10..=50_000).contains(&n))
+        {
+            cfg.mcp_max_sessions = v;
+        }
+        if let Some(v) = stored
+            .get("mcp_session_idle_ms")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&n| (10_000..=86_400_000).contains(&n))
+        {
+            cfg.mcp_session_idle_ms = v;
+        }
+        if let Some(v) = stored
+            .get("mcp_max_sessions_per_client")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n <= 50_000)
+        {
+            cfg.mcp_max_sessions_per_client = v;
+        }
+        if let Some(v) = stored
+            .get("mcp_max_parallel_calls")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (1..=256).contains(&n))
+        {
+            cfg.mcp_max_parallel_calls = v;
+        }
+        if let Some(v) = stored.get("oauth_dcr_enabled") {
+            cfg.oauth_dcr_enabled = v == "true" || v == "1";
+        }
+        if let Some(v) = stored.get("enforce_client_grants") {
+            cfg.enforce_client_grants = v == "true" || v == "1";
+        }
+        if let Some(v) = stored
+            .get("output_char_limit")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (1_000..=500_000).contains(&n))
+        {
+            cfg.output_char_limit = v;
+        }
+        if let Some(v) = stored.get("allowed_hosts") {
+            let mut hosts = parse_csv(v);
+            if let Some(pub_url) = public_url
+                && let Ok(parsed) = url::Url::parse(pub_url)
+                && let Some(h) = parsed.host_str()
+                && !hosts.iter().any(|x| x == h)
+            {
+                hosts.push(h.to_string());
+            }
+            cfg.allowed_hosts = hosts;
+        }
+        if let Some(v) = stored.get("allowed_origins") {
+            let mut origins = parse_csv(v);
+            if let Some(pub_url) = public_url
+                && let Ok(parsed) = url::Url::parse(pub_url)
+            {
+                let origin = parsed.origin().ascii_serialization();
+                if !origins.iter().any(|x| x == &origin) {
+                    origins.push(origin);
+                }
+            }
+            cfg.allowed_origins = origins;
+        }
+        if let Some(v) = stored.get("mcp_instructions") {
+            let trimmed = v.trim();
+            cfg.mcp_instructions = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            };
+        }
+        cfg
+    }
+
+    pub fn apply_patch(
+        &mut self,
+        conn: &Connection,
+        patch: &Map<String, Value>,
+        public_url: Option<&str>,
+    ) -> Result<(), String> {
+        if let Some(v) = patch.get("mcp_max_sessions").and_then(Value::as_u64) {
+            if !(10..=50_000).contains(&v) {
+                return Err("mcp_max_sessions must be between 10 and 50000.".into());
+            }
+            save_gateway_setting(conn, "mcp_max_sessions", &v.to_string())?;
+            self.mcp_max_sessions = v as usize;
+        }
+        if let Some(v) = patch.get("mcp_session_idle_ms").and_then(Value::as_u64) {
+            if !(10_000..=86_400_000).contains(&v) {
+                return Err("mcp_session_idle_ms must be between 10000 and 86400000.".into());
+            }
+            save_gateway_setting(conn, "mcp_session_idle_ms", &v.to_string())?;
+            self.mcp_session_idle_ms = v;
+        }
+        if let Some(v) = patch
+            .get("mcp_max_sessions_per_client")
+            .and_then(Value::as_u64)
+        {
+            if v > 50_000 {
+                return Err("mcp_max_sessions_per_client must be <= 50000.".into());
+            }
+            save_gateway_setting(conn, "mcp_max_sessions_per_client", &v.to_string())?;
+            self.mcp_max_sessions_per_client = v as usize;
+        }
+        if let Some(v) = patch.get("mcp_max_parallel_calls").and_then(Value::as_u64) {
+            if !(1..=256).contains(&v) {
+                return Err("mcp_max_parallel_calls must be between 1 and 256.".into());
+            }
+            save_gateway_setting(conn, "mcp_max_parallel_calls", &v.to_string())?;
+            self.mcp_max_parallel_calls = v as usize;
+        }
+        if let Some(b) = patch.get("oauth_dcr_enabled").and_then(Value::as_bool) {
+            save_gateway_setting(conn, "oauth_dcr_enabled", if b { "true" } else { "false" })?;
+            self.oauth_dcr_enabled = b;
+        }
+        if let Some(b) = patch.get("enforce_client_grants").and_then(Value::as_bool) {
+            save_gateway_setting(
+                conn,
+                "enforce_client_grants",
+                if b { "true" } else { "false" },
+            )?;
+            self.enforce_client_grants = b;
+        }
+        if let Some(v) = patch.get("output_char_limit").and_then(Value::as_u64) {
+            if !(1_000..=500_000).contains(&v) {
+                return Err("output_char_limit must be between 1000 and 500000.".into());
+            }
+            save_gateway_setting(conn, "output_char_limit", &v.to_string())?;
+            self.output_char_limit = v as usize;
+        }
+        if let Some(val) = patch.get("allowed_hosts") {
+            let mut hosts = match val {
+                Value::Array(arr) => arr
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>(),
+                Value::String(s) => parse_csv(s),
+                _ => return Err("allowed_hosts must be string or array of strings.".into()),
+            };
+            if let Some(pub_url) = public_url
+                && let Ok(parsed) = url::Url::parse(pub_url)
+                && let Some(h) = parsed.host_str()
+                && !hosts.iter().any(|x| x == h)
+            {
+                hosts.push(h.to_string());
+            }
+            save_gateway_setting(conn, "allowed_hosts", &hosts.join(","))?;
+            self.allowed_hosts = hosts;
+        }
+        if let Some(val) = patch.get("allowed_origins") {
+            let mut origins = match val {
+                Value::Array(arr) => arr
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>(),
+                Value::String(s) => parse_csv(s),
+                _ => return Err("allowed_origins must be string or array of strings.".into()),
+            };
+            if let Some(pub_url) = public_url
+                && let Ok(parsed) = url::Url::parse(pub_url)
+            {
+                let origin = parsed.origin().ascii_serialization();
+                if !origins.iter().any(|x| x == &origin) {
+                    origins.push(origin);
+                }
+            }
+            save_gateway_setting(conn, "allowed_origins", &origins.join(","))?;
+            self.allowed_origins = origins;
+        }
+        if let Some(val) = patch.get("mcp_instructions") {
+            match val {
+                Value::Null => {
+                    save_gateway_setting(conn, "mcp_instructions", "")?;
+                    self.mcp_instructions = None;
+                }
+                Value::String(s) => {
+                    let trimmed = s.trim();
+                    save_gateway_setting(conn, "mcp_instructions", trimmed)?;
+                    self.mcp_instructions = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed.to_string())
+                    };
+                }
+                _ => return Err("mcp_instructions must be string or null.".into()),
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn load_raw_gateway_settings(conn: &Connection) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    if let Ok(mut stmt) = conn.prepare("SELECT key, value FROM gateway_settings")
+        && let Ok(rows) =
+            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
+        for (k, v) in rows.flatten() {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
+pub fn save_gateway_setting(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO gateway_settings (key, value, updated_at)
+         VALUES (?1, ?2, CURRENT_TIMESTAMP)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+        params![key, value],
+    )
+    .map_err(|e| format!("save_gateway_setting failed: {e}"))?;
+    Ok(())
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct DatabaseConfig {
@@ -276,6 +584,12 @@ const BASE_DDL: &str = "
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_client_grants_unique
     ON client_grants(client_id, server_pattern);
+
+  CREATE TABLE IF NOT EXISTS gateway_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 ";
 
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
@@ -397,5 +711,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(sys_count, 1);
+
+        // Verify GatewayRuntimeConfig persistence
+        let mut cfg = GatewayRuntimeConfig::load_from_db(&conn, Some("https://aimcp.biezz.my.id"));
+        let patch: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "mcp_max_sessions": 2500,
+            "mcp_max_sessions_per_client": 25,
+            "mcp_max_parallel_calls": 48,
+            "oauth_dcr_enabled": true,
+            "output_char_limit": 24000
+        }))
+        .unwrap();
+        cfg.apply_patch(&conn, &patch, Some("https://aimcp.biezz.my.id"))
+            .unwrap();
+
+        let reloaded =
+            GatewayRuntimeConfig::load_from_db(&conn, Some("https://aimcp.biezz.my.id"));
+        assert_eq!(reloaded.mcp_max_sessions, 2500);
+        assert_eq!(reloaded.mcp_max_sessions_per_client, 25);
+        assert_eq!(reloaded.mcp_max_parallel_calls, 48);
+        assert!(reloaded.oauth_dcr_enabled);
+        assert_eq!(reloaded.output_char_limit, 24000);
     }
 }

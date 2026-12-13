@@ -71,11 +71,22 @@ fn parse_sqlite_utc(raw: &str) -> Option<DateTime<Utc>> {
 
 pub struct OutputGovernor {
     artifacts_dir: PathBuf,
+    char_limit: usize,
 }
 
 impl OutputGovernor {
     pub fn new(artifacts_dir: PathBuf) -> Self {
-        Self { artifacts_dir }
+        Self {
+            artifacts_dir,
+            char_limit: OUTPUT_CHAR_LIMIT,
+        }
+    }
+
+    pub fn with_limit(artifacts_dir: PathBuf, char_limit: usize) -> Self {
+        Self {
+            artifacts_dir,
+            char_limit: char_limit.clamp(1_000, 500_000),
+        }
     }
 
     fn save_artifact(
@@ -138,7 +149,7 @@ impl OutputGovernor {
         let char_size = utf16_len(output);
         let byte_size = output.len();
 
-        if char_size <= OUTPUT_CHAR_LIMIT {
+        if char_size <= self.char_limit {
             return TruncationResult {
                 is_truncated: false,
                 content: output.to_string(),

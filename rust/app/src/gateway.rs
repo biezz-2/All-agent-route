@@ -310,7 +310,18 @@ pub fn check_client_grant(
         .flatten()
         .collect();
 
-    let strict_env = std::env::var("OMNIGATE_ENFORCE_CLIENT_GRANTS").as_deref() == Ok("true");
+    let strict_db: Option<bool> = conn
+        .query_row(
+            "SELECT value FROM gateway_settings WHERE key = 'enforce_client_grants'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .map(|v| v == "true" || v == "1");
+    let strict_env = strict_db
+        .unwrap_or_else(|| std::env::var("OMNIGATE_ENFORCE_CLIENT_GRANTS").as_deref() == Ok("true"));
     if rows.is_empty() && !strict_env {
         return Ok(());
     }

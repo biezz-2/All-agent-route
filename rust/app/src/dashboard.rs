@@ -557,6 +557,8 @@ pub fn collect_overview(
     transport: &str,
     uptime_seconds: u64,
     mcp_sessions: usize,
+    mcp_max_sessions: usize,
+    mcp_max_parallel_calls: usize,
 ) -> Value {
     let mut by_status: HashMap<String, i64> = HashMap::new();
     let mut total = 0i64;
@@ -581,12 +583,40 @@ pub fn collect_overview(
             r.get(0)
         })
         .unwrap_or(0);
+    let tools_pending: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM tools WHERE status IN ('PENDING_APPROVAL', 'LOCKED_PENDING_REVIEW')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
     let oauth_clients: i64 = conn
         .query_row("SELECT COUNT(*) FROM oauth_clients", [], |r| r.get(0))
+        .unwrap_or(0);
+    let api_tokens: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM client_tokens WHERE id != 'system' AND id NOT LIKE 'oauth:%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let pending_approvals: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pending_approvals WHERE status = 'PENDING' AND expires_at > ?1",
+            params![now_epoch_ms()],
+            |r| r.get(0),
+        )
         .unwrap_or(0);
     let audit_24h: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM audit_logs WHERE created_at >= datetime('now', '-24 hours')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let errors_24h: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM audit_logs WHERE created_at >= datetime('now', '-24 hours') AND status != 'SUCCESS'",
             [],
             |r| r.get(0),
         )
@@ -614,10 +644,16 @@ pub fn collect_overview(
         "tools": {
             "total": tools_total,
             "enabled": tools_enabled,
+            "pending": tools_pending,
         },
         "oauth_clients": oauth_clients,
+        "api_tokens": api_tokens,
+        "pending_approvals": pending_approvals,
         "audit_24h": audit_24h,
+        "errors_24h": errors_24h,
         "mcp_sessions": mcp_sessions,
+        "mcp_max_sessions": mcp_max_sessions,
+        "mcp_max_parallel_calls": mcp_max_parallel_calls,
     })
 }
 
@@ -733,43 +769,226 @@ fn escape_like(raw: &str) -> String {
     out
 }
 
-pub fn collect_tools(conn: &Connection, q: Option<&str>, limit: i64) -> Vec<Value> {
-    let eff_limit = limit.clamp(1, 1000);
-    let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
-        Ok(json!({
-            "id": r.get::<_, String>(0)?,
-            "server_id": r.get::<_, String>(1)?,
-            "name": r.get::<_, String>(2)?,
-            "tier": r.get::<_, Option<i64>>(3)?,
-            "status": r.get::<_, String>(4)?,
-            "is_enabled": r.get::<_, i64>(5)?,
-            "description_compact": r.get::<_, String>(6)?,
-            "updated_at": r.get::<_, Option<String>>(7)?,
-        }))
-    };
+pub fn collect_tools_filtered(
+    conn: &Connection,
+    q: Option<&str>,
+    server: Option<&str>,
+    status: Option<&str>,
+    tier: Option<i64>,
+    limit: i64,
+) -> Vec<Value> {
+    let eff_limit = limit.clamp(1, 2000);
+    let mut clauses: Vec<String> = Vec::new();
+    let mut vals: Vec<rusqlite::types::Value> = Vec::new();
 
-    let mut out = Vec::new();
     if let Some(query) = q.map(str::trim).filter(|s| !s.is_empty()) {
         let like = escape_like(query);
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT t.id, t.server_id, t.name, t.tier, t.status, t.is_enabled,
-                    t.description_compact, t.updated_at
-             FROM tools t
-             WHERE t.name LIKE ?1 ESCAPE '\\'
-                OR t.description_compact LIKE ?1 ESCAPE '\\'
-                OR t.server_id LIKE ?1 ESCAPE '\\'
-             ORDER BY t.server_id, t.name LIMIT ?2",
-        ) && let Ok(rows) = stmt.query_map(params![like, eff_limit], map_row)
-        {
-            for r in rows.flatten() {
-                out.push(r);
-            }
-        }
-    } else if let Ok(mut stmt) = conn.prepare(
+        clauses.push(
+            "(t.name LIKE ? ESCAPE '\\' OR t.description_compact LIKE ? ESCAPE '\\' OR t.server_id LIKE ? ESCAPE '\\')"
+                .into(),
+        );
+        vals.push(rusqlite::types::Value::Text(like.clone()));
+        vals.push(rusqlite::types::Value::Text(like.clone()));
+        vals.push(rusqlite::types::Value::Text(like));
+    }
+    if let Some(srv) = server.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("t.server_id = ?".into());
+        vals.push(rusqlite::types::Value::Text(srv.to_string()));
+    }
+    if let Some(st) = status.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("t.status = ?".into());
+        vals.push(rusqlite::types::Value::Text(st.to_string()));
+    }
+    if let Some(t_val) = tier {
+        clauses.push("t.tier = ?".into());
+        vals.push(rusqlite::types::Value::Integer(t_val));
+    }
+
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+    let sql = format!(
         "SELECT t.id, t.server_id, t.name, t.tier, t.status, t.is_enabled,
-                t.description_compact, t.updated_at
-         FROM tools t ORDER BY t.server_id, t.name LIMIT ?1",
-    ) && let Ok(rows) = stmt.query_map(params![eff_limit], map_row)
+                t.description_compact, t.updated_at, t.is_pinned
+         FROM tools t {where_sql}
+         ORDER BY t.is_pinned DESC, t.server_id, t.name LIMIT ?"
+    );
+    vals.push(rusqlite::types::Value::Integer(eff_limit));
+
+    let mut out = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(&sql)
+        && let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(vals.iter()), |r| {
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "server_id": r.get::<_, String>(1)?,
+                "name": r.get::<_, String>(2)?,
+                "tier": r.get::<_, Option<i64>>(3)?,
+                "status": r.get::<_, String>(4)?,
+                "is_enabled": r.get::<_, i64>(5)?,
+                "description_compact": r.get::<_, String>(6)?,
+                "updated_at": r.get::<_, Option<String>>(7)?,
+                "is_pinned": r.get::<_, Option<i64>>(8)?.unwrap_or(0) != 0,
+            }))
+        })
+    {
+        for r in rows.flatten() {
+            out.push(r);
+        }
+    }
+    out
+}
+
+pub fn get_tool_detail(conn: &Connection, tool_id: &str) -> Option<Value> {
+    conn.query_row(
+        "SELECT id, server_id, name, description_full, description_compact,
+                schema_json, annotations_json, approved_hash, pending_hash,
+                schema_diff_json, tier, is_pinned, is_enabled, status, updated_at
+         FROM tools WHERE id = ?1",
+        params![tool_id],
+        |r| {
+            let schema_raw: String = r.get(5)?;
+            let ann_raw: Option<String> = r.get(6)?;
+            let diff_raw: Option<String> = r.get(9)?;
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "server_id": r.get::<_, String>(1)?,
+                "name": r.get::<_, String>(2)?,
+                "description_full": r.get::<_, String>(3)?,
+                "description_compact": r.get::<_, String>(4)?,
+                "schema": serde_json::from_str::<Value>(&schema_raw).unwrap_or_else(|_| json!({})),
+                "annotations": ann_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+                "approved_hash": r.get::<_, String>(7)?,
+                "pending_hash": r.get::<_, Option<String>>(8)?,
+                "schema_diff": diff_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+                "tier": r.get::<_, Option<i64>>(10)?,
+                "is_pinned": r.get::<_, Option<i64>>(11)?.unwrap_or(0) != 0,
+                "is_enabled": r.get::<_, i64>(12)? != 0,
+                "status": r.get::<_, String>(13)?,
+                "updated_at": r.get::<_, Option<String>>(14)?,
+            }))
+        },
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+pub fn patch_tool_settings(
+    conn: &Connection,
+    tool_id: &str,
+    tier: Option<ToolTier>,
+    is_enabled: Option<bool>,
+    is_pinned: Option<bool>,
+) -> Result<bool, String> {
+    let exists: Option<String> = conn
+        .query_row(
+            "SELECT status FROM tools WHERE id = ?1",
+            params![tool_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("tool lookup failed: {e}"))?;
+    let Some(cur_status) = exists else {
+        return Ok(false);
+    };
+    if let Some(t) = tier {
+        conn.execute(
+            "UPDATE tools SET tier = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+            params![t as i64, tool_id],
+        )
+        .map_err(|e| format!("update tool tier failed: {e}"))?;
+    }
+    if let Some(en) = is_enabled {
+        let next_status = if en {
+            "ACTIVE"
+        } else if cur_status == "REJECTED" {
+            "REJECTED"
+        } else {
+            "DISABLED"
+        };
+        conn.execute(
+            "UPDATE tools SET is_enabled = ?1, status = ?2, updated_at = CURRENT_TIMESTAMP WHERE id = ?3",
+            params![if en { 1 } else { 0 }, next_status, tool_id],
+        )
+        .map_err(|e| format!("update tool enabled failed: {e}"))?;
+    }
+    if let Some(pin) = is_pinned {
+        conn.execute(
+            "UPDATE tools SET is_pinned = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+            params![if pin { 1 } else { 0 }, tool_id],
+        )
+        .map_err(|e| format!("update tool pinned failed: {e}"))?;
+    }
+    Ok(true)
+}
+
+pub fn collect_tools(conn: &Connection, q: Option<&str>, limit: i64) -> Vec<Value> {
+    collect_tools_filtered(conn, q, None, None, None, limit)
+}
+
+pub fn collect_audit_filtered(
+    conn: &Connection,
+    q: Option<&str>,
+    status: Option<&str>,
+    tier: Option<&str>,
+    limit: i64,
+) -> Vec<Value> {
+    let eff_limit = limit.clamp(1, 500);
+    let mut clauses: Vec<String> = Vec::new();
+    let mut vals: Vec<rusqlite::types::Value> = Vec::new();
+    if let Some(query) = q.map(str::trim).filter(|s| !s.is_empty()) {
+        let like = escape_like(query);
+        clauses.push(
+            "(a.tool_id LIKE ? ESCAPE '\\' OR a.client_id LIKE ? ESCAPE '\\' OR COALESCE(ct.client_name, '') LIKE ? ESCAPE '\\')"
+                .into(),
+        );
+        vals.push(rusqlite::types::Value::Text(like.clone()));
+        vals.push(rusqlite::types::Value::Text(like.clone()));
+        vals.push(rusqlite::types::Value::Text(like));
+    }
+    if let Some(st) = status.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("a.status = ?".into());
+        vals.push(rusqlite::types::Value::Text(st.to_string()));
+    }
+    if let Some(tr) = tier.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("a.action_tier = ?".into());
+        vals.push(rusqlite::types::Value::Text(tr.to_string()));
+    }
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+    let sql = format!(
+        "SELECT a.id, a.created_at, a.client_id, ct.client_name, a.tool_id,
+                a.status, a.latency_ms, a.action_tier, a.masked_args_json,
+                a.output_chars, a.session_id
+         FROM audit_logs a
+         LEFT JOIN client_tokens ct ON ct.id = a.client_id
+         {where_sql}
+         ORDER BY a.created_at DESC LIMIT ?"
+    );
+    vals.push(rusqlite::types::Value::Integer(eff_limit));
+
+    let mut out = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(&sql)
+        && let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(vals.iter()), |r| {
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "created_at": r.get::<_, Option<String>>(1)?,
+                "client_id": r.get::<_, Option<String>>(2)?,
+                "client_name": r.get::<_, Option<String>>(3)?,
+                "tool_id": r.get::<_, Option<String>>(4)?,
+                "status": r.get::<_, String>(5)?,
+                "latency_ms": r.get::<_, f64>(6)?,
+                "action_tier": r.get::<_, String>(7)?,
+                "masked_args_json": r.get::<_, Option<String>>(8)?,
+                "output_chars": r.get::<_, Option<i64>>(9)?,
+                "session_id": r.get::<_, Option<String>>(10)?,
+            }))
+        })
     {
         for r in rows.flatten() {
             out.push(r);
@@ -779,24 +998,25 @@ pub fn collect_tools(conn: &Connection, q: Option<&str>, limit: i64) -> Vec<Valu
 }
 
 pub fn collect_audit(conn: &Connection, limit: i64) -> Vec<Value> {
-    let eff_limit = limit.clamp(1, 200);
+    collect_audit_filtered(conn, None, None, None, limit)
+}
+
+pub fn collect_client_tokens(conn: &Connection) -> Vec<Value> {
     let mut out = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
-        "SELECT a.id, a.created_at, a.client_id, ct.client_name, a.tool_id,
-                a.status, a.latency_ms, a.action_tier
-         FROM audit_logs a
-         LEFT JOIN client_tokens ct ON ct.id = a.client_id
-         ORDER BY a.created_at DESC LIMIT ?1",
-    ) && let Ok(rows) = stmt.query_map(params![eff_limit], |r| {
+        "SELECT id, client_name, permissions, created_at, last_used_at
+         FROM client_tokens
+         WHERE id != 'system'
+         ORDER BY created_at DESC",
+    ) && let Ok(rows) = stmt.query_map([], |r| {
+        let id: String = r.get(0)?;
         Ok(json!({
-            "id": r.get::<_, String>(0)?,
-            "created_at": r.get::<_, Option<String>>(1)?,
-            "client_id": r.get::<_, Option<String>>(2)?,
-            "client_name": r.get::<_, Option<String>>(3)?,
-            "tool_id": r.get::<_, Option<String>>(4)?,
-            "status": r.get::<_, String>(5)?,
-            "latency_ms": r.get::<_, f64>(6)?,
-            "action_tier": r.get::<_, String>(7)?,
+            "id": id,
+            "client_name": r.get::<_, String>(1)?,
+            "permissions": r.get::<_, String>(2)?,
+            "is_oauth": id.starts_with("oauth:"),
+            "created_at": r.get::<_, Option<String>>(3)?,
+            "last_used_at": r.get::<_, Option<String>>(4)?,
         }))
     }) {
         for r in rows.flatten() {
@@ -806,12 +1026,91 @@ pub fn collect_audit(conn: &Connection, limit: i64) -> Vec<Value> {
     out
 }
 
+pub fn create_static_client_token(
+    conn: &Connection,
+    client_name: &str,
+    permissions: &str,
+) -> Result<Value, String> {
+    let name = client_name.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err("client_name must be 1-120 chars.".into());
+    }
+    let norm_perms = if permissions
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .any(|p| p.eq_ignore_ascii_case("ADMIN"))
+    {
+        "ADMIN AGENT"
+    } else {
+        "AGENT"
+    };
+    let id = format!("tok-{}", Uuid::new_v4().simple());
+    let raw_token = random_secret_token("ogn_");
+    let token_hash = sha256_hex(raw_token.as_bytes());
+    conn.execute(
+        "INSERT INTO client_tokens (id, client_name, token_hash, permissions)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![id, name, token_hash, norm_perms],
+    )
+    .map_err(|e| format!("create_static_client_token failed: {e}"))?;
+    Ok(json!({
+        "id": id,
+        "client_name": name,
+        "permissions": norm_perms,
+        "token": raw_token,
+    }))
+}
+
+pub fn update_client_token_permissions(
+    conn: &Connection,
+    id: &str,
+    permissions: &str,
+) -> Result<bool, String> {
+    if id == "system" {
+        return Err("Cannot modify system token.".into());
+    }
+    let norm_perms = if permissions
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .any(|p| p.eq_ignore_ascii_case("ADMIN"))
+    {
+        "ADMIN AGENT"
+    } else {
+        "AGENT"
+    };
+    let changed = conn
+        .execute(
+            "UPDATE client_tokens SET permissions = ?1 WHERE id = ?2",
+            params![norm_perms, id],
+        )
+        .map_err(|e| format!("update_client_token_permissions failed: {e}"))?;
+    Ok(changed > 0)
+}
+
+pub fn delete_client_token(
+    conn: &Connection,
+    id: &str,
+    current_session_client_id: &str,
+) -> Result<bool, String> {
+    if id == "system" {
+        return Err("Cannot delete system token.".into());
+    }
+    if id == current_session_client_id {
+        return Err("Cannot delete the admin token currently backing your dashboard session.".into());
+    }
+    let changed = conn
+        .execute("DELETE FROM client_tokens WHERE id = ?1", params![id])
+        .map_err(|e| format!("delete_client_token failed: {e}"))?;
+    Ok(changed > 0)
+}
+
 pub fn collect_oauth_clients(conn: &Connection) -> Vec<Value> {
+    let now_ms = now_epoch_ms();
     let mut out = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
-        "SELECT client_id, client_name, redirect_uris, grant_types, created_at
-         FROM oauth_clients ORDER BY created_at DESC",
-    ) && let Ok(rows) = stmt.query_map([], |r| {
+        "SELECT oc.client_id, oc.client_name, oc.redirect_uris, oc.grant_types, oc.created_at,
+                (SELECT COUNT(*) FROM oauth_tokens ot WHERE ot.client_id = oc.client_id AND ot.kind = 'access' AND ot.expires_at > ?1) AS active_tokens,
+                (SELECT ct.permissions FROM client_tokens ct WHERE ct.id = 'oauth:' || oc.client_id) AS permissions
+         FROM oauth_clients oc ORDER BY oc.created_at DESC",
+    ) && let Ok(rows) = stmt.query_map(params![now_ms], |r| {
         let uris_raw: String = r.get(2)?;
         let redirect_uris: Vec<String> = serde_json::from_str::<Value>(&uris_raw)
             .ok()
@@ -828,6 +1127,8 @@ pub fn collect_oauth_clients(conn: &Connection) -> Vec<Value> {
             "redirect_uris": redirect_uris,
             "grant_types": r.get::<_, Option<String>>(3)?,
             "created_at": r.get::<_, Option<String>>(4)?,
+            "active_tokens": r.get::<_, i64>(5)?,
+            "permissions": r.get::<_, Option<String>>(6)?.unwrap_or_else(|| "AGENT".to_string()),
         }))
     }) {
         for r in rows.flatten() {
@@ -1090,244 +1391,7 @@ pub fn app_html(public_url: &str) -> String {
     APP_HTML_TEMPLATE.replace("__PUBLIC_URL__", &html_escape_attr(public_url))
 }
 
-const APP_HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OMNIGATE // DASHBOARD</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-:root{
-  --ink:#111111; --bone:#F3F0E6; --paper:#E6E4DE; --ghost:#1C1C1B;
-  --rule-dark:#3A3A38;
-  --c1:#F4F03A; --c2:#FFA8E4; --c3:#B9B744; --c4:#FF5A14; --c5:#E3A83C;
-  --c6:#FF6B57; --lav:#A9A2E0; --mint:#B9F0C6; --blue:#6E8BFF;
-  --lime:#D7F246; --cyan:#6BE8F2; --peach:#FFB58A;
-}
-*{margin:0;padding:0;box-sizing:border-box;border-radius:0}
-html{background:var(--ink)}
-body{background:var(--ink);color:var(--bone);font-family:'Inter Tight',system-ui,sans-serif;min-height:100vh}
-.mono{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:500}
-a{color:inherit}
-header{padding:28px 64px 0;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end;justify-content:space-between;border-bottom:1.5px solid var(--rule-dark)}
-.brand h1{font-weight:300;font-size:clamp(34px,5vw,56px);line-height:.92;letter-spacing:-0.03em;text-transform:uppercase}
-.brand h1 b{font-weight:300;color:var(--c1)}
-.brand .tag{margin-top:10px}
-.head-right{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.pill{border:1.5px solid var(--bone);padding:8px 14px}
-.pill b{font-weight:700}
-.btn{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:10px 16px;background:transparent;color:var(--bone);border:1.5px solid var(--bone);cursor:pointer;transition:transform .1s ease,background .15s,color .15s;text-decoration:none;display:inline-block}
-.btn:hover{background:var(--bone);color:var(--ink)}
-.btn:active{transform:scale(.94)}
-.btn.solid{background:var(--c1);border-color:var(--c1);color:var(--ink)}
-.btn.solid:hover{background:var(--ink);color:var(--bone);border-color:var(--bone)}
-.uptime-bar{margin:24px 64px 0}
-.uptime-bar .lbl{display:flex;justify-content:space-between;margin-bottom:8px}
-.segs{display:flex;gap:3px;height:14px}
-.seg{flex:1;background:var(--ghost);border:1px solid var(--rule-dark)}
-.seg.on{background:var(--mint)}
-main{padding:24px 64px 64px;display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
-.block{border:1.5px solid var(--rule-dark);padding:20px;position:relative;overflow:hidden;min-height:150px;display:flex;flex-direction:column;justify-content:space-between}
-.block .lbl{color:var(--bone);opacity:.85}
-.block .ghost-num{position:absolute;right:8px;bottom:-18px;font-weight:300;font-size:96px;line-height:1;opacity:.08;pointer-events:none;font-variant-numeric:tabular-nums}
-.num{font-weight:300;font-size:clamp(44px,6vw,72px);line-height:.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
-.sub{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin-top:8px}
-.b-c1{background:var(--c1);color:var(--ink);border-color:var(--ink)}
-.b-c4{background:var(--c4);color:var(--bone);border-color:var(--ink)}
-.b-c5{background:var(--c5);color:var(--ink);border-color:var(--ink)}
-.b-lav{background:var(--lav);color:var(--ink);border-color:var(--ink)}
-.b-mint{background:var(--mint);color:var(--ink);border-color:var(--ink)}
-.b-blue{background:var(--blue);color:var(--ink);border-color:var(--ink)}
-.b-paper{background:var(--paper);color:var(--ink);border-color:var(--ink)}
-.b-ghost{background:var(--ghost);color:var(--bone)}
-.b-cyan{background:var(--cyan);color:var(--ink);border-color:var(--ink)}
-.b-ink{background:var(--ink);color:var(--bone)}
-.span-3{grid-column:span 3}.span-5{grid-column:span 5}.span-7{grid-column:span 7}.span-12{grid-column:span 12}
-@media(max-width:1100px){.span-3,.span-5,.span-7{grid-column:span 12}}
-@media(max-width:900px){header,main,.uptime-bar{padding-left:20px;padding-right:20px}}
-.panel{background:var(--paper);color:var(--ink);border:1.5px solid var(--ink)}
-.panel .p-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1.5px solid var(--ink);gap:12px;flex-wrap:wrap}
-.panel .p-head h2{font-weight:300;font-size:22px;letter-spacing:-0.02em;text-transform:uppercase}
-.scroll{overflow:auto;max-height:420px}
-table{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-th{position:sticky;top:0;background:var(--ink);color:var(--bone);text-align:left;padding:10px 14px;font-weight:500;letter-spacing:.12em;z-index:1}
-td{padding:9px 14px;border-bottom:1px dashed var(--rule-dark);font-variant-numeric:tabular-nums;white-space:nowrap}
-tr:last-child td{border-bottom:none}
-tbody tr:hover{background:rgba(17,17,17,.06)}
-.swatch{display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px}
-.row-flex{display:flex;align-items:baseline;gap:6px}
-.badge{display:inline-block;padding:3px 8px;font-weight:700;font-size:10px;letter-spacing:.1em}
-.badge.degraded,.badge.blocked,.badge.warn{background:var(--c5);color:var(--ink)}
-.badge.down,.badge.error{background:var(--c4);color:var(--bone)}
-.badge.ok{background:var(--mint);color:var(--ink)}
-.badge.muted{background:var(--ghost);color:var(--bone)}
-.badge.info{background:var(--blue);color:var(--ink)}
-input[type=search]{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.08em;padding:8px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);outline:none;text-transform:uppercase;width:220px}
-input[type=search]:focus{border-color:var(--c4)}
-.empty{padding:32px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.5}
-.sys-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0}
-.sys-cell{padding:14px 18px;border-right:1px dashed var(--rule-dark)}
-.sys-cell:last-child{border-right:none}
-.sys-cell .k{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.55}
-.sys-cell .v{font-weight:300;font-size:clamp(20px,2.4vw,30px);letter-spacing:-0.02em;margin-top:6px;font-variant-numeric:tabular-nums;word-break:break-all}
-.meter{height:10px;background:var(--ghost);border:1px solid var(--rule-dark);margin-top:8px;position:relative}
-.meter i{position:absolute;inset:0 auto 0 0;background:var(--c1)}
-.meter i.hot{background:var(--c4)}
-@keyframes rise{from{transform:scaleY(0);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
-.rise{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
-.refresh-note{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.5}
-.btn.mini{padding:6px 10px;font-size:10px;border-color:var(--ink);color:var(--ink)}
-.btn.mini:hover{background:var(--ink);color:var(--bone)}
-.oauth-grid{display:grid;grid-template-columns:1fr 380px}
-@media(max-width:1100px){.oauth-grid{grid-template-columns:1fr}}
-.oauth-form{border-left:1.5px solid var(--ink);padding:18px;display:flex;flex-direction:column;gap:12px}
-.oauth-form h3{font-weight:300;font-size:18px;letter-spacing:-0.01em;text-transform:uppercase}
-.oauth-form label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
-.oauth-form input,.oauth-form textarea{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.04em;padding:10px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);outline:none;width:100%;text-transform:none}
-.oauth-form textarea{min-height:96px;resize:vertical;font-size:11px;line-height:1.5}
-.oauth-form .btn{border-color:var(--ink);color:var(--ink);background:transparent}
-.oauth-form .btn:hover{background:var(--ink);color:var(--bone)}
-.oauth-form .btn.solid{background:var(--c1);border-color:var(--ink);color:var(--ink)}
-.oauth-err{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--c4);min-height:12px}
-.cred{margin:0 18px 18px;background:var(--mint);border:1.5px solid var(--ink);padding:14px 16px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-.cred .k{font-weight:700;margin-bottom:8px}
-.cred .row{display:flex;gap:8px;margin-top:4px;word-break:break-all}
-.cred .lbl2{opacity:.6;min-width:56px}
-.cred .secret{font-weight:700}
-</style>
-</head>
-<body>
-<header>
-  <div class="brand">
-    <h1>OMNI<b>GATE</b></h1>
-    <div class="tag mono">UNIFIED MCP GATEWAY / __PUBLIC_URL__</div>
-  </div>
-  <div class="head-right">
-    <div class="pill mono" id="head-status">…</div>
-    <div class="pill mono" id="head-ver">v—</div>
-    <button class="btn" id="btn-refresh" type="button">REFRESH</button>
-    <form method="post" action="/logout" style="margin:0"><button class="btn" type="submit">LOGOUT</button></form>
-  </div>
-</header>
-<div class="uptime-bar">
-  <div class="lbl mono"><span>UPTIME — SEGMENTED / 1 SEG = 1 HOUR (MAX 72)</span><span><span class="refresh-note" id="ov-refreshed"></span> <span id="uptime-label">—</span></span></div>
-  <div class="segs" id="segs"></div>
-</div>
-<main>
-  <section class="block b-c1 span-3 rise"><div class="lbl">UPSTREAMS ACTIVE</div><div class="num" id="m-active">0</div><div class="sub" id="m-active-sub">of 0 total</div><div class="ghost-num" id="g-active">0</div></section>
-  <section class="block b-c5 span-3 rise"><div class="lbl">DEGRADED</div><div class="num" id="m-deg">0</div><div class="sub">retrying via reaper</div><div class="ghost-num" id="g-deg">0</div></section>
-  <section class="block b-c4 span-3 rise"><div class="lbl">DOWN / DISABLED</div><div class="num" id="m-down">0</div><div class="sub">blocked by gate C6</div><div class="ghost-num" id="g-down">0</div></section>
-  <section class="block b-mint span-3 rise"><div class="lbl">TOOLS REGISTERED</div><div class="num" id="m-tools">0</div><div class="sub" id="m-tools-sub">enabled</div><div class="ghost-num" id="g-tools">0</div></section>
-  <section class="block b-lav span-3 rise"><div class="lbl">OAUTH CLIENTS</div><div class="num" id="m-oauth">0</div><div class="sub">registered clients</div><div class="ghost-num" id="g-oauth">0</div></section>
-  <section class="block b-cyan span-3 rise"><div class="lbl">AUDIT EVENTS 24H</div><div class="num" id="m-audit">0</div><div class="sub">gateway calls</div><div class="ghost-num" id="g-audit">0</div></section>
-  <section class="block b-blue span-3 rise"><div class="lbl">MCP SESSIONS</div><div class="num" id="m-mcp">—</div><div class="sub">active streamable + sse</div><div class="ghost-num" id="g-mcp">0</div></section>
-  <section class="block b-ink span-7 panel rise" style="padding:0">
-    <div class="p-head"><h2>UPSTREAM SERVERS</h2><span><span class="refresh-note" id="up-refreshed"></span> <button class="btn mini" id="up-refresh" type="button">REFRESH</button></span></div>
-    <div class="scroll"><table><thead><tr><th>Server</th><th>Status</th><th>Transport</th><th>Tools</th><th>Last Call</th><th>Latency</th><th></th></tr></thead><tbody id="up-body"><tr><td colspan="7" class="empty">loading…</td></tr></tbody></table></div>
-  </section>
-  <section class="block b-paper span-5 rise" style="padding:0">
-    <div class="p-head"><h2>HOST / SYSTEM</h2><span><span class="refresh-note" id="sys-refreshed"></span> <button class="btn mini" id="sys-refresh" type="button">REFRESH</button></span></div>
-    <div class="sys-grid" id="sys-grid"><div class="empty" style="grid-column:1/-1">loading…</div></div>
-  </section>
-  <section class="block b-ghost span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>TOOLS REGISTRY</h2><span style="display:flex;gap:10px;align-items:center"><span class="refresh-note" id="tool-refreshed"></span><button class="btn mini" id="tool-refresh" type="button">REFRESH</button><input type="search" id="tool-q" placeholder="FILTER…"></span></div>
-    <div class="scroll" style="max-height:380px"><table><thead><tr><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th><th></th></tr></thead><tbody id="tool-body"><tr><td colspan="6" class="empty">loading…</td></tr></tbody></table></div>
-  </section>
-  <section class="block b-ink span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>AUDIT LOG — LATEST</h2><span><span class="refresh-note" id="audit-refreshed"></span> <button class="btn mini" id="audit-refresh" type="button">REFRESH</button></span></div>
-    <div class="scroll" style="max-height:340px"><table><thead><tr><th>Time (UTC)</th><th>Client</th><th>Tool</th><th>Tier</th><th>Status</th><th>Latency</th></tr></thead><tbody id="audit-body"><tr><td colspan="6" class="empty">loading…</td></tr></tbody></table></div>
-  </section>
-  <section class="block b-c5 span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>TIER-2 APPROVALS — PENDING</h2><span><span class="refresh-note" id="appr-refreshed"></span> <button class="btn mini" id="appr-refresh" type="button">REFRESH</button></span></div>
-    <div class="scroll" style="max-height:300px"><table><thead><tr><th>Requested</th><th>Client</th><th>Tool</th><th>Args (masked)</th><th>Expires (epoch ms)</th><th></th></tr></thead><tbody id="appr-body"><tr><td colspan="6" class="empty">loading…</td></tr></tbody></table></div>
-  </section>
-  <section class="block b-paper span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>OAUTH CLIENTS</h2><span><span class="refresh-note" id="oauth-refreshed"></span> <button class="btn mini" id="oauth-refresh" type="button">REFRESH</button></span></div>
-    <div class="oauth-grid">
-      <div class="scroll" style="max-height:380px"><table><thead><tr><th>Client ID</th><th>Name</th><th>Redirect URIs</th><th>Created</th><th></th></tr></thead><tbody id="oauth-body"><tr><td colspan="5" class="empty">loading…</td></tr></tbody></table></div>
-      <form class="oauth-form" id="oauth-form" autocomplete="off">
-        <h3>Register Client</h3>
-        <div><label for="oc-name">Client Name</label><input id="oc-name" name="client_name" type="text" placeholder="my-agent" required></div>
-        <div><label for="oc-uris">Redirect URIs — satu per baris</label><textarea id="oc-uris" name="redirect_uris" placeholder="https://example.com/callback" required></textarea></div>
-        <div><label for="oc-grants">Grant Types — opsional, koma-separated</label><input id="oc-grants" name="grant_types" type="text" placeholder="authorization_code,client_credentials,refresh_token"></div>
-        <button class="btn solid" type="submit">CREATE CLIENT →</button>
-        <div class="oauth-err" id="oauth-err"></div>
-      </form>
-    </div>
-    <div id="oauth-result"></div>
-  </section>
-  <section class="block b-cyan span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>CLIENT GRANTS — TIER CEILING PER CLIENT/SERVER</h2><span><span class="refresh-note" id="grant-refreshed"></span> <button class="btn mini" id="grant-refresh" type="button">REFRESH</button></span></div>
-    <div class="oauth-grid">
-      <div class="scroll" style="max-height:320px"><table><thead><tr><th>Client</th><th>Server Pattern</th><th>Max Tier</th><th>Created</th><th></th></tr></thead><tbody id="grant-body"><tr><td colspan="5" class="empty">loading…</td></tr></tbody></table></div>
-      <form class="oauth-form" id="grant-form" autocomplete="off">
-        <h3>Upsert Grant</h3>
-        <div><label for="gr-client">Client ID</label><input id="gr-client" name="client_id" type="text" placeholder="oauth:oc_..." required></div>
-        <div><label for="gr-pattern">Server Pattern</label><input id="gr-pattern" name="server_pattern" type="text" placeholder="*" required></div>
-        <div><label for="gr-tier">Max Tier</label><select id="gr-tier" name="max_tier" style="font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px 12px;background:var(--bone);border:1.5px solid var(--ink);color:var(--ink);width:100%"><option value="0">0 — READ ONLY</option><option value="1" selected>1 — READ + WRITE</option><option value="2">2 — DESTRUCTIVE</option></select></div>
-        <button class="btn solid" type="submit">UPSERT GRANT →</button>
-        <div class="oauth-err" id="grant-err"></div>
-      </form>
-    </div>
-  </section>
-  <section class="block b-paper span-12 panel rise" style="padding:0">
-    <div class="p-head"><h2>SERVER MANAGER — ADD / EDIT / HISTORY / ROLLBACK</h2><span><span class="refresh-note" id="srv-refreshed"></span> <button class="btn mini" id="srv-refresh" type="button">REFRESH HISTORY</button></span></div>
-    <div class="oauth-grid">
-      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Snapshot</th><th>Reason</th><th></th></tr></thead><tbody id="hist-body"><tr><td colspan="3" class="empty">loading…</td></tr></tbody></table></div>
-      <form class="oauth-form" id="adv-form" autocomplete="off">
-        <h3>Add / Patch Server (JSON)</h3>
-        <div><label for="adv-id">Server ID (PATCH target, kosongkan untuk ADD)</label><input id="adv-id" type="text" placeholder="my-server"></div>
-        <div><label for="adv-json">Entry JSON</label><textarea id="adv-json" placeholder='{"url":"https://…","displayName":"…","defaultTier":1}'></textarea></div>
-        <button class="btn solid" type="submit">APPLY RAW →</button>
-        <div class="oauth-err" id="adv-err"></div>
-      </form>
-    </div>
-  </section>
-</main>
-<script>
-const $ = (id) => document.getElementById(id);
-function fmtUptime(sec){const d=Math.floor(sec/86400),h=Math.floor((sec%86400)/3600),m=Math.floor((sec%3600)/60),s=sec%60,p=n=>String(n).padStart(2,'0');return (d?d+'d ':'')+p(h)+':'+p(m)+':'+p(s);}
-function fmtBytes(b){if(b==null)return '—';const u=['B','KB','MB','GB','TB'];let i=0,v=b;while(v>=1024&&i<u.length-1){v/=1024;i++;}return v.toFixed(v>=100?0:1)+' '+u[i];}
-function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function statusBadge(st){const m={ACTIVE:'ok',DEGRADED:'degraded',DOWN:'down',DISABLED:'muted',PENDING_APPROVAL:'warn',LOCKED_PENDING_REVIEW:'warn',REJECTED:'down',SUCCESS:'ok',ERROR:'error',DENIED_TIER:'blocked',DENIED_PERMISSION:'blocked'};return '<span class="badge '+(m[st]??'muted')+'">'+esc(st)+'</span>';}
-async function fetchApi(path,opts){const c=new AbortController();const t=setTimeout(()=>c.abort(),10000);try{return await fetch('/dashboard/api/'+path,{...(opts||{}),signal:c.signal});}finally{clearTimeout(t);}}
-async function api(path){const r=await fetchApi(path);if(r.status===401){location.href='/';throw new Error('auth');}if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
-async function loadOverview(){const o=await api('overview');$('head-ver').textContent='v'+o.version+' / '+o.transport.toUpperCase();$('head-status').innerHTML='<b>● '+o.servers.active+'/'+o.servers.total+' UP</b>';$('uptime-label').textContent=fmtUptime(o.uptime_seconds)+' / 72H WINDOW';const h=Math.min(72,Math.floor(o.uptime_seconds/3600));$('segs').innerHTML=Array.from({length:72},(_,i)=>'<div class="seg'+(i<h?' on':'')+'"></div>').join('');$('m-active').textContent=o.servers.active;$('m-active-sub').textContent='of '+o.servers.total+' total';$('m-deg').textContent=o.servers.degraded;$('m-down').textContent=o.servers.down;$('m-tools').textContent=o.tools.total;$('m-tools-sub').textContent=o.tools.enabled+' enabled / '+o.tools.total+' registered';$('m-oauth').textContent=o.oauth_clients;$('m-audit').textContent=o.audit_24h;$('m-mcp').textContent=o.mcp_sessions??'—';}
-async function loadUpstreams(){const rows=await api('upstreams');$('up-body').innerHTML=rows.length?rows.map(s=>'<tr><td><b>'+esc(s.display_name||s.id)+'</b><div class="mono" style="opacity:.5;font-size:9px">'+esc(s.id)+'</div></td><td>'+statusBadge(s.status)+'</td><td class="mono">'+esc(s.transport)+'</td><td class="mono">'+s.tools_enabled+'/'+s.tools_count+'</td><td>'+(s.last_call?statusBadge(s.last_call.status):'—')+'</td><td class="mono">'+(s.last_call?Math.round(s.last_call.latency_ms)+'ms':'—')+'</td><td><button class="btn mini" data-srv="'+esc(s.id)+'" data-srvact="'+(s.status==='DISABLED'?'enable':'disable')+'">'+(s.status==='DISABLED'?'ENABLE':'DISABLE')+'</button></td></tr>').join(''):'<tr><td colspan="7" class="empty">no servers</td></tr>';}
-async function loadSystem(){const s=await api('system');const pct=s.memory.total?Math.round(100*s.memory.used/s.memory.total):0;$('sys-grid').innerHTML=[['HOSTNAME',esc(s.hostname)],['OS',esc(s.platform+' '+s.release)],['UPTIME',fmtUptime(s.uptime_seconds)],['CPU',s.cpu_count+' cores'],['MEMORY',fmtBytes(s.memory.used)+' / '+fmtBytes(s.memory.total)+' ('+pct+'%)'],['RUNTIME',esc(s.node)]].map(c=>'<div class="sys-cell"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div></div>').join('');}
-async function loadTools(){const q=$('tool-q').value.trim();const rows=await api('tools'+(q?'?q='+encodeURIComponent(q):''));$('tool-body').innerHTML=rows.length?rows.map(t=>'<tr><td><b>'+esc(t.name)+'</b></td><td class="mono">'+esc(t.server_id)+'</td><td class="mono">T'+(t.tier??'—')+'</td><td>'+statusBadge(t.status)+'</td><td style="white-space:normal;max-width:340px">'+esc((t.description_compact||'').slice(0,140))+'</td><td>'+((t.status==='PENDING_APPROVAL'||t.status==='LOCKED_PENDING_REVIEW')?'<button class="btn mini" data-tool="'+esc(t.id)+'" data-toolact="approve">APPROVE</button> <button class="btn mini" data-tool="'+esc(t.id)+'" data-toolact="reject">REJECT</button>':'')+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">no tools match</td></tr>';}
-async function loadAudit(){const rows=await api('audit');$('audit-body').innerHTML=rows.length?rows.map(a=>'<tr><td class="mono">'+esc(a.created_at)+'</td><td class="mono">'+esc(a.client_name||a.client_id||'—')+'</td><td><b>'+esc(a.tool_id||'—')+'</b></td><td class="mono">'+esc(a.action_tier)+'</td><td>'+statusBadge(a.status)+'</td><td class="mono">'+Math.round(a.latency_ms)+'ms</td></tr>').join(''):'<tr><td colspan="6" class="empty">no audit events</td></tr>';}
-async function loadApprovals(){const d=await api('approvals?status=PENDING');const rows=d.approvals||[];$('appr-body').innerHTML=rows.length?rows.map(a=>'<tr><td class="mono">'+esc(a.created_at||'—')+'</td><td class="mono">'+esc(a.client_id)+'</td><td><b>'+esc(a.tool_id)+'</b></td><td style="white-space:normal">'+esc((a.masked_args_json||'').slice(0,160))+'</td><td class="mono">'+esc(a.expires_at)+'</td><td><button class="btn mini" data-appr="'+esc(a.id)+'" data-decision="approve">APPROVE</button> <button class="btn mini" data-appr="'+esc(a.id)+'" data-decision="reject">REJECT</button></td></tr>').join(''):'<tr><td colspan="6" class="empty">no pending tier-2 approvals</td></tr>';}
-async function loadOAuth(){const rows=await api('oauth-clients');$('oauth-body').innerHTML=rows.length?rows.map(c=>'<tr><td class="mono"><b>'+esc(c.client_id)+'</b></td><td>'+esc(c.client_name||'—')+'</td><td>'+esc((c.redirect_uris||[]).join(', '))+'</td><td class="mono">'+esc(c.created_at||'—')+'</td><td><button class="btn mini" data-revoke="'+esc(c.client_id)+'">REVOKE</button></td></tr>').join(''):'<tr><td colspan="5" class="empty">no oauth clients</td></tr>';}
-async function loadGrants(){const d=await api('grants');const rows=d.grants||[];$('grant-body').innerHTML=rows.length?rows.map(g=>'<tr><td class="mono"><b>'+esc(g.client_id)+'</b></td><td class="mono">'+esc(g.server_pattern)+'</td><td class="mono">T'+esc(g.max_tier)+'</td><td class="mono">'+esc(g.created_at||'—')+'</td><td><button class="btn mini" data-grant="'+esc(g.id)+'">DELETE</button></td></tr>').join(''):'<tr><td colspan="5" class="empty">no client grants</td></tr>';}
-async function loadHistory(){const d=await api('servers-history');const rows=d.history||[];$('hist-body').innerHTML=rows.length?rows.map(h=>'<tr><td class="mono">'+esc(h.file)+'</td><td class="mono">'+esc(h.reason||'—')+'</td><td><button class="btn mini" data-rollback="'+esc(h.file)+'">ROLLBACK</button></td></tr>').join(''):'<tr><td colspan="3" class="empty">no snapshots yet</td></tr>';}
-$('up-body').addEventListener('click',async e=>{const b=e.target.closest('[data-srv]');if(!b)return;await fetchApi('servers-managed/'+encodeURIComponent(b.dataset.srv)+'/'+b.dataset.srvact,{method:'POST'});loadUpstreams();loadOverview();});
-$('tool-body').addEventListener('click',async e=>{const b=e.target.closest('[data-tool]');if(!b)return;await fetchApi('tools/'+encodeURIComponent(b.dataset.tool)+'/'+b.dataset.toolact,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});loadTools();loadOverview();});
-$('appr-body').addEventListener('click',async e=>{const b=e.target.closest('[data-appr]');if(!b)return;await fetchApi('approvals/'+encodeURIComponent(b.dataset.appr)+'/'+b.dataset.decision,{method:'POST'});loadApprovals();});
-$('oauth-body').addEventListener('click',async e=>{const b=e.target.closest('[data-revoke]');if(!b)return;await fetchApi('oauth-clients/'+encodeURIComponent(b.dataset.revoke),{method:'DELETE'});loadOAuth();loadOverview();});
-$('grant-body').addEventListener('click',async e=>{const b=e.target.closest('[data-grant]');if(!b)return;await fetchApi('grants/'+encodeURIComponent(b.dataset.grant),{method:'DELETE'});loadGrants();});
-$('hist-body').addEventListener('click',async e=>{const b=e.target.closest('[data-rollback]');if(!b)return;await fetchApi('servers-rollback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({snapshot:b.dataset.rollback})});loadHistory();loadUpstreams();loadOverview();});
-$('oauth-form').addEventListener('submit',async e=>{e.preventDefault();const r=await fetchApi('oauth-clients',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:$('oc-name').value.trim(),redirect_uris:$('oc-uris').value.split('\n').map(s=>s.trim()).filter(Boolean),grant_types:$('oc-grants').value.split(',').map(s=>s.trim()).filter(Boolean)})});const d=await r.json().catch(()=>({}));if(!r.ok){$('oauth-err').textContent=d.error_description||d.error||'ERROR';return;}$('oauth-result').innerHTML='<div class="cred"><div class="k">CLIENT CREATED</div><div class="row"><span class="lbl2">ID</span><span>'+esc(d.client_id)+'</span></div><div class="row"><span class="lbl2">SECRET</span><span class="secret">'+esc(d.client_secret||'—')+'</span></div></div>';$('oauth-form').reset();loadOAuth();loadOverview();});
-$('grant-form').addEventListener('submit',async e=>{e.preventDefault();await fetchApi('grants',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_id:$('gr-client').value.trim(),server_pattern:$('gr-pattern').value.trim(),max_tier:Number($('gr-tier').value)})});$('grant-form').reset();loadGrants();});
-$('adv-form').addEventListener('submit',async e=>{e.preventDefault();const id=$('adv-id').value.trim();const url=id?'servers-managed/'+encodeURIComponent(id):'servers-managed';await fetchApi(url,{method:id?'PATCH':'POST',headers:{'content-type':'application/json'},body:$('adv-json').value});loadUpstreams();loadHistory();});
-$('tool-q').addEventListener('input',()=>{loadTools();});
-$('btn-refresh').addEventListener('click',refresh);
-$('up-refresh').addEventListener('click',loadUpstreams);
-$('sys-refresh').addEventListener('click',loadSystem);
-$('tool-refresh').addEventListener('click',loadTools);
-$('audit-refresh').addEventListener('click',loadAudit);
-$('oauth-refresh').addEventListener('click',loadOAuth);
-$('appr-refresh').addEventListener('click',loadApprovals);
-$('grant-refresh').addEventListener('click',loadGrants);
-$('srv-refresh').addEventListener('click',loadHistory);
-async function refresh(){await Promise.allSettled([loadOverview(),loadUpstreams(),loadSystem(),loadTools(),loadAudit(),loadApprovals(),loadOAuth(),loadGrants(),loadHistory()]);}
-refresh();
-setInterval(refresh,30000);
-</script>
-</body>
-</html>"##;
+const APP_HTML_TEMPLATE: &str = include_str!("dashboard_app.html");
 
 #[cfg(test)]
 mod tests {
@@ -1402,7 +1466,7 @@ mod tests {
         }
 
         // Overview + upstreams + grants + tool approval
-        let ov = collect_overview(&conn, "0.1.0", "http", 42, 1);
+        let ov = collect_overview(&conn, "0.1.0", "http", 42, 1, 1000, 32);
         assert_eq!(ov["servers"]["total"], 2);
         assert_eq!(ov["mcp_sessions"], 1);
 

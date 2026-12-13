@@ -31,7 +31,7 @@ mod upstream;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -58,13 +58,21 @@ struct AppState {
     registry: upstream::UpstreamRegistry,
     builtin: builtin::BuiltinExecutor,
     consent_store: oauth::ConsentStore,
+    runtime_cfg: Arc<RwLock<db::GatewayRuntimeConfig>>,
     servers_yaml_path: PathBuf,
     port: u16,
     issuer: String,
     public_url: Option<String>,
     started_at: Instant,
-    allowed_hosts: Arc<Vec<String>>,
-    allowed_origins: Arc<Vec<String>>,
+}
+
+impl AppState {
+    fn snapshot_cfg(&self) -> db::GatewayRuntimeConfig {
+        self.runtime_cfg
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| db::GatewayRuntimeConfig::from_env(self.public_url.as_deref()))
+    }
 }
 
 #[derive(Serialize)]
@@ -93,16 +101,6 @@ struct FastifyNotFoundBody {
     error: &'static str,
     #[serde(rename = "statusCode")]
     status_code: u16,
-}
-
-fn parse_csv_env(name: &str) -> Vec<String> {
-    std::env::var(name)
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-        .collect()
 }
 
 fn parse_query_map(uri: &axum::http::Uri) -> HashMap<String, String> {
@@ -256,10 +254,11 @@ async fn register_handler(State(state): State<AppState>, req: Request<Body>) -> 
         Ok(b) => b,
         Err(resp) => return resp,
     };
+    let dcr_enabled = state.snapshot_cfg().oauth_dcr_enabled;
     let Ok(conn) = state.db.lock() else {
         return db_lock_error();
     };
-    oauth::handle_register(&conn, &parts.headers, &bytes)
+    oauth::handle_register_with_dcr(&conn, &parts.headers, &bytes, dcr_enabled)
 }
 
 async fn authorize_get_handler(State(state): State<AppState>, req: Request<Body>) -> Response {
@@ -344,6 +343,7 @@ async fn mcp_handler(State(state): State<AppState>, req: Request<Body>) -> Respo
         Err(resp) => return resp,
     };
 
+    let cfg = state.snapshot_cfg();
     mcp::handle_mcp_http(
         &parts.method,
         &parts.headers,
@@ -353,6 +353,7 @@ async fn mcp_handler(State(state): State<AppState>, req: Request<Body>) -> Respo
         &state.db,
         &state.registry,
         &state.builtin,
+        &cfg,
     )
     .await
 }
@@ -924,6 +925,7 @@ async fn dash_overview_handler(State(state): State<AppState>, headers: HeaderMap
     if let Err(resp) = require_dashboard_sess(&state, &headers) {
         return resp;
     }
+    let cfg = state.snapshot_cfg();
     let Ok(conn) = state.db.lock() else {
         return db_lock_error();
     };
@@ -938,6 +940,8 @@ async fn dash_overview_handler(State(state): State<AppState>, headers: HeaderMap
         transport,
         state.started_at.elapsed().as_secs(),
         state.mcp_sessions.active_count(),
+        cfg.mcp_max_sessions,
+        cfg.mcp_max_parallel_calls,
     );
     guards::json_serialize_response(StatusCode::OK, &body)
 }
@@ -946,17 +950,43 @@ async fn dash_upstreams_handler(State(state): State<AppState>, headers: HeaderMa
     if let Err(resp) = require_dashboard_sess(&state, &headers) {
         return resp;
     }
-    let Ok(conn) = state.db.lock() else {
-        return db_lock_error();
+    let mut rows = {
+        let Ok(conn) = state.db.lock() else {
+            return db_lock_error();
+        };
+        dashboard::collect_upstreams(&conn)
     };
-    guards::json_serialize_response(StatusCode::OK, &dashboard::collect_upstreams(&conn))
+    let managed_entries = config::read_servers_doc(&state.servers_yaml_path).unwrap_or_default();
+    for item in &mut rows {
+        if let Some(obj) = item.as_object_mut()
+            && let Some(id) = obj.get("id").and_then(Value::as_str).map(ToString::to_string)
+        {
+            let connected = match state.registry.get(&id).await {
+                Some(c) => c.is_connected().await,
+                None => builtin::BuiltinExecutor::is_builtin_server(&id),
+            };
+            obj.insert("connected".into(), Value::Bool(connected));
+            obj.insert(
+                "managed".into(),
+                Value::Bool(managed_entries.contains_key(&id)),
+            );
+            obj.insert(
+                "builtin".into(),
+                Value::Bool(builtin::BuiltinExecutor::is_builtin_server(&id)),
+            );
+        }
+    }
+    guards::json_serialize_response(StatusCode::OK, &rows)
 }
 
 async fn dash_system_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if let Err(resp) = require_dashboard_sess(&state, &headers) {
         return resp;
     }
-    guards::json_serialize_response(StatusCode::OK, &dashboard::collect_system())
+    let info = tokio::task::spawn_blocking(dashboard::collect_system)
+        .await
+        .unwrap_or_else(|_| json!({}));
+    guards::json_serialize_response(StatusCode::OK, &info)
 }
 
 async fn dash_tools_handler(State(state): State<AppState>, req: Request<Body>) -> Response {
@@ -965,6 +995,9 @@ async fn dash_tools_handler(State(state): State<AppState>, req: Request<Body>) -
         return resp;
     }
     let q = query.get("q").map(String::as_str);
+    let server = query.get("server").map(String::as_str);
+    let status = query.get("status").map(String::as_str);
+    let tier = query.get("tier").and_then(|s| s.parse::<i64>().ok());
     let limit = query
         .get("limit")
         .and_then(|s| s.parse::<i64>().ok())
@@ -972,7 +1005,124 @@ async fn dash_tools_handler(State(state): State<AppState>, req: Request<Body>) -
     let Ok(conn) = state.db.lock() else {
         return db_lock_error();
     };
-    guards::json_serialize_response(StatusCode::OK, &dashboard::collect_tools(&conn, q, limit))
+    guards::json_serialize_response(
+        StatusCode::OK,
+        &dashboard::collect_tools_filtered(&conn, q, server, status, tier, limit),
+    )
+}
+
+async fn dash_tool_get_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    match dashboard::get_tool_detail(&conn, &id) {
+        Some(detail) => guards::json_serialize_response(StatusCode::OK, &detail),
+        None => guards::json_serialize_response(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": "E_TOOL_NOT_FOUND", "message": format!("Tool '{id}' not found.") }),
+        ),
+    }
+}
+
+async fn dash_tool_patch_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    req: Request<Body>,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    if let Err(resp) = require_dashboard_sess(&state, &parts.headers) {
+        return resp;
+    }
+    let bytes = match read_body_bytes(body).await {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let obj = parse_json_object(&bytes);
+    let tier = match obj.get("tier") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_i64().and_then(ToolTier::from_i64) {
+            Some(t) => Some(t),
+            None => {
+                return guards::json_serialize_response(
+                    StatusCode::BAD_REQUEST,
+                    &json!({ "error": "E_INVALID_TIER", "message": "tier must be 0, 1, or 2." }),
+                );
+            }
+        },
+    };
+    let is_enabled = obj.get("is_enabled").and_then(Value::as_bool);
+    let is_pinned = obj.get("is_pinned").and_then(Value::as_bool);
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    match dashboard::patch_tool_settings(&conn, &id, tier, is_enabled, is_pinned) {
+        Ok(true) => guards::json_serialize_response(
+            StatusCode::OK,
+            &json!({ "ok": true, "tool_id": id }),
+        ),
+        Ok(false) => guards::json_serialize_response(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": "E_TOOL_NOT_FOUND" }),
+        ),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_TOOL_UPDATE_FAILED", "message": msg }),
+        ),
+    }
+}
+
+async fn dash_tool_test_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    req: Request<Body>,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    let sess = match require_dashboard_sess(&state, &parts.headers) {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+    let bytes = match read_body_bytes(body).await {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let obj = parse_json_object(&bytes);
+    let tool_args = obj
+        .get("arguments")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let Ok((server_id, tool_name)) = gateway::parse_tool_id(&id) else {
+        return guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_INVALID_IDENTIFIER", "message": "Invalid tool ID format." }),
+        );
+    };
+    let cfg = state.snapshot_cfg();
+    match mcp::execute_tool_playground(
+        &state.db,
+        &state.registry,
+        &state.builtin,
+        &sess.client_id,
+        server_id,
+        tool_name,
+        &tool_args,
+        cfg.output_char_limit,
+    )
+    .await
+    {
+        Ok(val) => guards::json_serialize_response(StatusCode::OK, &val),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_TOOL_EXEC_FAILED", "message": msg }),
+        ),
+    }
 }
 
 async fn dash_tool_approve_handler(
@@ -1048,14 +1198,245 @@ async fn dash_audit_handler(State(state): State<AppState>, req: Request<Body>) -
     if let Err(resp) = require_dashboard_sess(&state, req.headers()) {
         return resp;
     }
+    let q = query.get("q").map(String::as_str);
+    let status = query.get("status").map(String::as_str);
+    let tier = query.get("tier").map(String::as_str);
     let limit = query
         .get("limit")
         .and_then(|s| s.parse::<i64>().ok())
-        .unwrap_or(50);
+        .unwrap_or(100);
     let Ok(conn) = state.db.lock() else {
         return db_lock_error();
     };
-    guards::json_serialize_response(StatusCode::OK, &dashboard::collect_audit(&conn, limit))
+    guards::json_serialize_response(
+        StatusCode::OK,
+        &dashboard::collect_audit_filtered(&conn, q, status, tier, limit),
+    )
+}
+
+async fn dash_settings_get_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let cfg = state.snapshot_cfg();
+    guards::json_serialize_response(
+        StatusCode::OK,
+        &json!({
+            "settings": cfg,
+            "default_mcp_instructions": mcp::MCP_INSTRUCTIONS,
+        }),
+    )
+}
+
+async fn dash_settings_patch_handler(State(state): State<AppState>, req: Request<Body>) -> Response {
+    let (parts, body) = req.into_parts();
+    if let Err(resp) = require_dashboard_sess(&state, &parts.headers) {
+        return resp;
+    }
+    let bytes = match read_body_bytes(body).await {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let patch = parse_json_object(&bytes);
+    let updated = {
+        let Ok(conn) = state.db.lock() else {
+            return db_lock_error();
+        };
+        let Ok(mut cfg) = state.runtime_cfg.write() else {
+            return db_lock_error();
+        };
+        if let Err(msg) = cfg.apply_patch(&conn, &patch, state.public_url.as_deref()) {
+            return guards::json_serialize_response(
+                StatusCode::BAD_REQUEST,
+                &json!({ "error": "E_INVALID_SETTINGS", "message": msg }),
+            );
+        }
+        cfg.clone()
+    };
+    state.mcp_sessions.update_limits(
+        updated.mcp_max_sessions,
+        updated.mcp_session_idle_ms,
+        updated.mcp_max_sessions_per_client,
+    );
+    guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "settings": updated }))
+}
+
+async fn dash_sessions_list_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let (max_sessions, idle_ttl_ms, max_per_client) = state.mcp_sessions.get_limits();
+    let sessions = state.mcp_sessions.list();
+    guards::json_serialize_response(
+        StatusCode::OK,
+        &json!({
+            "count": sessions.len(),
+            "max_sessions": max_sessions,
+            "idle_ttl_ms": idle_ttl_ms,
+            "max_sessions_per_client": max_per_client,
+            "sessions": sessions,
+        }),
+    )
+}
+
+async fn dash_sessions_clear_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let cleared = state.mcp_sessions.clear_all();
+    guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "cleared": cleared }))
+}
+
+async fn dash_session_delete_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let deleted = state.mcp_sessions.delete(&id);
+    guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "deleted": deleted }))
+}
+
+async fn dash_sessions_delete_client_handler(
+    State(state): State<AppState>,
+    Path(client_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let deleted = state.mcp_sessions.delete_by_client(&client_id);
+    guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "deleted": deleted }))
+}
+
+async fn dash_tokens_list_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    guards::json_serialize_response(
+        StatusCode::OK,
+        &json!({ "tokens": dashboard::collect_client_tokens(&conn) }),
+    )
+}
+
+async fn dash_tokens_create_handler(State(state): State<AppState>, req: Request<Body>) -> Response {
+    let (parts, body) = req.into_parts();
+    if let Err(resp) = require_dashboard_sess(&state, &parts.headers) {
+        return resp;
+    }
+    let bytes = match read_body_bytes(body).await {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let obj = parse_json_object(&bytes);
+    let name = obj.get("client_name").and_then(Value::as_str).unwrap_or("");
+    let perms = obj
+        .get("permissions")
+        .and_then(Value::as_str)
+        .unwrap_or("AGENT");
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    match dashboard::create_static_client_token(&conn, name, perms) {
+        Ok(created) => guards::json_serialize_response(StatusCode::CREATED, &created),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_TOKEN_CREATE_FAILED", "message": msg }),
+        ),
+    }
+}
+
+async fn dash_tokens_patch_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    req: Request<Body>,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    if let Err(resp) = require_dashboard_sess(&state, &parts.headers) {
+        return resp;
+    }
+    let bytes = match read_body_bytes(body).await {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let obj = parse_json_object(&bytes);
+    let perms = obj
+        .get("permissions")
+        .and_then(Value::as_str)
+        .unwrap_or("AGENT");
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    match dashboard::update_client_token_permissions(&conn, &id, perms) {
+        Ok(true) => guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "id": id })),
+        Ok(false) => guards::json_serialize_response(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": "E_TOKEN_NOT_FOUND" }),
+        ),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_TOKEN_UPDATE_FAILED", "message": msg }),
+        ),
+    }
+}
+
+async fn dash_tokens_delete_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let sess = match require_dashboard_sess(&state, &headers) {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+    let Ok(conn) = state.db.lock() else {
+        return db_lock_error();
+    };
+    match dashboard::delete_client_token(&conn, &id, &sess.client_id) {
+        Ok(true) => guards::json_serialize_response(StatusCode::OK, &json!({ "ok": true, "id": id })),
+        Ok(false) => guards::json_serialize_response(
+            StatusCode::NOT_FOUND,
+            &json!({ "error": "E_TOKEN_NOT_FOUND" }),
+        ),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_TOKEN_DELETE_FAILED", "message": msg }),
+        ),
+    }
+}
+
+async fn dash_servers_managed_reconnect_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    match state.registry.reconnect_one(&state.db, &id).await {
+        Ok(val) => guards::json_serialize_response(StatusCode::OK, &val),
+        Err(msg) => guards::json_serialize_response(
+            StatusCode::BAD_REQUEST,
+            &json!({ "error": "E_SERVER_RECONNECT_FAILED", "message": msg }),
+        ),
+    }
+}
+
+async fn dash_servers_managed_sync_all_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_dashboard_sess(&state, &headers) {
+        return resp;
+    }
+    let max_parallel = state.snapshot_cfg().mcp_max_parallel_calls.min(8);
+    let summary = state.registry.sync_all(&state.db, max_parallel).await;
+    guards::json_serialize_response(StatusCode::OK, &summary)
 }
 
 async fn dash_oauth_clients_list_handler(
@@ -1552,41 +1933,38 @@ async fn main() {
         }
     });
 
-    let mut allowed_hosts = parse_csv_env("OMNIGATE_ALLOWED_HOSTS");
-    let mut allowed_origins = parse_csv_env("OMNIGATE_ALLOWED_ORIGINS");
     let public_url = std::env::var("OMNIGATE_PUBLIC_URL")
         .ok()
         .filter(|s| !s.is_empty());
-    if let Some(ref pub_url) = public_url
-        && let Ok(parsed) = url::Url::parse(pub_url)
-        && (parsed.scheme() == "http" || parsed.scheme() == "https")
-    {
-        if let Some(h) = parsed.host_str() {
-            allowed_hosts.push(h.to_string());
-        }
-        allowed_origins.push(parsed.origin().ascii_serialization());
-    }
+    let initial_cfg = {
+        let conn = db_arc.lock().expect("db lock for initial settings");
+        db::GatewayRuntimeConfig::load_from_db(&conn, public_url.as_deref())
+    };
+    let mcp_sessions = mcp::McpSessionStore::with_limits(
+        initial_cfg.mcp_max_sessions,
+        initial_cfg.mcp_session_idle_ms,
+        initial_cfg.mcp_max_sessions_per_client,
+    );
+    let runtime_cfg = Arc::new(RwLock::new(initial_cfg));
     let issuer = public_url
         .clone()
         .unwrap_or_else(|| format!("http://{host}:{port}"));
 
     let state = AppState {
         db: db_arc,
-        mcp_sessions: mcp::McpSessionStore::default(),
+        mcp_sessions,
         registry: registry.clone(),
         builtin,
         consent_store: oauth::ConsentStore::default(),
+        runtime_cfg: runtime_cfg.clone(),
         servers_yaml_path,
         port,
         issuer,
         public_url,
         started_at: Instant::now(),
-        allowed_hosts: Arc::new(allowed_hosts),
-        allowed_origins: Arc::new(allowed_origins),
     };
 
-    let guard_hosts = state.allowed_hosts.clone();
-    let guard_origins = state.allowed_origins.clone();
+    let guard_cfg = runtime_cfg.clone();
     let rate_limiter = guards::RateLimiter::default();
 
     let app = Router::new()
@@ -1667,6 +2045,11 @@ async fn main() {
         .route("/dashboard/api/system", get(dash_system_handler))
         .route("/dashboard/api/tools", get(dash_tools_handler))
         .route(
+            "/dashboard/api/tools/{id}",
+            get(dash_tool_get_handler).patch(dash_tool_patch_handler),
+        )
+        .route("/dashboard/api/tools/{id}/test", post(dash_tool_test_handler))
+        .route(
             "/dashboard/api/tools/{id}/approve",
             post(dash_tool_approve_handler),
         )
@@ -1675,6 +2058,30 @@ async fn main() {
             post(dash_tool_reject_handler),
         )
         .route("/dashboard/api/audit", get(dash_audit_handler))
+        .route(
+            "/dashboard/api/settings",
+            get(dash_settings_get_handler).patch(dash_settings_patch_handler),
+        )
+        .route(
+            "/dashboard/api/sessions",
+            get(dash_sessions_list_handler).delete(dash_sessions_clear_handler),
+        )
+        .route(
+            "/dashboard/api/sessions/{id}",
+            delete(dash_session_delete_handler),
+        )
+        .route(
+            "/dashboard/api/sessions/client/{client_id}",
+            delete(dash_sessions_delete_client_handler),
+        )
+        .route(
+            "/dashboard/api/tokens",
+            get(dash_tokens_list_handler).post(dash_tokens_create_handler),
+        )
+        .route(
+            "/dashboard/api/tokens/{id}",
+            patch(dash_tokens_patch_handler).delete(dash_tokens_delete_handler),
+        )
         .route(
             "/dashboard/api/oauth-clients",
             get(dash_oauth_clients_list_handler).post(dash_oauth_clients_create_handler),
@@ -1705,10 +2112,18 @@ async fn main() {
             get(dash_servers_managed_list_handler).post(dash_servers_managed_add_handler),
         )
         .route(
+            "/dashboard/api/servers-managed/sync-all",
+            post(dash_servers_managed_sync_all_handler),
+        )
+        .route(
             "/dashboard/api/servers-managed/{id}",
             get(dash_servers_managed_get_handler)
                 .patch(dash_servers_managed_patch_handler)
                 .delete(dash_servers_managed_delete_handler),
+        )
+        .route(
+            "/dashboard/api/servers-managed/{id}/reconnect",
+            post(dash_servers_managed_reconnect_handler),
         )
         .route(
             "/dashboard/api/servers-managed/{id}/enable",
@@ -1729,10 +2144,15 @@ async fn main() {
         .fallback(fastify_not_found_handler)
         .with_state(state)
         .layer(middleware::from_fn(move |req, next| {
-            let hosts = guard_hosts.clone();
-            let origins = guard_origins.clone();
+            let cfg_lock = guard_cfg.clone();
             let rl = rate_limiter.clone();
-            async move { guards::host_origin_guard(req, next, &hosts, &origins, &rl).await }
+            async move {
+                let (hosts, origins) = cfg_lock
+                    .read()
+                    .map(|g| (g.allowed_hosts.clone(), g.allowed_origins.clone()))
+                    .unwrap_or_default();
+                guards::host_origin_guard(req, next, &hosts, &origins, &rl).await
+            }
         }));
 
     let bind_ip: std::net::IpAddr = host

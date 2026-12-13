@@ -4,19 +4,21 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::auth::{AuthenticatedClient, Permission};
 use crate::builtin::BuiltinExecutor;
-use crate::db;
+use crate::db::{self, GatewayRuntimeConfig};
 use crate::gateway::{self, LexicalRetrievalEngine};
 use crate::governor::OutputGovernor;
 use crate::security::ToolTier;
@@ -25,7 +27,7 @@ use crate::upstream::UpstreamRegistry;
 const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 const TIER2_APPROVAL_TTL_MS: i64 = 5 * 60 * 1000;
 
-const MCP_INSTRUCTIONS: &str = "\
+pub const MCP_INSTRUCTIONS: &str = "\
 OmniGate adalah gateway terpadu ke banyak upstream MCP server. Tidak ada tool upstream yang terekspos langsung — semua eksekusi lewat meta-tool di bawah.
 
 ALUR KERJA WAJIB:
@@ -54,19 +56,36 @@ ERROR UMUM:
 manage_server (khusus client ADMIN) untuk registrasi/enable/disable/rollback upstream server.
 read_artifact(artifact_id, offset, limit) untuk membaca output tool besar yang di-govern (max 12.000 chars per call).";
 
+fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 #[derive(Debug, Clone)]
 pub struct McpSession {
     pub id: String,
     pub client_id: String,
+    pub client_name: String,
     pub is_admin: bool,
+    pub created_at_ms: i64,
     pub last_seen: Instant,
+    pub last_seen_ms: i64,
+    pub request_count: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SessionLimits {
+    max_sessions: usize,
+    idle_ttl: Duration,
+    max_sessions_per_client: usize,
 }
 
 #[derive(Clone)]
 pub struct McpSessionStore {
     sessions: Arc<Mutex<HashMap<String, McpSession>>>,
-    max_sessions: usize,
-    idle_ttl: Duration,
+    limits: Arc<RwLock<SessionLimits>>,
 }
 
 impl Default for McpSessionStore {
@@ -75,63 +94,161 @@ impl Default for McpSessionStore {
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| v > 0)
-            .unwrap_or(30 * 60 * 1000);
+            .unwrap_or(15 * 60 * 1000);
         let max_sessions = std::env::var("OMNIGATE_MCP_MAX_SESSIONS")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v > 0)
-            .unwrap_or(100);
-        Self {
-            sessions: Arc::new(Mutex::new(HashMap::new())),
-            max_sessions,
-            idle_ttl: Duration::from_millis(idle_ms),
-        }
+            .unwrap_or(1000);
+        let max_per_client = std::env::var("OMNIGATE_MCP_MAX_SESSIONS_PER_CLIENT")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(50);
+        Self::with_limits(max_sessions, idle_ms, max_per_client)
     }
 }
 
 impl McpSessionStore {
+    pub fn with_limits(max_sessions: usize, idle_ms: u64, max_sessions_per_client: usize) -> Self {
+        Self {
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            limits: Arc::new(RwLock::new(SessionLimits {
+                max_sessions: max_sessions.max(1),
+                idle_ttl: Duration::from_millis(idle_ms.max(10_000)),
+                max_sessions_per_client,
+            })),
+        }
+    }
+
+    pub fn update_limits(&self, max_sessions: usize, idle_ms: u64, max_sessions_per_client: usize) {
+        if let Ok(mut lim) = self.limits.write() {
+            lim.max_sessions = max_sessions.max(1);
+            lim.idle_ttl = Duration::from_millis(idle_ms.max(10_000));
+            lim.max_sessions_per_client = max_sessions_per_client;
+        }
+        self.prune_idle();
+    }
+
+    pub fn get_limits(&self) -> (usize, u64, usize) {
+        let lim = self
+            .limits
+            .read()
+            .map(|g| *g)
+            .unwrap_or(SessionLimits {
+                max_sessions: 1000,
+                idle_ttl: Duration::from_millis(900_000),
+                max_sessions_per_client: 50,
+            });
+        (
+            lim.max_sessions,
+            lim.idle_ttl.as_millis() as u64,
+            lim.max_sessions_per_client,
+        )
+    }
+
     pub fn active_count(&self) -> usize {
         self.prune_idle();
         self.sessions.lock().map(|m| m.len()).unwrap_or(0)
     }
 
     pub fn prune_idle(&self) {
+        let ttl = self
+            .limits
+            .read()
+            .map(|l| l.idle_ttl)
+            .unwrap_or(Duration::from_millis(900_000));
         let Ok(mut map) = self.sessions.lock() else {
             return;
         };
-        let ttl = self.idle_ttl;
         map.retain(|_, s| s.last_seen.elapsed() < ttl);
     }
 
     pub fn create(&self, client: &AuthenticatedClient) -> Result<McpSession, &'static str> {
-        self.prune_idle();
+        let lim = self
+            .limits
+            .read()
+            .map(|l| *l)
+            .unwrap_or(SessionLimits {
+                max_sessions: 1000,
+                idle_ttl: Duration::from_millis(900_000),
+                max_sessions_per_client: 50,
+            });
         let Ok(mut map) = self.sessions.lock() else {
             return Err("session store lock error");
         };
-        if map.len() >= self.max_sessions {
-            return Err("E_SESSION_LIMIT");
+        map.retain(|_, s| s.last_seen.elapsed() < lim.idle_ttl);
+
+        // Fair per-client eviction so stateless/bursty clients cannot starve others.
+        if lim.max_sessions_per_client > 0 {
+            loop {
+                let client_count = map
+                    .values()
+                    .filter(|s| s.client_id == client.id)
+                    .count();
+                if client_count < lim.max_sessions_per_client {
+                    break;
+                }
+                let oldest_for_client = map
+                    .iter()
+                    .filter(|(_, s)| s.client_id == client.id)
+                    .min_by_key(|(_, s)| s.last_seen)
+                    .map(|(k, _)| k.clone());
+                match oldest_for_client {
+                    Some(old_id) => {
+                        map.remove(&old_id);
+                    }
+                    None => break,
+                }
+            }
         }
+
+        // Global LRU eviction if still at capacity so new clients never hit hard 503.
+        while map.len() >= lim.max_sessions {
+            let oldest = map
+                .iter()
+                .min_by_key(|(_, s)| s.last_seen)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(old_id) => {
+                    map.remove(&old_id);
+                }
+                None => break,
+            }
+        }
+
         let id = Uuid::new_v4().to_string();
+        let now_ms = now_epoch_ms();
         let sess = McpSession {
             id: id.clone(),
             client_id: client.id.clone(),
+            client_name: client.client_name.clone(),
             is_admin: client.has_any(&[Permission::Admin]),
+            created_at_ms: now_ms,
             last_seen: Instant::now(),
+            last_seen_ms: now_ms,
+            request_count: 1,
         };
         map.insert(id, sess.clone());
         Ok(sess)
     }
 
     pub fn touch(&self, session_id: &str) -> Option<McpSession> {
+        let ttl = self
+            .limits
+            .read()
+            .map(|l| l.idle_ttl)
+            .unwrap_or(Duration::from_millis(900_000));
         let Ok(mut map) = self.sessions.lock() else {
             return None;
         };
         let sess = map.get_mut(session_id)?;
-        if sess.last_seen.elapsed() >= self.idle_ttl {
+        if sess.last_seen.elapsed() >= ttl {
             map.remove(session_id);
             return None;
         }
         sess.last_seen = Instant::now();
+        sess.last_seen_ms = now_epoch_ms();
+        sess.request_count = sess.request_count.saturating_add(1);
         Some(sess.clone())
     }
 
@@ -140,6 +257,48 @@ impl McpSessionStore {
             .lock()
             .map(|mut m| m.remove(session_id).is_some())
             .unwrap_or(false)
+    }
+
+    pub fn delete_by_client(&self, client_id: &str) -> usize {
+        let Ok(mut map) = self.sessions.lock() else {
+            return 0;
+        };
+        let before = map.len();
+        map.retain(|_, s| s.client_id != client_id);
+        before.saturating_sub(map.len())
+    }
+
+    pub fn clear_all(&self) -> usize {
+        let Ok(mut map) = self.sessions.lock() else {
+            return 0;
+        };
+        let n = map.len();
+        map.clear();
+        n
+    }
+
+    pub fn list(&self) -> Vec<Value> {
+        self.prune_idle();
+        let Ok(map) = self.sessions.lock() else {
+            return Vec::new();
+        };
+        let mut items: Vec<&McpSession> = map.values().collect();
+        items.sort_by(|a, b| b.last_seen_ms.cmp(&a.last_seen_ms));
+        items
+            .into_iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "client_id": s.client_id,
+                    "client_name": s.client_name,
+                    "is_admin": s.is_admin,
+                    "created_at_ms": s.created_at_ms,
+                    "last_seen_ms": s.last_seen_ms,
+                    "idle_seconds": s.last_seen.elapsed().as_secs(),
+                    "request_count": s.request_count,
+                })
+            })
+            .collect()
     }
 }
 
@@ -720,6 +879,187 @@ fn json_http_response(status: StatusCode, payload: &Value, session_id: Option<&s
 }
 
 #[allow(clippy::too_many_arguments)]
+async fn dispatch_single_rpc(
+    req_val: &Value,
+    req_session_id: Option<&str>,
+    client: &AuthenticatedClient,
+    store: &McpSessionStore,
+    db: &Arc<Mutex<Connection>>,
+    registry: &UpstreamRegistry,
+    builtin: &BuiltinExecutor,
+    runtime_cfg: &GatewayRuntimeConfig,
+) -> (StatusCode, Option<Value>, Option<String>) {
+    let rpc_method = req_val.get("method").and_then(Value::as_str).unwrap_or("");
+    let rpc_id = req_val.get("id").cloned();
+
+    if rpc_id.is_none() {
+        if let Some(sid) = req_session_id {
+            let _ = store.touch(sid);
+        }
+        return (StatusCode::ACCEPTED, None, None);
+    }
+    let id = rpc_id.unwrap_or(Value::Null);
+
+    if rpc_method == "initialize" {
+        let sess = match store.create(client) {
+            Ok(s) => s,
+            Err(_) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Some(json!({
+                        "error": "E_SESSION_LIMIT",
+                        "message": "Too many active MCP sessions."
+                    })),
+                    None,
+                );
+            }
+        };
+        let requested_proto = req_val
+            .pointer("/params/protocolVersion")
+            .and_then(Value::as_str)
+            .unwrap_or(MCP_PROTOCOL_VERSION);
+        let instructions = runtime_cfg
+            .mcp_instructions
+            .as_deref()
+            .unwrap_or(MCP_INSTRUCTIONS);
+        let res = json!({
+            "protocolVersion": requested_proto,
+            "capabilities": { "tools": {} },
+            "serverInfo": {
+                "name": "omnigate",
+                "version": env!("CARGO_PKG_VERSION")
+            },
+            "instructions": instructions
+        });
+        return (StatusCode::OK, Some(jsonrpc_ok(id, res)), Some(sess.id));
+    }
+
+    let session = match req_session_id.and_then(|sid| store.touch(sid)) {
+        Some(s) => s,
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Some(jsonrpc_err(
+                    id,
+                    -32000,
+                    "Bad Request: No valid session ID provided. Call initialize first.",
+                )),
+                None,
+            );
+        }
+    };
+
+    match rpc_method {
+        "ping" => (
+            StatusCode::OK,
+            Some(jsonrpc_ok(id, json!({}))),
+            Some(session.id),
+        ),
+        "tools/list" => {
+            let tools = list_meta_tools(session.is_admin);
+            (
+                StatusCode::OK,
+                Some(jsonrpc_ok(id, json!({ "tools": tools }))),
+                Some(session.id),
+            )
+        }
+        "tools/call" => {
+            let tool_name = req_val
+                .pointer("/params/name")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let args = req_val
+                .pointer("/params/arguments")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+
+            let artifacts_dir = db::get_artifacts_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("omnigate-artifacts"));
+            let governor = OutputGovernor::with_limit(artifacts_dir, runtime_cfg.output_char_limit);
+            let ctx = McpCallContext {
+                db,
+                registry,
+                builtin,
+                governor: &governor,
+                client_id: &session.client_id,
+                session_id: Some(&session.id),
+                is_admin: session.is_admin,
+            };
+
+            match dispatch_meta_tool(&ctx, tool_name, &args).await {
+                Ok(result) => (
+                    StatusCode::OK,
+                    Some(jsonrpc_ok(id, result)),
+                    Some(session.id),
+                ),
+                Err(msg) => (
+                    StatusCode::OK,
+                    Some(jsonrpc_err(id, -32602, msg)),
+                    Some(session.id),
+                ),
+            }
+        }
+        other => (
+            StatusCode::OK,
+            Some(jsonrpc_err(id, -32601, format!("Method not found: {other}"))),
+            Some(session.id),
+        ),
+    }
+}
+
+/// Direct admin playground execution for the Web Dashboard (respects Output Governor & audit log).
+pub async fn execute_tool_playground(
+    db: &Arc<Mutex<Connection>>,
+    registry: &UpstreamRegistry,
+    builtin: &BuiltinExecutor,
+    client_id: &str,
+    server_id: &str,
+    tool_name: &str,
+    tool_args: &Map<String, Value>,
+    output_char_limit: usize,
+) -> Result<Value, String> {
+    let tool_id = format!("{server_id}::{tool_name}");
+    let tier = {
+        let conn = db.lock().map_err(|_| "Database lock error.".to_string())?;
+        let desc = gateway::describe_tool(&conn, &tool_id)?;
+        ToolTier::from_i64(desc.tier).unwrap_or(ToolTier::Write)
+    };
+    let artifacts_dir =
+        db::get_artifacts_dir().unwrap_or_else(|_| std::env::temp_dir().join("omnigate-artifacts"));
+    let governor = OutputGovernor::with_limit(artifacts_dir, output_char_limit);
+    let ctx = McpCallContext {
+        db,
+        registry,
+        builtin,
+        governor: &governor,
+        client_id,
+        session_id: Some("dashboard-playground"),
+        is_admin: true,
+    };
+    let start = Instant::now();
+    let exec_res = execute_target(&ctx, server_id, tool_name, tool_args).await;
+    let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let result_val = finish_governed_execution(
+        &ctx,
+        tier,
+        &tool_id,
+        tool_args,
+        exec_res,
+        latency_ms,
+        None,
+    )
+    .await;
+    Ok(json!({
+        "tool_id": tool_id,
+        "tier": tier as u8,
+        "latency_ms": latency_ms,
+        "is_error": result_val.get("isError").and_then(Value::as_bool).unwrap_or(false),
+        "output": result_val.pointer("/content/0/text").and_then(Value::as_str).unwrap_or(""),
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
 pub async fn handle_mcp_http(
     method: &Method,
     headers: &HeaderMap,
@@ -729,6 +1069,7 @@ pub async fn handle_mcp_http(
     db: &Arc<Mutex<Connection>>,
     registry: &UpstreamRegistry,
     builtin: &BuiltinExecutor,
+    runtime_cfg: &GatewayRuntimeConfig,
 ) -> Response {
     let req_session_id = headers
         .get("mcp-session-id")
@@ -773,119 +1114,83 @@ pub async fn handle_mcp_http(
         }
     };
 
-    let rpc_method = req_val.get("method").and_then(Value::as_str).unwrap_or("");
-    let rpc_id = req_val.get("id").cloned();
-
-    if rpc_id.is_none() {
-        if let Some(sid) = req_session_id {
-            let _ = store.touch(sid);
-        }
-        return Response::builder()
-            .status(StatusCode::ACCEPTED)
-            .body(Body::empty())
-            .unwrap_or_else(|_| Response::new(Body::empty()));
-    }
-    let id = rpc_id.unwrap_or(Value::Null);
-
-    if rpc_method == "initialize" {
-        let sess = match store.create(client) {
-            Ok(s) => s,
-            Err(_) => {
-                return json_http_response(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    &json!({
-                        "error": "E_SESSION_LIMIT",
-                        "message": "Too many active MCP sessions."
-                    }),
-                    None,
-                );
-            }
-        };
-        let requested_proto = req_val
-            .pointer("/params/protocolVersion")
-            .and_then(Value::as_str)
-            .unwrap_or(MCP_PROTOCOL_VERSION);
-        let res = json!({
-            "protocolVersion": requested_proto,
-            "capabilities": { "tools": {} },
-            "serverInfo": {
-                "name": "omnigate",
-                "version": env!("CARGO_PKG_VERSION")
-            },
-            "instructions": MCP_INSTRUCTIONS
-        });
-        return json_http_response(StatusCode::OK, &jsonrpc_ok(id, res), Some(&sess.id));
-    }
-
-    let session = match req_session_id.and_then(|sid| store.touch(sid)) {
-        Some(s) => s,
-        None => {
+    // JSON-RPC 2.0 batch support: execute every call in the batch in parallel.
+    if let Value::Array(items) = req_val {
+        if items.is_empty() {
             return json_http_response(
                 StatusCode::BAD_REQUEST,
-                &jsonrpc_err(
-                    id,
-                    -32000,
-                    "Bad Request: No valid session ID provided. Call initialize first.",
-                ),
+                &jsonrpc_err(Value::Null, -32600, "Invalid Request: empty batch."),
                 None,
             );
         }
-    };
-
-    match rpc_method {
-        "ping" => json_http_response(
-            StatusCode::OK,
-            &jsonrpc_ok(id, json!({})),
-            Some(&session.id),
-        ),
-        "tools/list" => {
-            let tools = list_meta_tools(session.is_admin);
-            json_http_response(
-                StatusCode::OK,
-                &jsonrpc_ok(id, json!({ "tools": tools })),
-                Some(&session.id),
-            )
+        let sem = Arc::new(Semaphore::new(runtime_cfg.mcp_max_parallel_calls.clamp(1, 256)));
+        let mut set = JoinSet::new();
+        for (idx, item) in items.into_iter().enumerate() {
+            let sid_owned = req_session_id.map(ToString::to_string);
+            let client_c = client.clone();
+            let store_c = store.clone();
+            let db_c = db.clone();
+            let reg_c = registry.clone();
+            let builtin_c = builtin.clone();
+            let cfg_c = runtime_cfg.clone();
+            let sem_c = sem.clone();
+            set.spawn(async move {
+                let _permit = sem_c.acquire_owned().await.ok();
+                let (_status, resp_opt, out_sid) = dispatch_single_rpc(
+                    &item,
+                    sid_owned.as_deref(),
+                    &client_c,
+                    &store_c,
+                    &db_c,
+                    &reg_c,
+                    &builtin_c,
+                    &cfg_c,
+                )
+                .await;
+                (idx, resp_opt, out_sid)
+            });
         }
-        "tools/call" => {
-            let tool_name = req_val
-                .pointer("/params/name")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let args = req_val
-                .pointer("/params/arguments")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
 
-            let artifacts_dir = db::get_artifacts_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("omnigate-artifacts"));
-            let governor = OutputGovernor::new(artifacts_dir);
-            let ctx = McpCallContext {
-                db,
-                registry,
-                builtin,
-                governor: &governor,
-                client_id: &session.client_id,
-                session_id: Some(&session.id),
-                is_admin: session.is_admin,
-            };
-
-            match dispatch_meta_tool(&ctx, tool_name, &args).await {
-                Ok(result) => {
-                    json_http_response(StatusCode::OK, &jsonrpc_ok(id, result), Some(&session.id))
+        let mut indexed: Vec<(usize, Value)> = Vec::new();
+        let mut resp_sid: Option<String> = req_session_id.map(ToString::to_string);
+        while let Some(res) = set.join_next().await {
+            if let Ok((idx, resp_opt, out_sid)) = res {
+                if resp_sid.is_none() && out_sid.is_some() {
+                    resp_sid = out_sid;
                 }
-                Err(msg) => json_http_response(
-                    StatusCode::OK,
-                    &jsonrpc_err(id, -32602, msg),
-                    Some(&session.id),
-                ),
+                if let Some(val) = resp_opt {
+                    indexed.push((idx, val));
+                }
             }
         }
-        other => json_http_response(
-            StatusCode::OK,
-            &jsonrpc_err(id, -32601, format!("Method not found: {other}")),
-            Some(&session.id),
-        ),
+        if indexed.is_empty() {
+            return Response::builder()
+                .status(StatusCode::ACCEPTED)
+                .body(Body::empty())
+                .unwrap_or_else(|_| Response::new(Body::empty()));
+        }
+        indexed.sort_by_key(|(idx, _)| *idx);
+        let ordered: Vec<Value> = indexed.into_iter().map(|(_, v)| v).collect();
+        return json_http_response(StatusCode::OK, &Value::Array(ordered), resp_sid.as_deref());
+    }
+
+    let (status, payload_opt, out_sid) = dispatch_single_rpc(
+        &req_val,
+        req_session_id,
+        client,
+        store,
+        db,
+        registry,
+        builtin,
+        runtime_cfg,
+    )
+    .await;
+    match payload_opt {
+        Some(payload) => json_http_response(status, &payload, out_sid.as_deref()),
+        None => Response::builder()
+            .status(status)
+            .body(Body::empty())
+            .unwrap_or_else(|_| Response::new(Body::empty())),
     }
 }
 
@@ -1039,6 +1344,96 @@ mod tests {
                 .unwrap()
                 .contains("E_APPROVAL_INVALID")
         );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn session_store_enforces_per_client_cap_and_lru_eviction() {
+        let store = McpSessionStore::with_limits(5, 60_000, 3);
+        let gemini = AuthenticatedClient {
+            id: "oauth:gemini".into(),
+            client_name: "Google".into(),
+            permissions: vec![Permission::Admin, Permission::Agent],
+        };
+        let muse = AuthenticatedClient {
+            id: "oauth:muse".into(),
+            client_name: "Muse".into(),
+            permissions: vec![Permission::Agent],
+        };
+
+        let g_sess = store.create(&gemini).unwrap();
+        // Muse opens 20 sessions without closing any: per-client cap (3) keeps Muse bounded and never evicts Gemini.
+        for _ in 0..20 {
+            store.create(&muse).unwrap();
+        }
+        assert_eq!(store.active_count(), 4);
+        assert!(store.touch(&g_sess.id).is_some());
+
+        // Creating more clients past max_sessions=5 LRU-evicts oldest without returning E_SESSION_LIMIT.
+        for i in 0..5 {
+            let other = AuthenticatedClient {
+                id: format!("oauth:other-{i}"),
+                client_name: format!("Other {i}"),
+                permissions: vec![Permission::Agent],
+            };
+            store.create(&other).unwrap();
+        }
+        assert_eq!(store.active_count(), 5);
+    }
+
+    #[tokio::test]
+    async fn handles_parallel_jsonrpc_batch_requests() {
+        let db = setup_db();
+        let tmp = std::env::temp_dir().join(format!("omnigate-batch-test-{}", Uuid::new_v4()));
+        let reg = UpstreamRegistry::new(tmp.join("servers.yaml"), tmp.join("history"));
+        let builtin = BuiltinExecutor::new();
+        let store = McpSessionStore::with_limits(50, 60_000, 10);
+        let cfg = GatewayRuntimeConfig::from_env(None);
+        let client = AuthenticatedClient {
+            id: "admin-1".into(),
+            client_name: "Admin".into(),
+            permissions: vec![Permission::Admin, Permission::Agent],
+        };
+        let sess = store.create(&client).unwrap();
+
+        let mut headers = HeaderMap::new();
+        headers.insert("mcp-session-id", HeaderValue::from_str(&sess.id).unwrap());
+
+        let batch = json!([
+            {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                "name": "invoke_read",
+                "arguments": {"server_id": "server-ops", "tool_name": "system_info", "arguments": {}}
+            }}
+        ]);
+        let body = serde_json::to_vec(&batch).unwrap();
+        let resp = handle_mcp_http(
+            &Method::POST,
+            &headers,
+            &body,
+            &client,
+            &store,
+            &db,
+            &reg,
+            &builtin,
+            &cfg,
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let resp_bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let arr: Vec<Value> = serde_json::from_slice(&resp_bytes).unwrap();
+        assert_eq!(arr.len(), 3);
+        assert_eq!(arr[0]["id"], 1);
+        assert_eq!(arr[1]["id"], 2);
+        assert_eq!(arr[2]["id"], 3);
+        assert!(arr[2]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("hostname"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

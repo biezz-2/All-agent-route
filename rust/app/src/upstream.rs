@@ -15,8 +15,9 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::{Mutex, RwLock};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{Mutex, RwLock, Semaphore, oneshot};
+use tokio::task::JoinSet;
 use url::Url;
 
 use crate::config::{
@@ -132,10 +133,13 @@ fn format_call_tool_result(result: &Value) -> UpstreamCallResult {
     }
 }
 
+type PendingRpcMap = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+
 struct StdioTransport {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    child: Mutex<Child>,
+    stdin: Mutex<ChildStdin>,
+    pending: PendingRpcMap,
+    reader_abort: tokio::task::AbortHandle,
     next_id: AtomicU64,
 }
 
@@ -169,15 +173,60 @@ impl StdioTransport {
             .stdout
             .take()
             .ok_or_else(|| "stdio child missing stdout".to_string())?;
+
+        let pending: PendingRpcMap = Arc::new(StdMutex::new(HashMap::new()));
+        let reader_pending = pending.clone();
+        let reader_handle = tokio::spawn(async move {
+            let mut reader = BufReader::new(stdout);
+            let mut buf = String::new();
+            let exit_err = loop {
+                buf.clear();
+                match reader.read_line(&mut buf).await {
+                    Ok(0) => break "stdio upstream closed stdout unexpectedly".to_string(),
+                    Ok(_) => {
+                        let trimmed = buf.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+                            continue;
+                        };
+                        let Some(id) = val.get("id").and_then(Value::as_u64) else {
+                            continue;
+                        };
+                        let tx_opt = reader_pending.lock().ok().and_then(|mut m| m.remove(&id));
+                        if let Some(tx) = tx_opt {
+                            if let Some(err) = val.get("error") {
+                                let msg = err
+                                    .get("message")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("JSON-RPC error");
+                                let _ = tx.send(Err(format!("UPSTREAM_RPC_ERROR: {msg}")));
+                            } else {
+                                let _ = tx.send(Ok(val.get("result").cloned().unwrap_or(Value::Null)));
+                            }
+                        }
+                    }
+                    Err(e) => break format!("stdio read failed: {e}"),
+                }
+            };
+            if let Ok(mut map) = reader_pending.lock() {
+                for (_, tx) in map.drain() {
+                    let _ = tx.send(Err(exit_err.clone()));
+                }
+            }
+        });
+
         Ok(Self {
-            child,
-            stdin,
-            stdout: BufReader::new(stdout),
+            child: Mutex::new(child),
+            stdin: Mutex::new(stdin),
+            pending,
+            reader_abort: reader_handle.abort_handle(),
             next_id: AtomicU64::new(1),
         })
     }
 
-    async fn send_notification(&mut self, method: &str, params: Value) -> Result<(), String> {
+    async fn send_notification(&self, method: &str, params: Value) -> Result<(), String> {
         let msg = json!({
             "jsonrpc": "2.0",
             "method": method,
@@ -185,18 +234,19 @@ impl StdioTransport {
         });
         let mut line = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
         line.push('\n');
-        self.stdin
+        let mut stdin = self.stdin.lock().await;
+        stdin
             .write_all(line.as_bytes())
             .await
             .map_err(|e| format!("stdio write failed: {e}"))?;
-        self.stdin
+        stdin
             .flush()
             .await
             .map_err(|e| format!("stdio flush failed: {e}"))
     }
 
     async fn request(
-        &mut self,
+        &self,
         method: &str,
         params: Value,
         timeout: Duration,
@@ -210,58 +260,55 @@ impl StdioTransport {
         });
         let mut line = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
         line.push('\n');
-        self.stdin
-            .write_all(line.as_bytes())
-            .await
-            .map_err(|e| format!("stdio write failed: {e}"))?;
-        self.stdin
-            .flush()
-            .await
-            .map_err(|e| format!("stdio flush failed: {e}"))?;
 
-        let read_fut = async {
-            let mut buf = String::new();
-            loop {
-                buf.clear();
-                let n = self
-                    .stdout
-                    .read_line(&mut buf)
-                    .await
-                    .map_err(|e| format!("stdio read failed: {e}"))?;
-                if n == 0 {
-                    return Err("stdio upstream closed stdout unexpectedly".to_string());
-                }
-                let trimmed = buf.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
-                    continue;
-                };
-                if val.get("id").and_then(Value::as_u64) == Some(id) {
-                    if let Some(err) = val.get("error") {
-                        let msg = err
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("JSON-RPC error");
-                        return Err(format!("UPSTREAM_RPC_ERROR: {msg}"));
-                    }
-                    return Ok(val.get("result").cloned().unwrap_or(Value::Null));
-                }
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut map = self
+                .pending
+                .lock()
+                .map_err(|_| "stdio pending map lock poisoned".to_string())?;
+            map.insert(id, tx);
+        }
+
+        let write_res = {
+            let mut stdin = self.stdin.lock().await;
+            match stdin.write_all(line.as_bytes()).await {
+                Ok(()) => stdin.flush().await,
+                Err(e) => Err(e),
             }
         };
+        if let Err(e) = write_res {
+            if let Ok(mut map) = self.pending.lock() {
+                map.remove(&id);
+            }
+            return Err(format!("stdio write failed: {e}"));
+        }
 
-        tokio::time::timeout(timeout, read_fut).await.map_err(|_| {
-            format!(
-                "stdio request '{method}' timed out after {}ms",
-                timeout.as_millis()
-            )
-        })?
+        match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(res)) => res,
+            Ok(Err(_)) => Err("stdio upstream closed stdout unexpectedly".to_string()),
+            Err(_) => {
+                if let Ok(mut map) = self.pending.lock() {
+                    map.remove(&id);
+                }
+                Err(format!(
+                    "stdio request '{method}' timed out after {}ms",
+                    timeout.as_millis()
+                ))
+            }
+        }
     }
 
-    async fn close(&mut self) {
-        let _ = self.child.kill().await;
-        let _ = self.child.wait().await;
+    async fn close(&self) {
+        self.reader_abort.abort();
+        if let Ok(mut map) = self.pending.lock() {
+            for (_, tx) in map.drain() {
+                let _ = tx.send(Err("stdio upstream disconnected".to_string()));
+            }
+        }
+        let mut child = self.child.lock().await;
+        let _ = child.kill().await;
+        let _ = child.wait().await;
     }
 }
 
@@ -269,7 +316,7 @@ struct HttpTransport {
     url: String,
     headers: BTreeMap<String, String>,
     client: reqwest::Client,
-    session_id: Option<String>,
+    session_id: RwLock<Option<String>>,
     next_id: AtomicU64,
 }
 
@@ -288,17 +335,18 @@ impl HttpTransport {
             url,
             headers,
             client,
-            session_id: None,
+            session_id: RwLock::new(None),
             next_id: AtomicU64::new(1),
         })
     }
 
     async fn send_raw(
-        &mut self,
+        &self,
         payload: &Value,
         timeout: Duration,
     ) -> Result<(u16, String, String), String> {
         let body = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
+        let current_sid = self.session_id.read().await.clone();
         let mut req = self
             .client
             .post(&self.url)
@@ -309,7 +357,7 @@ impl HttpTransport {
         for (k, v) in &self.headers {
             req = req.header(k.as_str(), v.as_str());
         }
-        if let Some(ref sid) = self.session_id {
+        if let Some(ref sid) = current_sid {
             req = req.header("mcp-session-id", sid.as_str());
         }
         let resp = req
@@ -323,7 +371,7 @@ impl HttpTransport {
             .and_then(|v| v.to_str().ok())
             .filter(|s| !s.is_empty())
         {
-            self.session_id = Some(sid.to_string());
+            *self.session_id.write().await = Some(sid.to_string());
         }
         let ct = resp
             .headers()
@@ -338,7 +386,7 @@ impl HttpTransport {
         Ok((status, ct, text))
     }
 
-    async fn send_notification(&mut self, method: &str, params: Value, timeout: Duration) {
+    async fn send_notification(&self, method: &str, params: Value, timeout: Duration) {
         let msg = json!({
             "jsonrpc": "2.0",
             "method": method,
@@ -348,7 +396,7 @@ impl HttpTransport {
     }
 
     async fn request(
-        &mut self,
+        &self,
         method: &str,
         params: Value,
         timeout: Duration,
@@ -379,8 +427,9 @@ impl HttpTransport {
         Ok(val.get("result").cloned().unwrap_or(Value::Null))
     }
 
-    async fn close(&mut self) {
-        if let Some(sid) = self.session_id.take() {
+    async fn close(&self) {
+        let sid_opt = self.session_id.write().await.take();
+        if let Some(sid) = sid_opt {
             let mut req = self
                 .client
                 .delete(&self.url)
@@ -400,7 +449,7 @@ enum ActiveTransport {
 
 impl ActiveTransport {
     async fn request(
-        &mut self,
+        &self,
         method: &str,
         params: Value,
         timeout: Duration,
@@ -411,7 +460,7 @@ impl ActiveTransport {
         }
     }
 
-    async fn notify(&mut self, method: &str, params: Value, timeout: Duration) {
+    async fn notify(&self, method: &str, params: Value, timeout: Duration) {
         match self {
             Self::Stdio(t) => {
                 let _ = t.send_notification(method, params).await;
@@ -420,7 +469,7 @@ impl ActiveTransport {
         }
     }
 
-    async fn close(&mut self) {
+    async fn close(&self) {
         match self {
             Self::Stdio(t) => t.close().await,
             Self::Http(t) => t.close().await,
@@ -430,19 +479,21 @@ impl ActiveTransport {
 
 pub struct UpstreamConnector {
     pub config: UpstreamServerConfig,
-    transport: Mutex<Option<ActiveTransport>>,
+    transport: RwLock<Option<Arc<ActiveTransport>>>,
+    connect_lock: Mutex<()>,
 }
 
 impl UpstreamConnector {
     pub fn new(config: UpstreamServerConfig) -> Self {
         Self {
             config,
-            transport: Mutex::new(None),
+            transport: RwLock::new(None),
+            connect_lock: Mutex::new(()),
         }
     }
 
     pub async fn is_connected(&self) -> bool {
-        self.transport.lock().await.is_some()
+        self.transport.read().await.is_some()
     }
 
     fn upsert_server_row(&self, db: &Arc<StdMutex<Connection>>, status: &str) {
@@ -481,13 +532,16 @@ impl UpstreamConnector {
     }
 
     pub async fn connect(&self, db: &Arc<StdMutex<Connection>>) -> Result<usize, String> {
-        let timeout = Duration::from_millis(self.config.effective_timeout_ms());
-        let mut slot = self.transport.lock().await;
-        if slot.is_some() {
+        if self.transport.read().await.is_some() {
+            return Ok(0);
+        }
+        let _guard = self.connect_lock.lock().await;
+        if self.transport.read().await.is_some() {
             return Ok(0);
         }
 
-        let mut active = match &self.config.transport {
+        let timeout = Duration::from_millis(self.config.effective_timeout_ms());
+        let active = Arc::new(match &self.config.transport {
             UpstreamTransportConfig::Stdio {
                 command,
                 args,
@@ -499,7 +553,7 @@ impl UpstreamConnector {
             UpstreamTransportConfig::StreamableHttp { url, headers } => {
                 ActiveTransport::Http(HttpTransport::new(url.clone(), headers.clone(), timeout)?)
             }
-        };
+        });
 
         let init_params = json!({
             "protocolVersion": MCP_CLIENT_PROTOCOL_VERSION,
@@ -519,11 +573,11 @@ impl UpstreamConnector {
             .await;
 
         self.upsert_server_row(db, "ACTIVE");
-        let tools_res = Self::fetch_all_tools(&mut active, &self.config.id, timeout).await;
+        let tools_res = Self::fetch_all_tools(&active, &self.config.id, timeout).await;
         match tools_res {
             Ok(tools) => {
                 let count = self.register_fetched_tools(db, &tools);
-                *slot = Some(active);
+                *self.transport.write().await = Some(active);
                 Ok(count)
             }
             Err(err) => {
@@ -535,7 +589,7 @@ impl UpstreamConnector {
     }
 
     async fn fetch_all_tools(
-        active: &mut ActiveTransport,
+        active: &ActiveTransport,
         server_id: &str,
         timeout: Duration,
     ) -> Result<Vec<UpstreamToolInfo>, String> {
@@ -657,33 +711,54 @@ impl UpstreamConnector {
         tool_name: &str,
         args: &Map<String, Value>,
     ) -> Result<UpstreamCallResult, String> {
-        if !self.is_connected().await {
-            self.connect(db).await?;
-        }
-        let timeout = Duration::from_millis(self.config.effective_timeout_ms());
-        let mut slot = self.transport.lock().await;
-        let Some(active) = slot.as_mut() else {
-            return Err(format!(
-                "E_UPSTREAM_NOT_CONNECTED: Connector '{}' belum connect.",
-                self.config.id
-            ));
+        let mut active = match self.transport.read().await.clone() {
+            Some(t) => t,
+            None => {
+                self.connect(db).await?;
+                self.transport.read().await.clone().ok_or_else(|| {
+                    format!(
+                        "E_UPSTREAM_NOT_CONNECTED: Connector '{}' belum connect.",
+                        self.config.id
+                    )
+                })?
+            }
         };
-        let res = active
-            .request(
-                "tools/call",
-                json!({
-                    "name": tool_name,
-                    "arguments": args
-                }),
-                timeout,
-            )
-            .await?;
-        Ok(format_call_tool_result(&res))
+        let timeout = Duration::from_millis(self.config.effective_timeout_ms());
+        let params = json!({
+            "name": tool_name,
+            "arguments": args
+        });
+        match active.request("tools/call", params.clone(), timeout).await {
+            Ok(res) => Ok(format_call_tool_result(&res)),
+            Err(err)
+                if err.contains("closed stdout")
+                    || err.contains("returned HTTP 404")
+                    || err.contains("returned HTTP 410") =>
+            {
+                // Auto-recover from stale HTTP session or crashed stdio child once.
+                self.disconnect().await;
+                self.connect(db).await?;
+                active = self.transport.read().await.clone().ok_or_else(|| {
+                    format!(
+                        "E_UPSTREAM_NOT_CONNECTED: Connector '{}' gagal reconnect.",
+                        self.config.id
+                    )
+                })?;
+                let res = active.request("tools/call", params, timeout).await?;
+                Ok(format_call_tool_result(&res))
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    pub async fn reconnect(&self, db: &Arc<StdMutex<Connection>>) -> Result<usize, String> {
+        self.disconnect().await;
+        self.connect(db).await
     }
 
     pub async fn disconnect(&self) {
-        let mut slot = self.transport.lock().await;
-        if let Some(mut active) = slot.take() {
+        let old = self.transport.write().await.take();
+        if let Some(active) = old {
             active.close().await;
         }
     }
@@ -720,9 +795,72 @@ impl UpstreamRegistry {
     pub async fn disconnect_all(&self) {
         let list: Vec<Arc<UpstreamConnector>> =
             self.connectors.read().await.values().cloned().collect();
+        let mut set = JoinSet::new();
         for conn in list {
-            conn.disconnect().await;
+            set.spawn(async move {
+                conn.disconnect().await;
+            });
         }
+        while set.join_next().await.is_some() {}
+    }
+
+    pub async fn reconnect_one(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        server_id: &str,
+    ) -> Result<Value, String> {
+        let Some(connector) = self.get(server_id).await else {
+            return Err(format!(
+                "E_UPSTREAM_UNKNOWN_SERVER: Tidak ada connector untuk server '{server_id}'."
+            ));
+        };
+        match connector.reconnect(db).await {
+            Ok(tools_count) => Ok(json!({
+                "id": server_id,
+                "status": "ACTIVE",
+                "tools_synced": tools_count,
+            })),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub async fn sync_all(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        max_parallel: usize,
+    ) -> Value {
+        let list: Vec<Arc<UpstreamConnector>> =
+            self.connectors.read().await.values().cloned().collect();
+        let sem = Arc::new(Semaphore::new(max_parallel.clamp(1, 32)));
+        let mut set = JoinSet::new();
+        for conn in list {
+            let db_c = db.clone();
+            let sem_c = sem.clone();
+            set.spawn(async move {
+                let _permit = sem_c.acquire_owned().await.ok();
+                let id = conn.config.id.clone();
+                match conn.reconnect(&db_c).await {
+                    Ok(tools) => (id, true, tools, None),
+                    Err(e) => (id, false, 0, Some(e)),
+                }
+            });
+        }
+        let mut synced = 0usize;
+        let mut failed = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok((id, ok, _tools, err)) = res {
+                if ok {
+                    synced += 1;
+                } else {
+                    failed.push(json!({ "id": id, "error": err.unwrap_or_default() }));
+                }
+            }
+        }
+        json!({
+            "synced": synced,
+            "failed_count": failed.len(),
+            "failed": failed,
+        })
     }
 
     pub async fn call_tool(
@@ -1168,5 +1306,55 @@ mod tests {
         assert!(!read_servers_doc(&yaml).unwrap().contains_key("demo"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn stdio_transport_multiplexes_parallel_requests_out_of_order() {
+        let script = r#"
+import sys, json, time, threading
+lock = threading.Lock()
+def respond(msg):
+    with lock:
+        sys.stdout.write(json.dumps(msg) + "\n")
+        sys.stdout.flush()
+def handle(req):
+    delay = (req.get("params") or {}).get("delay", 0)
+    if delay:
+        time.sleep(delay)
+    respond({"jsonrpc": "2.0", "id": req["id"], "result": {"echo": req["id"], "delay": delay}})
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    req = json.loads(line)
+    if "id" in req:
+        threading.Thread(target=handle, args=(req,), daemon=True).start()
+"#;
+        let t = Arc::new(
+            StdioTransport::spawn(
+                "python3",
+                &["-u".into(), "-c".into(), script.into()],
+                &BTreeMap::new(),
+                None,
+            )
+            .await
+            .expect("spawn python3 mock mcp"),
+        );
+
+        let t1 = t.clone();
+        let t2 = t.clone();
+        let start = std::time::Instant::now();
+        let (r1, r2) = tokio::join!(
+            t1.request("slow", json!({"delay": 0.2}), Duration::from_secs(5)),
+            t2.request("fast", json!({"delay": 0.0}), Duration::from_secs(5)),
+        );
+        let elapsed = start.elapsed();
+        let v1 = r1.expect("slow ok");
+        let v2 = r2.expect("fast ok");
+        assert_eq!(v1["delay"], 0.2);
+        assert_eq!(v2["delay"], 0.0);
+        // Both ran concurrently (~200ms total), not serially.
+        assert!(elapsed < Duration::from_millis(1500));
+        t.close().await;
     }
 }

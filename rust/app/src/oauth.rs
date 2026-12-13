@@ -405,7 +405,17 @@ fn valid_pkce_challenge(s: &str) -> bool {
 }
 
 pub fn handle_register(conn: &Connection, headers: &HeaderMap, body_bytes: &[u8]) -> Response {
-    if std::env::var("OMNIGATE_OAUTH_DCR").as_deref() != Ok("true") {
+    let dcr_enabled = std::env::var("OMNIGATE_OAUTH_DCR").as_deref() == Ok("true");
+    handle_register_with_dcr(conn, headers, body_bytes, dcr_enabled)
+}
+
+pub fn handle_register_with_dcr(
+    conn: &Connection,
+    headers: &HeaderMap,
+    body_bytes: &[u8],
+    dcr_enabled: bool,
+) -> Response {
+    if !dcr_enabled {
         return oauth_error(
             StatusCode::FORBIDDEN,
             "registration_disabled",
