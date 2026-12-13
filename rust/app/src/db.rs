@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: i32 = 9;
+pub const SCHEMA_VERSION: i32 = 10;
 pub const SYSTEM_CLIENT_ID: &str = "system";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -22,6 +22,9 @@ pub struct GatewayRuntimeConfig {
     pub oauth_dcr_enabled: bool,
     pub enforce_client_grants: bool,
     pub output_char_limit: usize,
+    pub health_probe_interval_sec: u64,
+    pub sync_timeout_ms: u64,
+    pub uptime_retention_days: u64,
     pub allowed_hosts: Vec<String>,
     pub allowed_origins: Vec<String>,
     pub mcp_instructions: Option<String>,
@@ -86,6 +89,9 @@ impl GatewayRuntimeConfig {
                 .and_then(|v| v.parse::<usize>().ok())
                 .filter(|&v| v >= 1000)
                 .unwrap_or(12_000),
+            health_probe_interval_sec: 30,
+            sync_timeout_ms: 15_000,
+            uptime_retention_days: 7,
             allowed_hosts,
             allowed_origins,
             mcp_instructions: None,
@@ -137,6 +143,27 @@ impl GatewayRuntimeConfig {
         {
             cfg.output_char_limit = v;
         }
+        if let Some(v) = stored
+            .get("health_probe_interval_sec")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&n| (5..=3_600).contains(&n))
+        {
+            cfg.health_probe_interval_sec = v;
+        }
+        if let Some(v) = stored
+            .get("sync_timeout_ms")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&n| (1_000..=120_000).contains(&n))
+        {
+            cfg.sync_timeout_ms = v;
+        }
+        if let Some(v) = stored
+            .get("uptime_retention_days")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&n| (1..=90).contains(&n))
+        {
+            cfg.uptime_retention_days = v;
+        }
         if let Some(v) = stored.get("allowed_hosts") {
             let mut hosts = parse_csv(v);
             if let Some(pub_url) = public_url
@@ -177,19 +204,23 @@ impl GatewayRuntimeConfig {
         patch: &Map<String, Value>,
         public_url: Option<&str>,
     ) -> Result<(), String> {
+        // Validate every field up-front into a staged copy & KV writes so partial failure never mutates DB or memory (H8).
+        let mut next = self.clone();
+        let mut writes: Vec<(&'static str, String)> = Vec::new();
+
         if let Some(v) = patch.get("mcp_max_sessions").and_then(Value::as_u64) {
             if !(10..=50_000).contains(&v) {
                 return Err("mcp_max_sessions must be between 10 and 50000.".into());
             }
-            save_gateway_setting(conn, "mcp_max_sessions", &v.to_string())?;
-            self.mcp_max_sessions = v as usize;
+            writes.push(("mcp_max_sessions", v.to_string()));
+            next.mcp_max_sessions = v as usize;
         }
         if let Some(v) = patch.get("mcp_session_idle_ms").and_then(Value::as_u64) {
             if !(10_000..=86_400_000).contains(&v) {
                 return Err("mcp_session_idle_ms must be between 10000 and 86400000.".into());
             }
-            save_gateway_setting(conn, "mcp_session_idle_ms", &v.to_string())?;
-            self.mcp_session_idle_ms = v;
+            writes.push(("mcp_session_idle_ms", v.to_string()));
+            next.mcp_session_idle_ms = v;
         }
         if let Some(v) = patch
             .get("mcp_max_sessions_per_client")
@@ -198,34 +229,57 @@ impl GatewayRuntimeConfig {
             if v > 50_000 {
                 return Err("mcp_max_sessions_per_client must be <= 50000.".into());
             }
-            save_gateway_setting(conn, "mcp_max_sessions_per_client", &v.to_string())?;
-            self.mcp_max_sessions_per_client = v as usize;
+            writes.push(("mcp_max_sessions_per_client", v.to_string()));
+            next.mcp_max_sessions_per_client = v as usize;
         }
         if let Some(v) = patch.get("mcp_max_parallel_calls").and_then(Value::as_u64) {
             if !(1..=256).contains(&v) {
                 return Err("mcp_max_parallel_calls must be between 1 and 256.".into());
             }
-            save_gateway_setting(conn, "mcp_max_parallel_calls", &v.to_string())?;
-            self.mcp_max_parallel_calls = v as usize;
+            writes.push(("mcp_max_parallel_calls", v.to_string()));
+            next.mcp_max_parallel_calls = v as usize;
         }
         if let Some(b) = patch.get("oauth_dcr_enabled").and_then(Value::as_bool) {
-            save_gateway_setting(conn, "oauth_dcr_enabled", if b { "true" } else { "false" })?;
-            self.oauth_dcr_enabled = b;
+            writes.push(("oauth_dcr_enabled", if b { "true" } else { "false" }.into()));
+            next.oauth_dcr_enabled = b;
         }
         if let Some(b) = patch.get("enforce_client_grants").and_then(Value::as_bool) {
-            save_gateway_setting(
-                conn,
+            writes.push((
                 "enforce_client_grants",
-                if b { "true" } else { "false" },
-            )?;
-            self.enforce_client_grants = b;
+                if b { "true" } else { "false" }.into(),
+            ));
+            next.enforce_client_grants = b;
         }
         if let Some(v) = patch.get("output_char_limit").and_then(Value::as_u64) {
             if !(1_000..=500_000).contains(&v) {
                 return Err("output_char_limit must be between 1000 and 500000.".into());
             }
-            save_gateway_setting(conn, "output_char_limit", &v.to_string())?;
-            self.output_char_limit = v as usize;
+            writes.push(("output_char_limit", v.to_string()));
+            next.output_char_limit = v as usize;
+        }
+        if let Some(v) = patch
+            .get("health_probe_interval_sec")
+            .and_then(Value::as_u64)
+        {
+            if !(5..=3_600).contains(&v) {
+                return Err("health_probe_interval_sec must be between 5 and 3600.".into());
+            }
+            writes.push(("health_probe_interval_sec", v.to_string()));
+            next.health_probe_interval_sec = v;
+        }
+        if let Some(v) = patch.get("sync_timeout_ms").and_then(Value::as_u64) {
+            if !(1_000..=120_000).contains(&v) {
+                return Err("sync_timeout_ms must be between 1000 and 120000.".into());
+            }
+            writes.push(("sync_timeout_ms", v.to_string()));
+            next.sync_timeout_ms = v;
+        }
+        if let Some(v) = patch.get("uptime_retention_days").and_then(Value::as_u64) {
+            if !(1..=90).contains(&v) {
+                return Err("uptime_retention_days must be between 1 and 90.".into());
+            }
+            writes.push(("uptime_retention_days", v.to_string()));
+            next.uptime_retention_days = v;
         }
         if let Some(val) = patch.get("allowed_hosts") {
             let mut hosts = match val {
@@ -246,8 +300,8 @@ impl GatewayRuntimeConfig {
             {
                 hosts.push(h.to_string());
             }
-            save_gateway_setting(conn, "allowed_hosts", &hosts.join(","))?;
-            self.allowed_hosts = hosts;
+            writes.push(("allowed_hosts", hosts.join(",")));
+            next.allowed_hosts = hosts;
         }
         if let Some(val) = patch.get("allowed_origins") {
             let mut origins = match val {
@@ -269,19 +323,19 @@ impl GatewayRuntimeConfig {
                     origins.push(origin);
                 }
             }
-            save_gateway_setting(conn, "allowed_origins", &origins.join(","))?;
-            self.allowed_origins = origins;
+            writes.push(("allowed_origins", origins.join(",")));
+            next.allowed_origins = origins;
         }
         if let Some(val) = patch.get("mcp_instructions") {
             match val {
                 Value::Null => {
-                    save_gateway_setting(conn, "mcp_instructions", "")?;
-                    self.mcp_instructions = None;
+                    writes.push(("mcp_instructions", String::new()));
+                    next.mcp_instructions = None;
                 }
                 Value::String(s) => {
                     let trimmed = s.trim();
-                    save_gateway_setting(conn, "mcp_instructions", trimmed)?;
-                    self.mcp_instructions = if trimmed.is_empty() {
+                    writes.push(("mcp_instructions", trimmed.to_string()));
+                    next.mcp_instructions = if trimmed.is_empty() {
                         None
                     } else {
                         Some(trimmed.to_string())
@@ -290,6 +344,22 @@ impl GatewayRuntimeConfig {
                 _ => return Err("mcp_instructions must be string or null.".into()),
             }
         }
+
+        if !writes.is_empty() {
+            conn.execute_batch("SAVEPOINT sp_gateway_settings;")
+                .map_err(|e| format!("savepoint failed: {e}"))?;
+            for (k, v) in &writes {
+                if let Err(err) = save_gateway_setting(conn, k, v) {
+                    let _ = conn.execute_batch(
+                        "ROLLBACK TO SAVEPOINT sp_gateway_settings; RELEASE SAVEPOINT sp_gateway_settings;",
+                    );
+                    return Err(err);
+                }
+            }
+            conn.execute_batch("RELEASE SAVEPOINT sp_gateway_settings;")
+                .map_err(|e| format!("release savepoint failed: {e}"))?;
+        }
+        *self = next;
         Ok(())
     }
 }
@@ -590,6 +660,30 @@ const BASE_DDL: &str = "
     value TEXT NOT NULL,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS uptime_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('UP','DEGRADED','DOWN','IDLE')),
+    latency_ms INTEGER,
+    error TEXT,
+    checked_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_uptime_samples_target_time
+    ON uptime_samples(target_id, checked_at);
+
+  CREATE TABLE IF NOT EXISTS uptime_incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_id TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('DEGRADED','DOWN')),
+    started_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    duration_seconds INTEGER,
+    last_error TEXT
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_uptime_incidents_one_open
+    ON uptime_incidents(target_id) WHERE resolved_at IS NULL;
 ";
 
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {

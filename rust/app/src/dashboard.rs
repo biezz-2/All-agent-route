@@ -6,21 +6,24 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
-use rusqlite::{Connection, OptionalExtension, params};
+use chrono::Utc;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::builtin::collect_system_info;
+use crate::config;
 use crate::gateway::{self, assert_identifier_component, parse_tool_id};
 use crate::guards::{is_https_request, json_serialize_response};
 use crate::oauth::{self, is_allowed_redirect_uri, redirect_response};
-use crate::security::{ToolTier, sha256_hex};
+use crate::security::{ToolTier, mask_yaml_secret_value, sha256_hex};
 
 pub const DASHBOARD_COOKIE_NAME: &str = "ogn_dash";
 pub const SESSION_TTL_MS: i64 = 12 * 60 * 60 * 1000; // 12 hours
@@ -840,29 +843,176 @@ pub fn collect_tools_filtered(
     out
 }
 
+fn compute_tool_diff(
+    approved_desc: &str,
+    pending_desc: Option<&str>,
+    approved_schema: &Value,
+    pending_schema: Option<&Value>,
+    approved_ann: Option<&Value>,
+    pending_ann: Option<&Value>,
+    current_tier: Option<i64>,
+) -> (Vec<Value>, bool, Option<i64>, Option<String>) {
+    let mut entries = Vec::new();
+    let mut has_schema_or_ann = false;
+
+    if let Some(p_desc) = pending_desc
+        && p_desc != approved_desc
+    {
+        entries.push(json!({
+            "field": "description",
+            "op": "~",
+            "before": approved_desc,
+            "after": p_desc,
+        }));
+    }
+
+    if let Some(p_schema) = pending_schema
+        && p_schema != approved_schema
+    {
+        has_schema_or_ann = true;
+        let old_props = approved_schema
+            .get("properties")
+            .and_then(Value::as_object);
+        let new_props = p_schema.get("properties").and_then(Value::as_object);
+        match (old_props, new_props) {
+            (Some(op), Some(np)) => {
+                for (k, nv) in np {
+                    match op.get(k) {
+                        None => entries.push(json!({
+                            "field": format!("inputSchema.properties.{k}"),
+                            "op": "+",
+                            "before": Value::Null,
+                            "after": nv,
+                        })),
+                        Some(ov) if ov != nv => entries.push(json!({
+                            "field": format!("inputSchema.properties.{k}"),
+                            "op": "~",
+                            "before": ov,
+                            "after": nv,
+                        })),
+                        _ => {}
+                    }
+                }
+                for (k, ov) in op {
+                    if !np.contains_key(k) {
+                        entries.push(json!({
+                            "field": format!("inputSchema.properties.{k}"),
+                            "op": "-",
+                            "before": ov,
+                            "after": Value::Null,
+                        }));
+                    }
+                }
+                if approved_schema.get("required") != p_schema.get("required") {
+                    entries.push(json!({
+                        "field": "inputSchema.required",
+                        "op": "~",
+                        "before": approved_schema.get("required").cloned().unwrap_or(Value::Null),
+                        "after": p_schema.get("required").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+            }
+            _ => {
+                entries.push(json!({
+                    "field": "inputSchema",
+                    "op": "~",
+                    "before": approved_schema,
+                    "after": p_schema,
+                }));
+            }
+        }
+    }
+
+    let mut implied_tier: Option<i64> = None;
+    let mut tier_warning: Option<String> = None;
+    if let Some(p_ann) = pending_ann
+        && Some(p_ann) != approved_ann
+    {
+        has_schema_or_ann = true;
+        entries.push(json!({
+            "field": "annotations",
+            "op": if approved_ann.is_none() { "+" } else { "~" },
+            "before": approved_ann.cloned().unwrap_or(Value::Null),
+            "after": p_ann,
+        }));
+        if let Some(obj) = p_ann.as_object() {
+            let derived = if obj.get("destructiveHint").and_then(Value::as_bool) == Some(true) {
+                Some(2i64)
+            } else if obj.get("readOnlyHint").and_then(Value::as_bool) == Some(true) {
+                Some(0i64)
+            } else {
+                None
+            };
+            if let Some(d) = derived {
+                implied_tier = Some(d);
+                let cur = current_tier.unwrap_or(1);
+                if d != cur {
+                    tier_warning = Some(format!(
+                        "Tier saat ini: T{cur}, annotations upstream menyiratkan: T{d}. Approve tidak mengubah tier otomatis."
+                    ));
+                }
+            }
+        }
+    }
+
+    (entries, has_schema_or_ann, implied_tier, tier_warning)
+}
+
 pub fn get_tool_detail(conn: &Connection, tool_id: &str) -> Option<Value> {
     conn.query_row(
         "SELECT id, server_id, name, description_full, description_compact,
                 schema_json, annotations_json, approved_hash, pending_hash,
-                schema_diff_json, tier, is_pinned, is_enabled, status, updated_at
+                schema_diff_json, tier, is_pinned, is_enabled, status, updated_at,
+                pending_description_full, pending_schema_json, pending_annotations_json
          FROM tools WHERE id = ?1",
         params![tool_id],
         |r| {
+            let desc_full: String = r.get(3)?;
             let schema_raw: String = r.get(5)?;
             let ann_raw: Option<String> = r.get(6)?;
             let diff_raw: Option<String> = r.get(9)?;
+            let tier: Option<i64> = r.get(10)?;
+            let pending_desc: Option<String> = r.get(15)?;
+            let pending_schema_raw: Option<String> = r.get(16)?;
+            let pending_ann_raw: Option<String> = r.get(17)?;
+
+            let schema_val =
+                serde_json::from_str::<Value>(&schema_raw).unwrap_or_else(|_| json!({}));
+            let ann_val = ann_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok());
+            let pending_schema_val =
+                pending_schema_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok());
+            let pending_ann_val =
+                pending_ann_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok());
+
+            let (diff_entries, has_schema_or_ann, implied_tier, tier_warning) = compute_tool_diff(
+                &desc_full,
+                pending_desc.as_deref(),
+                &schema_val,
+                pending_schema_val.as_ref(),
+                ann_val.as_ref(),
+                pending_ann_val.as_ref(),
+                tier,
+            );
+
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
                 "server_id": r.get::<_, String>(1)?,
                 "name": r.get::<_, String>(2)?,
-                "description_full": r.get::<_, String>(3)?,
+                "description_full": desc_full,
                 "description_compact": r.get::<_, String>(4)?,
-                "schema": serde_json::from_str::<Value>(&schema_raw).unwrap_or_else(|_| json!({})),
-                "annotations": ann_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+                "schema": schema_val,
+                "annotations": ann_val,
                 "approved_hash": r.get::<_, String>(7)?,
                 "pending_hash": r.get::<_, Option<String>>(8)?,
                 "schema_diff": diff_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
-                "tier": r.get::<_, Option<i64>>(10)?,
+                "pending_description_full": pending_desc,
+                "pending_schema": pending_schema_val,
+                "pending_annotations": pending_ann_val,
+                "diff_entries": diff_entries,
+                "has_schema_or_annotation_change": has_schema_or_ann,
+                "implied_tier": implied_tier,
+                "tier_warning": tier_warning,
+                "tier": tier,
                 "is_pinned": r.get::<_, Option<i64>>(11)?.unwrap_or(0) != 0,
                 "is_enabled": r.get::<_, i64>(12)? != 0,
                 "status": r.get::<_, String>(13)?,
@@ -873,6 +1023,56 @@ pub fn get_tool_detail(conn: &Connection, tool_id: &str) -> Option<Value> {
     .optional()
     .ok()
     .flatten()
+}
+
+pub fn bulk_review_tools(
+    conn: &Connection,
+    action: &str,
+    ids: &[String],
+    actor_id: &str,
+) -> Result<Value, String> {
+    if action != "approve" && action != "reject" {
+        return Err("action must be 'approve' or 'reject'.".into());
+    }
+    if ids.is_empty() {
+        return Err("ids must be a non-empty array.".into());
+    }
+    if ids.len() > 200 {
+        return Err("Maximum 200 tool ids per bulk request.".into());
+    }
+    let mut results = Vec::with_capacity(ids.len());
+    for id in ids {
+        let res = if action == "approve" {
+            approve_tool(conn, id, None)
+        } else {
+            match reject_tool(conn, id) {
+                Ok(true) => {
+                    let mut args = Map::new();
+                    args.insert("action".into(), Value::String("reject".into()));
+                    let _ = gateway::log_audit(
+                        conn,
+                        actor_id,
+                        None,
+                        Some(id),
+                        "ADMIN",
+                        &args,
+                        "SUCCESS",
+                        0.0,
+                        None,
+                        None,
+                    );
+                    Ok(())
+                }
+                Ok(false) => Err(format!("Tool '{id}' not found.")),
+                Err(e) => Err(e),
+            }
+        };
+        match res {
+            Ok(()) => results.push(json!({ "id": id, "ok": true, "error": Value::Null })),
+            Err(err) => results.push(json!({ "id": id, "ok": false, "error": err })),
+        }
+    }
+    Ok(json!({ "results": results }))
 }
 
 pub fn patch_tool_settings(
@@ -1001,7 +1201,40 @@ pub fn collect_audit(conn: &Connection, limit: i64) -> Vec<Value> {
     collect_audit_filtered(conn, None, None, None, limit)
 }
 
-pub fn collect_client_tokens(conn: &Connection) -> Vec<Value> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenGuardError {
+    pub code: &'static str,
+    pub status: StatusCode,
+    pub message: String,
+}
+
+fn has_admin_perm(perms: &str) -> bool {
+    perms
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .any(|p| p.trim().eq_ignore_ascii_case("ADMIN"))
+}
+
+fn count_other_static_admins(conn: &Connection, exclude_id: &str) -> i64 {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT id, permissions FROM client_tokens
+         WHERE id != 'system' AND id NOT LIKE 'oauth:%' AND id != ?1",
+    ) else {
+        return 0;
+    };
+    let Ok(rows) = stmt.query_map(params![exclude_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    }) else {
+        return 0;
+    };
+    rows.flatten()
+        .filter(|(_, perms)| has_admin_perm(perms))
+        .count() as i64
+}
+
+pub fn collect_client_tokens(
+    conn: &Connection,
+    current_session_client_id: Option<&str>,
+) -> Vec<Value> {
     let mut out = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
         "SELECT id, client_name, permissions, created_at, last_used_at
@@ -1010,11 +1243,13 @@ pub fn collect_client_tokens(conn: &Connection) -> Vec<Value> {
          ORDER BY created_at DESC",
     ) && let Ok(rows) = stmt.query_map([], |r| {
         let id: String = r.get(0)?;
+        let is_current = current_session_client_id == Some(id.as_str());
         Ok(json!({
             "id": id,
             "client_name": r.get::<_, String>(1)?,
             "permissions": r.get::<_, String>(2)?,
             "is_oauth": id.starts_with("oauth:"),
+            "is_current_session": is_current,
             "created_at": r.get::<_, Option<String>>(3)?,
             "last_used_at": r.get::<_, Option<String>>(4)?,
         }))
@@ -1035,10 +1270,7 @@ pub fn create_static_client_token(
     if name.is_empty() || name.len() > 120 {
         return Err("client_name must be 1-120 chars.".into());
     }
-    let norm_perms = if permissions
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .any(|p| p.eq_ignore_ascii_case("ADMIN"))
-    {
+    let norm_perms = if has_admin_perm(permissions) {
         "ADMIN AGENT"
     } else {
         "AGENT"
@@ -1060,28 +1292,90 @@ pub fn create_static_client_token(
     }))
 }
 
+/// Updates client token permissions with anti-self-lockout protection (PRD §6.3):
+/// - Rejects `system` token.
+/// - Rejects demoting the caller's own session token (`409 E_SELF_DEMOTE`).
+/// - Rejects demoting the last remaining static `ADMIN` token (`409 E_LAST_ADMIN`).
+/// Runs inside a single DB lock/savepoint so concurrent PATCHes cannot bypass the check.
 pub fn update_client_token_permissions(
     conn: &Connection,
     id: &str,
     permissions: &str,
-) -> Result<bool, String> {
+    current_session_client_id: &str,
+) -> Result<bool, TokenGuardError> {
     if id == "system" {
-        return Err("Cannot modify system token.".into());
+        return Err(TokenGuardError {
+            code: "E_SYSTEM_TOKEN",
+            status: StatusCode::FORBIDDEN,
+            message: "Cannot modify system token.".into(),
+        });
     }
-    let norm_perms = if permissions
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .any(|p| p.eq_ignore_ascii_case("ADMIN"))
-    {
+    let norm_perms = if has_admin_perm(permissions) {
         "ADMIN AGENT"
     } else {
         "AGENT"
     };
+    let removing_admin = !has_admin_perm(norm_perms);
+
+    if removing_admin && id == current_session_client_id {
+        return Err(TokenGuardError {
+            code: "E_SELF_DEMOTE",
+            status: StatusCode::CONFLICT,
+            message: "Tidak dapat menurunkan role token yang sedang dipakai sesi dashboard Anda."
+                .into(),
+        });
+    }
+
+    conn.execute_batch("SAVEPOINT sp_token_perm")
+        .map_err(|e| TokenGuardError {
+            code: "E_TOKEN_UPDATE_FAILED",
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: format!("savepoint failed: {e}"),
+        })?;
+
+    let existing_perms: Option<String> = conn
+        .query_row(
+            "SELECT permissions FROM client_tokens WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap_or(None);
+
+    let Some(cur_perms) = existing_perms else {
+        let _ = conn.execute_batch("RELEASE sp_token_perm");
+        return Ok(false);
+    };
+
+    let is_static = !id.starts_with("oauth:");
+    if removing_admin
+        && is_static
+        && has_admin_perm(&cur_perms)
+        && count_other_static_admins(conn, id) == 0
+    {
+        let _ = conn.execute_batch("ROLLBACK TO sp_token_perm; RELEASE sp_token_perm;");
+        return Err(TokenGuardError {
+            code: "E_LAST_ADMIN",
+            status: StatusCode::CONFLICT,
+            message: "Tidak dapat menurunkan token ADMIN statis terakhir. Buat token ADMIN lain terlebih dahulu.".into(),
+        });
+    }
+
     let changed = conn
         .execute(
             "UPDATE client_tokens SET permissions = ?1 WHERE id = ?2",
             params![norm_perms, id],
         )
-        .map_err(|e| format!("update_client_token_permissions failed: {e}"))?;
+        .map_err(|e| {
+            let _ = conn.execute_batch("ROLLBACK TO sp_token_perm; RELEASE sp_token_perm;");
+            TokenGuardError {
+                code: "E_TOKEN_UPDATE_FAILED",
+                status: StatusCode::INTERNAL_SERVER_ERROR,
+                message: format!("update_client_token_permissions failed: {e}"),
+            }
+        })?;
+
+    let _ = conn.execute_batch("RELEASE sp_token_perm");
     Ok(changed > 0)
 }
 
@@ -1089,17 +1383,282 @@ pub fn delete_client_token(
     conn: &Connection,
     id: &str,
     current_session_client_id: &str,
-) -> Result<bool, String> {
+) -> Result<bool, TokenGuardError> {
     if id == "system" {
-        return Err("Cannot delete system token.".into());
+        return Err(TokenGuardError {
+            code: "E_SYSTEM_TOKEN",
+            status: StatusCode::FORBIDDEN,
+            message: "Cannot delete system token.".into(),
+        });
     }
     if id == current_session_client_id {
-        return Err("Cannot delete the admin token currently backing your dashboard session.".into());
+        return Err(TokenGuardError {
+            code: "E_SELF_DEMOTE",
+            status: StatusCode::CONFLICT,
+            message: "Cannot delete the admin token currently backing your dashboard session."
+                .into(),
+        });
     }
+
+    conn.execute_batch("SAVEPOINT sp_token_del")
+        .map_err(|e| TokenGuardError {
+            code: "E_TOKEN_DELETE_FAILED",
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: format!("savepoint failed: {e}"),
+        })?;
+
+    let existing_perms: Option<String> = conn
+        .query_row(
+            "SELECT permissions FROM client_tokens WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap_or(None);
+
+    let Some(cur_perms) = existing_perms else {
+        let _ = conn.execute_batch("RELEASE sp_token_del");
+        return Ok(false);
+    };
+
+    let is_static = !id.starts_with("oauth:");
+    if is_static && has_admin_perm(&cur_perms) && count_other_static_admins(conn, id) == 0 {
+        let _ = conn.execute_batch("ROLLBACK TO sp_token_del; RELEASE sp_token_del;");
+        return Err(TokenGuardError {
+            code: "E_LAST_ADMIN",
+            status: StatusCode::CONFLICT,
+            message: "Tidak dapat menghapus token ADMIN statis terakhir.".into(),
+        });
+    }
+
     let changed = conn
         .execute("DELETE FROM client_tokens WHERE id = ?1", params![id])
-        .map_err(|e| format!("delete_client_token failed: {e}"))?;
+        .map_err(|e| {
+            let _ = conn.execute_batch("ROLLBACK TO sp_token_del; RELEASE sp_token_del;");
+            TokenGuardError {
+                code: "E_TOKEN_DELETE_FAILED",
+                status: StatusCode::INTERNAL_SERVER_ERROR,
+                message: format!("delete_client_token failed: {e}"),
+            }
+        })?;
+    let _ = conn.execute_batch("RELEASE sp_token_del");
     Ok(changed > 0)
+}
+
+/// Neutralizes CSV formula injection (`=`, `+`, `-`, `@`, tab, CR) and quotes RFC-4180 cells (PRD §8.4).
+pub fn neutralize_csv_cell(raw: &str) -> String {
+    let first = raw.chars().next();
+    let safe = if matches!(first, Some('=' | '+' | '-' | '@' | '\t' | '\r')) {
+        format!("'{raw}")
+    } else {
+        raw.to_string()
+    };
+    if safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r') {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}
+
+/// Exports masked audit logs as CSV or NDJSON (max 10,000 rows, PRD §8.4).
+pub fn export_audit(
+    conn: &Connection,
+    format: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    limit: i64,
+) -> Result<(String, &'static str), String> {
+    if format != "csv" && format != "ndjson" {
+        return Err("format must be 'csv' or 'ndjson'.".into());
+    }
+    let eff_limit = limit.clamp(1, 10_000);
+    let mut clauses = Vec::new();
+    let mut vals: Vec<rusqlite::types::Value> = Vec::new();
+    if let Some(f) = from.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("a.created_at >= ?".to_string());
+        vals.push(rusqlite::types::Value::Text(f.to_string()));
+    }
+    if let Some(t) = to.map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push("a.created_at <= ?".to_string());
+        vals.push(rusqlite::types::Value::Text(t.to_string()));
+    }
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+    let sql = format!(
+        "SELECT a.id, a.created_at, a.client_id, ct.client_name, a.tool_id,
+                a.status, a.latency_ms, a.action_tier, a.masked_args_json,
+                a.output_chars, a.session_id
+         FROM audit_logs a
+         LEFT JOIN client_tokens ct ON ct.id = a.client_id
+         {where_sql}
+         ORDER BY a.created_at DESC LIMIT ?"
+    );
+    vals.push(rusqlite::types::Value::Integer(eff_limit));
+
+    let mut stmt = conn
+        .prepare(&sql)
+        .map_err(|e| format!("export_audit prepare failed: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(vals.iter()), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                r.get::<_, String>(5)?,
+                r.get::<_, f64>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, Option<String>>(8)?.unwrap_or_default(),
+                r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<String>>(10)?.unwrap_or_default(),
+            ))
+        })
+        .map_err(|e| format!("export_audit query failed: {e}"))?;
+
+    if format == "ndjson" {
+        let mut out = String::new();
+        for row in rows.flatten() {
+            let line = json!({
+                "id": row.0,
+                "created_at": row.1,
+                "client_id": row.2,
+                "client_name": row.3,
+                "tool_id": row.4,
+                "status": row.5,
+                "latency_ms": row.6,
+                "action_tier": row.7,
+                "masked_args_json": row.8,
+                "output_chars": row.9,
+                "session_id": row.10,
+            });
+            out.push_str(&serde_json::to_string(&line).unwrap_or_default());
+            out.push('\n');
+        }
+        return Ok((out, "application/x-ndjson; charset=utf-8"));
+    }
+
+    let mut csv = String::from(
+        "id,created_at,client_id,client_name,tool_id,status,latency_ms,action_tier,masked_args_json,output_chars,session_id\n",
+    );
+    for row in rows.flatten() {
+        let cells = [
+            neutralize_csv_cell(&row.0),
+            neutralize_csv_cell(&row.1),
+            neutralize_csv_cell(&row.2),
+            neutralize_csv_cell(&row.3),
+            neutralize_csv_cell(&row.4),
+            neutralize_csv_cell(&row.5),
+            format!("{:.2}", row.6),
+            neutralize_csv_cell(&row.7),
+            neutralize_csv_cell(&row.8),
+            row.9.map(|n| n.to_string()).unwrap_or_default(),
+            neutralize_csv_cell(&row.10),
+        ];
+        csv.push_str(&cells.join(","));
+        csv.push('\n');
+    }
+    Ok((csv, "text/csv; charset=utf-8"))
+}
+
+/// Exports `~/.omnigate/servers.yaml` preserving `${VAR}` placeholders while masking
+/// any hardcoded plaintext secrets in `env` or `headers` (PRD §8.5).
+pub fn export_servers_yaml_masked(yaml_path: &Path) -> Result<String, String> {
+    let mut doc = config::read_servers_doc(yaml_path)?;
+    for entry in doc.values_mut() {
+        if let Some(ref mut env_map) = entry.env {
+            for (k, v) in env_map.iter_mut() {
+                *v = mask_yaml_secret_value(k, v);
+            }
+        }
+        if let Some(ref mut hdr_map) = entry.headers {
+            for (k, v) in hdr_map.iter_mut() {
+                *v = mask_yaml_secret_value(k, v);
+            }
+        }
+    }
+    Ok(config::serialize_servers_yaml(&doc))
+}
+
+#[cfg(unix)]
+fn chmod_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
+}
+
+#[cfg(not(unix))]
+fn chmod_mode(_path: &Path, _mode: u32) {}
+
+/// Performs a native SQLite `VACUUM INTO` backup using a SEPARATE read-only WAL connection
+/// so the main `AppState.db` Mutex is never blocked during backup (PRD §8.5).
+/// Keeps the 14 newest backups in `backups_dir` (mode 0700, files 0600).
+pub fn backup_database_native(db_path: &Path, backups_dir: &Path) -> Result<Value, String> {
+    fs::create_dir_all(backups_dir).map_err(|e| format!("create backups dir failed: {e}"))?;
+    chmod_mode(backups_dir, 0o700);
+
+    let ts = Utc::now().format("%Y%m%dT%H%M%S%.3fZ").to_string();
+    let filename = format!("omnigate-{ts}.db");
+    let dest_path: PathBuf = backups_dir.join(&filename);
+    let dest_str = dest_path.to_string_lossy().to_string();
+
+    // Open a dedicated read-only connection so live MCP calls are never blocked
+    let ro_conn = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|e| format!("open readonly db for backup failed: {e}"))?;
+    let _ = ro_conn.busy_timeout(std::time::Duration::from_secs(5));
+    ro_conn
+        .execute("VACUUM INTO ?1", params![dest_str])
+        .map_err(|e| format!("VACUUM INTO failed: {e}"))?;
+    drop(ro_conn);
+
+    chmod_mode(&dest_path, 0o600);
+
+    // Verify integrity of the backup copy
+    let verify_conn = Connection::open_with_flags(
+        &dest_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|e| format!("open backup for integrity_check failed: {e}"))?;
+    let integrity: String = verify_conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap_or_else(|e| format!("error: {e}"));
+    drop(verify_conn);
+
+    if integrity != "ok" {
+        let _ = fs::remove_file(&dest_path);
+        return Err(format!("Backup integrity_check failed: {integrity}"));
+    }
+
+    let bytes = fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+
+    // Retain 14 most recent backups
+    if let Ok(entries) = fs::read_dir(backups_dir) {
+        let mut names: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().into_string().ok()?;
+                (n.starts_with("omnigate-") && n.ends_with(".db")).then_some(n)
+            })
+            .collect();
+        names.sort();
+        if names.len() > 14 {
+            for old in &names[..names.len() - 14] {
+                let _ = fs::remove_file(backups_dir.join(old));
+            }
+        }
+    }
+
+    Ok(json!({
+        "ok": true,
+        "path": dest_str,
+        "bytes": bytes,
+        "integrity": integrity,
+    }))
 }
 
 pub fn collect_oauth_clients(conn: &Connection) -> Vec<Value> {
@@ -1502,5 +2061,136 @@ mod tests {
         let out_resp = handle_logout_post(&conn, &auth_h, None);
         assert_eq!(out_resp.status(), StatusCode::FOUND);
         assert!(get_dashboard_session(&conn, &auth_h).is_none());
+    }
+
+    #[test]
+    fn anti_self_lockout_blocks_self_demote_and_last_static_admin() {
+        let conn = init_database(&DatabaseConfig {
+            db_path: None,
+            in_memory: true,
+        })
+        .unwrap();
+        let a1 = create_static_client_token(&conn, "Admin 1", "ADMIN AGENT").unwrap();
+        let a2 = create_static_client_token(&conn, "Admin 2", "ADMIN AGENT").unwrap();
+        let id1 = a1["id"].as_str().unwrap();
+        let id2 = a2["id"].as_str().unwrap();
+
+        // 1. Self-demote blocked with 409 E_SELF_DEMOTE
+        let err = update_client_token_permissions(&conn, id1, "AGENT", id1).unwrap_err();
+        assert_eq!(err.code, "E_SELF_DEMOTE");
+        assert_eq!(err.status, StatusCode::CONFLICT);
+
+        // 2. Demote other admin succeeds while caller remains static ADMIN
+        assert!(update_client_token_permissions(&conn, id2, "AGENT", id1).unwrap());
+
+        // 3. Now id1 is the LAST static admin; even if called by an OAuth admin session,
+        // demoting or deleting id1 MUST fail with 409 E_LAST_ADMIN
+        let err_last =
+            update_client_token_permissions(&conn, id1, "AGENT", "oauth:other").unwrap_err();
+        assert_eq!(err_last.code, "E_LAST_ADMIN");
+        assert_eq!(err_last.status, StatusCode::CONFLICT);
+
+        let err_del_last = delete_client_token(&conn, id1, "oauth:other").unwrap_err();
+        assert_eq!(err_del_last.code, "E_LAST_ADMIN");
+        assert_eq!(err_del_last.status, StatusCode::CONFLICT);
+
+        // 4. Two sequential demotes against two static admins (simulating race on single DB lock)
+        assert!(update_client_token_permissions(&conn, id2, "ADMIN AGENT", id1).unwrap());
+        assert!(update_client_token_permissions(&conn, id2, "AGENT", "oauth:adm").unwrap());
+        let second_err =
+            update_client_token_permissions(&conn, id1, "AGENT", "oauth:adm").unwrap_err();
+        assert_eq!(second_err.code, "E_LAST_ADMIN");
+    }
+
+    #[test]
+    fn tool_diff_bulk_review_csv_neutralization_and_native_backup_work() {
+        let tmp = std::env::temp_dir().join(format!("omnigate-dash-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&tmp).unwrap();
+        let db_file = tmp.join("test.db");
+        let conn = init_database(&DatabaseConfig {
+            db_path: Some(db_file.clone()),
+            in_memory: false,
+        })
+        .unwrap();
+        seed_builtin_servers(&conn).unwrap();
+
+        // Register a tool and then mutate its schema + annotations to trigger LOCKED_PENDING_REVIEW
+        register_tool(
+            &conn,
+            "server-ops",
+            &ToolDefinition {
+                name: "diff_demo".into(),
+                description: Some("Old desc".into()),
+                input_schema: Some(json!({
+                    "type": "object",
+                    "properties": { "a": { "type": "string" } }
+                })),
+                annotations: Some(json!({ "readOnlyHint": true })),
+            },
+            &RegisterToolOptions {
+                tier: ToolTier::Read,
+                auto_approve: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        register_tool(
+            &conn,
+            "server-ops",
+            &ToolDefinition {
+                name: "diff_demo".into(),
+                description: Some("New desc".into()),
+                input_schema: Some(json!({
+                    "type": "object",
+                    "properties": { "a": { "type": "string" }, "b": { "type": "number" } }
+                })),
+                annotations: Some(json!({ "destructiveHint": true })),
+            },
+            &RegisterToolOptions {
+                tier: ToolTier::Destructive,
+                auto_approve: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let detail = get_tool_detail(&conn, "server-ops::diff_demo").unwrap();
+        assert_eq!(detail["status"], "LOCKED_PENDING_REVIEW");
+        assert_eq!(detail["has_schema_or_annotation_change"], true);
+        assert_eq!(detail["implied_tier"], 2);
+        assert!(detail["tier_warning"].as_str().unwrap().contains("T0"));
+        assert!(detail["diff_entries"].as_array().unwrap().len() >= 3);
+
+        // Bulk review rejects > 200 ids
+        let too_many: Vec<String> = (0..201).map(|i| format!("s::t{i}")).collect();
+        assert!(bulk_review_tools(&conn, "approve", &too_many, "system").is_err());
+
+        // Bulk review handles partial failure cleanly
+        let bulk = bulk_review_tools(
+            &conn,
+            "approve",
+            &["server-ops::diff_demo".into(), "server-ops::missing".into()],
+            "system",
+        )
+        .unwrap();
+        assert_eq!(bulk["results"][0]["ok"], true);
+        assert_eq!(bulk["results"][1]["ok"], false);
+
+        // CSV formula neutralization
+        assert_eq!(neutralize_csv_cell("=CMD()"), "'=CMD()");
+        assert_eq!(neutralize_csv_cell("+1+1"), "'+1+1");
+        assert_eq!(neutralize_csv_cell("-2+3"), "'-2+3");
+        assert_eq!(neutralize_csv_cell("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(neutralize_csv_cell("normal"), "normal");
+
+        // Native SQLite VACUUM INTO backup on separate read-only connection
+        let backup_dir = tmp.join("backups");
+        let bres = backup_database_native(&db_file, &backup_dir).unwrap();
+        assert_eq!(bres["ok"], true);
+        assert_eq!(bres["integrity"], "ok");
+        assert!(bres["bytes"].as_u64().unwrap() > 0);
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -2,8 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -249,20 +251,14 @@ impl OutputGovernor {
         }
     }
 
-    pub fn read_artifact(
-        &self,
-        db: Option<&Connection>,
-        id: &str,
-        offset: f64,
-        limit: f64,
-    ) -> Result<ArtifactChunk, String> {
+    /// Shared UUID + path traversal + symlink validation (PRD §8.2).
+    pub fn validate_artifact_path(&self, id: &str) -> Result<PathBuf, String> {
         if !is_valid_uuid_v1_to_v5(id) {
             return Err(
                 "E_INVALID_ARTIFACT_ID: ID must be a valid UUID. Path traversal attempt rejected."
                     .into(),
             );
         }
-
         let resolved_base =
             fs::canonicalize(&self.artifacts_dir).unwrap_or_else(|_| self.artifacts_dir.clone());
         let file_path = resolved_base.join(format!("{id}.dat"));
@@ -271,6 +267,22 @@ impl OutputGovernor {
                 "E_SECURITY_PATH_TRAVERSAL: Access outside artifacts directory denied.".into(),
             );
         }
+        if let Ok(meta) = fs::symlink_metadata(&file_path)
+            && (!meta.is_file() || meta.file_type().is_symlink())
+        {
+            return Err("E_SECURITY_INVALID_FILE: Artifact target is not a regular file.".into());
+        }
+        Ok(file_path)
+    }
+
+    pub fn read_artifact(
+        &self,
+        db: Option<&Connection>,
+        id: &str,
+        offset: f64,
+        limit: f64,
+    ) -> Result<ArtifactChunk, String> {
+        let file_path = self.validate_artifact_path(id)?;
 
         if let Some(conn) = db {
             let expires_at: Option<String> = conn
@@ -333,6 +345,183 @@ impl OutputGovernor {
             content,
             total_chars,
             remaining_chars,
+        })
+    }
+
+    pub fn list_artifacts(
+        &self,
+        conn: &Connection,
+        status_filter: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Value {
+        let eff_limit = limit.clamp(1, 200);
+        let eff_offset = offset.max(0);
+        let where_clause = match status_filter {
+            Some("active") => "WHERE expires_at >= datetime('now')",
+            Some("expired") => "WHERE expires_at < datetime('now')",
+            _ => "",
+        };
+
+        let total: i64 = conn
+            .query_row("SELECT COUNT(*) FROM artifacts", [], |r| r.get(0))
+            .unwrap_or(0);
+        let expired_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM artifacts WHERE expires_at < datetime('now')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let total_bytes: i64 = conn
+            .query_row("SELECT COALESCE(SUM(byte_size), 0) FROM artifacts", [], |r| {
+                r.get(0)
+            })
+            .unwrap_or(0);
+
+        let sql = format!(
+            "SELECT id, tool_id, byte_size, char_size, mime_type, is_binary, created_at, expires_at,
+                    CASE WHEN expires_at < datetime('now') THEN 1 ELSE 0 END AS is_expired
+             FROM artifacts
+             {where_clause}
+             ORDER BY created_at DESC
+             LIMIT ?1 OFFSET ?2"
+        );
+        let mut items = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(&sql)
+            && let Ok(rows) = stmt.query_map(params![eff_limit, eff_offset], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "tool_id": r.get::<_, String>(1)?,
+                    "byte_size": r.get::<_, i64>(2)?,
+                    "char_size": r.get::<_, i64>(3)?,
+                    "mime_type": r.get::<_, String>(4)?,
+                    "is_binary": r.get::<_, i64>(5)? != 0,
+                    "created_at": r.get::<_, Option<String>>(6)?,
+                    "expires_at": r.get::<_, Option<String>>(7)?,
+                    "expired": r.get::<_, i64>(8)? != 0,
+                }))
+            })
+        {
+            for r in rows.flatten() {
+                items.push(r);
+            }
+        }
+
+        json!({
+            "total": total,
+            "active_count": total.saturating_sub(expired_count),
+            "expired_count": expired_count,
+            "total_bytes": total_bytes,
+            "limit": eff_limit,
+            "offset": eff_offset,
+            "items": items,
+        })
+    }
+
+    pub fn delete_artifact(&self, conn: &Connection, id: &str) -> Result<bool, String> {
+        let file_path = self.validate_artifact_path(id)?;
+        let existed_file = if file_path.exists() {
+            fs::remove_file(&file_path).is_ok()
+        } else {
+            false
+        };
+        let deleted_rows = conn
+            .execute("DELETE FROM artifacts WHERE id = ?1", params![id])
+            .map_err(|e| format!("delete artifact failed: {e}"))?;
+        Ok(deleted_rows > 0 || existed_file)
+    }
+
+    /// Cleans expired DB artifacts and orphan `.dat` files older than 24h TTL (PRD §8.2).
+    /// Supports `dry_run = true` to preview counts and bytes without deleting.
+    pub fn cleanup_artifacts(&self, conn: &Connection, dry_run: bool) -> Value {
+        let mut expired_removed = 0usize;
+        let mut orphan_removed = 0usize;
+        let mut freed_bytes = 0u64;
+
+        // 1. Expired DB rows
+        let expired_rows: Vec<(String, i64)> = conn
+            .prepare("SELECT id, byte_size FROM artifacts WHERE expires_at < datetime('now')")
+            .and_then(|mut stmt| {
+                let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+                Ok(rows.flatten().collect())
+            })
+            .unwrap_or_default();
+
+        for (id, db_bytes) in expired_rows {
+            let mut file_bytes = db_bytes.max(0) as u64;
+            if let Ok(path) = self.validate_artifact_path(&id)
+                && let Ok(meta) = fs::symlink_metadata(&path)
+                && meta.is_file()
+                && !meta.file_type().is_symlink()
+            {
+                file_bytes = meta.len();
+                if !dry_run {
+                    let _ = fs::remove_file(&path);
+                }
+            }
+            if !dry_run {
+                let _ = conn.execute("DELETE FROM artifacts WHERE id = ?1", params![id]);
+            }
+            expired_removed += 1;
+            freed_bytes = freed_bytes.saturating_add(file_bytes);
+        }
+
+        // 2. Orphan files on disk (valid UUID .dat, not symlink, not in DB, mtime > 24h)
+        if self.artifacts_dir.exists() {
+            let db_ids: HashSet<String> = conn
+                .prepare("SELECT id FROM artifacts")
+                .and_then(|mut stmt| {
+                    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                    Ok(rows.flatten().collect())
+                })
+                .unwrap_or_default();
+
+            let ttl = Duration::from_secs(24 * 3600);
+            let now = SystemTime::now();
+            if let Ok(entries) = fs::read_dir(&self.artifacts_dir) {
+                for entry in entries.flatten() {
+                    let file_name = entry.file_name();
+                    let Some(name_str) = file_name.to_str() else {
+                        continue;
+                    };
+                    let Some(stem) = name_str.strip_suffix(".dat") else {
+                        continue;
+                    };
+                    if !is_valid_uuid_v1_to_v5(stem) || db_ids.contains(stem) {
+                        continue;
+                    }
+                    let path = entry.path();
+                    let Ok(meta) = fs::symlink_metadata(&path) else {
+                        continue;
+                    };
+                    if !meta.is_file() || meta.file_type().is_symlink() {
+                        continue;
+                    }
+                    let is_old = meta
+                        .modified()
+                        .ok()
+                        .and_then(|mt| now.duration_since(mt).ok())
+                        .is_some_and(|age| age > ttl);
+                    if !is_old {
+                        continue;
+                    }
+                    let sz = meta.len();
+                    if !dry_run && fs::remove_file(&path).is_err() {
+                        continue;
+                    }
+                    orphan_removed += 1;
+                    freed_bytes = freed_bytes.saturating_add(sz);
+                }
+            }
+        }
+
+        json!({
+            "dry_run": dry_run,
+            "removed": expired_removed + orphan_removed,
+            "expired_removed": expired_removed,
+            "orphan_removed": orphan_removed,
+            "freed_bytes": freed_bytes,
         })
     }
 
@@ -402,6 +591,63 @@ mod tests {
 
         let bad = gov.read_artifact(Some(&conn), "../etc/passwd", 0.0, 100.0);
         assert!(bad.unwrap_err().contains("E_INVALID_ARTIFACT_ID"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn cleanup_artifacts_supports_dry_run_and_protects_symlinks_and_young_orphans() {
+        let tmp = std::env::temp_dir().join(format!("omnigate-gov-clean-{}", Uuid::new_v4()));
+        fs::create_dir_all(&tmp).unwrap();
+        let conn = init_database(&DatabaseConfig {
+            db_path: None,
+            in_memory: true,
+        })
+        .unwrap();
+        let gov = OutputGovernor::new(tmp.clone());
+
+        // Expired DB artifact
+        let exp_id = Uuid::new_v4().to_string();
+        let exp_path = tmp.join(format!("{exp_id}.dat"));
+        fs::write(&exp_path, b"expired-data").unwrap();
+        conn.execute(
+            "INSERT INTO artifacts (id, tool_id, content_path, byte_size, char_size, mime_type, is_binary, expires_at)
+             VALUES (?1, 's::t', ?2, 12, 12, 'text/plain', 0, datetime('now', '-2 hours'))",
+            params![exp_id, exp_path.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+
+        // Young orphan file (must NOT be removed because mtime < 24h)
+        let young_id = Uuid::new_v4().to_string();
+        let young_path = tmp.join(format!("{young_id}.dat"));
+        fs::write(&young_path, b"in-flight").unwrap();
+
+        // Symlink inside artifacts dir (must be rejected)
+        #[cfg(unix)]
+        let sym_id = {
+            let sid = Uuid::new_v4().to_string();
+            let target = tmp.join("outside.txt");
+            fs::write(&target, b"secret").unwrap();
+            let _ = std::os::unix::fs::symlink(&target, tmp.join(format!("{sid}.dat")));
+            sid
+        };
+        #[cfg(unix)]
+        assert!(gov.validate_artifact_path(&sym_id).is_err());
+
+        // Dry run counts expired but does not delete
+        let dry = gov.cleanup_artifacts(&conn, true);
+        assert_eq!(dry["dry_run"], true);
+        assert_eq!(dry["expired_removed"], 1);
+        assert_eq!(dry["orphan_removed"], 0);
+        assert!(exp_path.exists());
+        assert!(young_path.exists());
+
+        // Actual cleanup removes expired, keeps young orphan
+        let real = gov.cleanup_artifacts(&conn, false);
+        assert_eq!(real["dry_run"], false);
+        assert_eq!(real["expired_removed"], 1);
+        assert!(!exp_path.exists());
+        assert!(young_path.exists());
 
         let _ = fs::remove_dir_all(&tmp);
     }

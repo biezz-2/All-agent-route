@@ -4,14 +4,14 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -19,6 +19,7 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Mutex, RwLock, Semaphore, oneshot};
 use tokio::task::JoinSet;
 use url::Url;
+use uuid::Uuid;
 
 use crate::config::{
     self, ServerYamlEntry, UpstreamServerConfig, UpstreamTransportConfig, entry_to_config,
@@ -26,10 +27,93 @@ use crate::config::{
     snapshot_servers_yaml, write_servers_doc,
 };
 use crate::gateway::{self, RegisterToolOptions};
-use crate::security::{ToolDefinition, ToolTier};
+use crate::security::{ToolDefinition, ToolTier, sanitize_error_string};
+use crate::uptime::{EventHub, ProbeSample};
 
 const MCP_CLIENT_PROTOCOL_VERSION: &str = "2025-03-26";
 const MAX_LIST_TOOLS_PAGES: usize = 200;
+const STDERR_RING_CAPACITY: usize = 10;
+
+fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ConnectorHealth {
+    pub last_error: Option<String>,
+    pub last_error_at: Option<i64>,
+    pub last_latency_ms: Option<u64>,
+    pub consecutive_failures: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncState {
+    Idle,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncResult {
+    pub id: String,
+    pub status: String,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncJob {
+    pub job_id: String,
+    pub state: SyncState,
+    pub total: usize,
+    pub completed: usize,
+    pub ok: usize,
+    pub failed: usize,
+    pub current: Vec<String>,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    pub results: Vec<SyncResult>,
+}
+
+impl Default for SyncJob {
+    fn default() -> Self {
+        Self {
+            job_id: String::new(),
+            state: SyncState::Idle,
+            total: 0,
+            completed: 0,
+            ok: 0,
+            failed: 0,
+            current: Vec::new(),
+            started_at: 0,
+            finished_at: None,
+            results: Vec::new(),
+        }
+    }
+}
+
+struct SyncDropGuard {
+    state: Arc<StdMutex<SyncJob>>,
+    finished: bool,
+}
+
+impl Drop for SyncDropGuard {
+    fn drop(&mut self) {
+        if !self.finished
+            && let Ok(mut job) = self.state.lock()
+            && job.state == SyncState::Running
+        {
+            job.state = SyncState::Failed;
+            job.current.clear();
+            job.finished_at = Some(now_epoch_ms());
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct UpstreamToolInfo {
@@ -134,12 +218,15 @@ fn format_call_tool_result(result: &Value) -> UpstreamCallResult {
 }
 
 type PendingRpcMap = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+type StderrRing = Arc<StdMutex<VecDeque<String>>>;
 
 struct StdioTransport {
     child: Mutex<Child>,
     stdin: Mutex<ChildStdin>,
     pending: PendingRpcMap,
+    stderr_ring: StderrRing,
     reader_abort: tokio::task::AbortHandle,
+    stderr_abort: Option<tokio::task::AbortHandle>,
     next_id: AtomicU64,
 }
 
@@ -154,7 +241,7 @@ impl StdioTransport {
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true);
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
@@ -173,16 +260,58 @@ impl StdioTransport {
             .stdout
             .take()
             .ok_or_else(|| "stdio child missing stdout".to_string())?;
+        let stderr = child.stderr.take();
+
+        let stderr_ring: StderrRing = Arc::new(StdMutex::new(VecDeque::with_capacity(
+            STDERR_RING_CAPACITY,
+        )));
+        let stderr_abort = stderr.map(|se| {
+            let ring_c = stderr_ring.clone();
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(se);
+                let mut line = String::new();
+                while let Ok(n) = reader.read_line(&mut line).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty()
+                        && let Ok(mut q) = ring_c.lock()
+                    {
+                        if q.len() >= STDERR_RING_CAPACITY {
+                            q.pop_front();
+                        }
+                        let clipped: String = trimmed.chars().take(300).collect();
+                        q.push_back(clipped);
+                    }
+                    line.clear();
+                }
+            })
+            .abort_handle()
+        });
 
         let pending: PendingRpcMap = Arc::new(StdMutex::new(HashMap::new()));
         let reader_pending = pending.clone();
+        let reader_stderr = stderr_ring.clone();
         let reader_handle = tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut buf = String::new();
             let exit_err = loop {
                 buf.clear();
                 match reader.read_line(&mut buf).await {
-                    Ok(0) => break "stdio upstream closed stdout unexpectedly".to_string(),
+                    Ok(0) => {
+                        let tail = reader_stderr
+                            .lock()
+                            .ok()
+                            .filter(|q| !q.is_empty())
+                            .map(|q| {
+                                let lines: Vec<&str> =
+                                    q.iter().rev().take(3).rev().map(String::as_str).collect();
+                                format!(" (stderr: {})", lines.join(" | "))
+                            })
+                            .unwrap_or_default();
+                        break format!("stdio upstream closed stdout unexpectedly{tail}");
+                    }
                     Ok(_) => {
                         let trimmed = buf.trim();
                         if trimmed.is_empty() {
@@ -221,9 +350,25 @@ impl StdioTransport {
             child: Mutex::new(child),
             stdin: Mutex::new(stdin),
             pending,
+            stderr_ring,
             reader_abort: reader_handle.abort_handle(),
+            stderr_abort,
             next_id: AtomicU64::new(1),
         })
+    }
+
+    fn stderr_tail(&self) -> Option<String> {
+        let q = self.stderr_ring.lock().ok()?;
+        if q.is_empty() {
+            return None;
+        }
+        let lines: Vec<&str> = q.iter().rev().take(3).rev().map(String::as_str).collect();
+        Some(lines.join(" | "))
+    }
+
+    async fn is_alive(&self) -> bool {
+        let mut child = self.child.lock().await;
+        matches!(child.try_wait(), Ok(None))
     }
 
     async fn send_notification(&self, method: &str, params: Value) -> Result<(), String> {
@@ -301,6 +446,9 @@ impl StdioTransport {
 
     async fn close(&self) {
         self.reader_abort.abort();
+        if let Some(ref sa) = self.stderr_abort {
+            sa.abort();
+        }
         if let Ok(mut map) = self.pending.lock() {
             for (_, tx) in map.drain() {
                 let _ = tx.send(Err("stdio upstream disconnected".to_string()));
@@ -475,12 +623,27 @@ impl ActiveTransport {
             Self::Http(t) => t.close().await,
         }
     }
+
+    fn stderr_tail(&self) -> Option<String> {
+        match self {
+            Self::Stdio(t) => t.stderr_tail(),
+            Self::Http(_) => None,
+        }
+    }
+
+    async fn is_alive_fallback(&self) -> bool {
+        match self {
+            Self::Stdio(t) => t.is_alive().await,
+            Self::Http(_) => true,
+        }
+    }
 }
 
 pub struct UpstreamConnector {
     pub config: UpstreamServerConfig,
     transport: RwLock<Option<Arc<ActiveTransport>>>,
     connect_lock: Mutex<()>,
+    health: StdMutex<ConnectorHealth>,
 }
 
 impl UpstreamConnector {
@@ -489,11 +652,40 @@ impl UpstreamConnector {
             config,
             transport: RwLock::new(None),
             connect_lock: Mutex::new(()),
+            health: StdMutex::new(ConnectorHealth::default()),
         }
     }
 
     pub async fn is_connected(&self) -> bool {
         self.transport.read().await.is_some()
+    }
+
+    pub fn health(&self) -> ConnectorHealth {
+        self.health
+            .lock()
+            .map(|h| h.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn record_success(&self, latency_ms: u64) {
+        if let Ok(mut h) = self.health.lock() {
+            h.last_error = None;
+            h.last_error_at = None;
+            h.last_latency_ms = Some(latency_ms);
+            h.consecutive_failures = 0;
+        }
+    }
+
+    pub fn record_error(&self, raw_error: &str, latency_ms: Option<u64>) {
+        let sanitized = sanitize_error_string(raw_error, 500);
+        if let Ok(mut h) = self.health.lock() {
+            h.last_error = Some(sanitized);
+            h.last_error_at = Some(now_epoch_ms());
+            if latency_ms.is_some() {
+                h.last_latency_ms = latency_ms;
+            }
+            h.consecutive_failures = h.consecutive_failures.saturating_add(1);
+        }
     }
 
     fn upsert_server_row(&self, db: &Arc<StdMutex<Connection>>, status: &str) {
@@ -532,6 +724,14 @@ impl UpstreamConnector {
     }
 
     pub async fn connect(&self, db: &Arc<StdMutex<Connection>>) -> Result<usize, String> {
+        self.connect_with_timeout(db, None).await
+    }
+
+    pub async fn connect_with_timeout(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        timeout_override: Option<Duration>,
+    ) -> Result<usize, String> {
         if self.transport.read().await.is_some() {
             return Ok(0);
         }
@@ -540,20 +740,30 @@ impl UpstreamConnector {
             return Ok(0);
         }
 
-        let timeout = Duration::from_millis(self.config.effective_timeout_ms());
-        let active = Arc::new(match &self.config.transport {
+        let started = Instant::now();
+        let timeout =
+            timeout_override.unwrap_or_else(|| Duration::from_millis(self.config.effective_timeout_ms()));
+        let active_res = match &self.config.transport {
             UpstreamTransportConfig::Stdio {
                 command,
                 args,
                 env,
                 cwd,
-            } => ActiveTransport::Stdio(
-                StdioTransport::spawn(command, args, env, cwd.as_deref()).await?,
-            ),
+            } => StdioTransport::spawn(command, args, env, cwd.as_deref())
+                .await
+                .map(ActiveTransport::Stdio),
             UpstreamTransportConfig::StreamableHttp { url, headers } => {
-                ActiveTransport::Http(HttpTransport::new(url.clone(), headers.clone(), timeout)?)
+                HttpTransport::new(url.clone(), headers.clone(), timeout).map(ActiveTransport::Http)
             }
-        });
+        };
+        let active = match active_res {
+            Ok(a) => Arc::new(a),
+            Err(err) => {
+                self.upsert_server_row(db, "DEGRADED");
+                self.record_error(&err, Some(started.elapsed().as_millis() as u64));
+                return Err(err);
+            }
+        };
 
         let init_params = json!({
             "protocolVersion": MCP_CLIENT_PROTOCOL_VERSION,
@@ -563,9 +773,15 @@ impl UpstreamConnector {
                 "version": env!("CARGO_PKG_VERSION")
             }
         });
-        if let Err(err) = active.request("initialize", init_params, timeout).await {
+        if let Err(mut err) = active.request("initialize", init_params, timeout).await {
+            if !err.contains("stderr:")
+                && let Some(tail) = active.stderr_tail()
+            {
+                err.push_str(&format!(" (stderr: {tail})"));
+            }
             active.close().await;
             self.upsert_server_row(db, "DEGRADED");
+            self.record_error(&err, Some(started.elapsed().as_millis() as u64));
             return Err(err);
         }
         active
@@ -578,11 +794,18 @@ impl UpstreamConnector {
             Ok(tools) => {
                 let count = self.register_fetched_tools(db, &tools);
                 *self.transport.write().await = Some(active);
+                self.record_success(started.elapsed().as_millis() as u64);
                 Ok(count)
             }
-            Err(err) => {
+            Err(mut err) => {
+                if !err.contains("stderr:")
+                    && let Some(tail) = active.stderr_tail()
+                {
+                    err.push_str(&format!(" (stderr: {tail})"));
+                }
                 active.close().await;
                 self.upsert_server_row(db, "DEGRADED");
+                self.record_error(&err, Some(started.elapsed().as_millis() as u64));
                 Err(err)
             }
         }
@@ -728,8 +951,12 @@ impl UpstreamConnector {
             "name": tool_name,
             "arguments": args
         });
+        let started = Instant::now();
         match active.request("tools/call", params.clone(), timeout).await {
-            Ok(res) => Ok(format_call_tool_result(&res)),
+            Ok(res) => {
+                self.record_success(started.elapsed().as_millis() as u64);
+                Ok(format_call_tool_result(&res))
+            }
             Err(err)
                 if err.contains("closed stdout")
                     || err.contains("returned HTTP 404")
@@ -744,16 +971,87 @@ impl UpstreamConnector {
                         self.config.id
                     )
                 })?;
-                let res = active.request("tools/call", params, timeout).await?;
-                Ok(format_call_tool_result(&res))
+                match active.request("tools/call", params, timeout).await {
+                    Ok(res) => {
+                        self.record_success(started.elapsed().as_millis() as u64);
+                        Ok(format_call_tool_result(&res))
+                    }
+                    Err(retry_err) => {
+                        self.record_error(&retry_err, Some(started.elapsed().as_millis() as u64));
+                        Err(retry_err)
+                    }
+                }
             }
-            Err(err) => Err(err),
+            Err(err) => {
+                if !err.starts_with("UPSTREAM_RPC_ERROR:") {
+                    self.record_error(&err, Some(started.elapsed().as_millis() as u64));
+                } else {
+                    self.record_success(started.elapsed().as_millis() as u64);
+                }
+                Err(err)
+            }
         }
     }
 
     pub async fn reconnect(&self, db: &Arc<StdMutex<Connection>>) -> Result<usize, String> {
+        self.reconnect_with_timeout(db, None).await
+    }
+
+    pub async fn reconnect_with_timeout(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        timeout_override: Option<Duration>,
+    ) -> Result<usize, String> {
         self.disconnect().await;
-        self.connect(db).await
+        self.connect_with_timeout(db, timeout_override).await
+    }
+
+    /// Pings an ALREADY-CONNECTED transport without opening a new connection for IDLE servers.
+    pub async fn ping_if_connected(&self, timeout: Duration) -> Option<Result<u64, String>> {
+        let active = self.transport.read().await.clone()?;
+        let started = Instant::now();
+        match active.request("ping", json!({}), timeout).await {
+            Ok(_) => {
+                let ms = started.elapsed().as_millis() as u64;
+                self.record_success(ms);
+                Some(Ok(ms))
+            }
+            Err(err) if err.starts_with("UPSTREAM_RPC_ERROR:") => {
+                // Server responded over JSON-RPC even if `ping` method is unsupported.
+                let ms = started.elapsed().as_millis() as u64;
+                if active.is_alive_fallback().await {
+                    self.record_success(ms);
+                    Some(Ok(ms))
+                } else {
+                    let msg = "stdio child exited".to_string();
+                    self.record_error(&msg, Some(ms));
+                    Some(Err(msg))
+                }
+            }
+            Err(err) => {
+                let ms = started.elapsed().as_millis() as u64;
+                self.record_error(&err, Some(ms));
+                Some(Err(err))
+            }
+        }
+    }
+
+    /// Explicit probe requested by admin (`Probe Now`): allowed to connect an IDLE server.
+    pub async fn probe_explicit(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        timeout: Duration,
+    ) -> Result<u64, String> {
+        if let Some(ping_res) = self.ping_if_connected(timeout).await {
+            if let Ok(ms) = ping_res {
+                return Ok(ms);
+            }
+            // Transport failed on ping -> attempt clean reconnect
+            self.disconnect().await;
+        }
+        let started = Instant::now();
+        self.connect_with_timeout(db, Some(timeout)).await?;
+        Ok(started.elapsed().as_millis() as u64)
     }
 
     pub async fn disconnect(&self) {
@@ -770,6 +1068,7 @@ pub struct UpstreamRegistry {
     connectors: Arc<RwLock<HashMap<String, Arc<UpstreamConnector>>>>,
     yaml_path: PathBuf,
     history_dir: PathBuf,
+    sync_job: Arc<StdMutex<SyncJob>>,
 }
 
 impl UpstreamRegistry {
@@ -778,6 +1077,7 @@ impl UpstreamRegistry {
             connectors: Arc::new(RwLock::new(HashMap::new())),
             yaml_path,
             history_dir,
+            sync_job: Arc::new(StdMutex::new(SyncJob::default())),
         }
     }
 
@@ -790,6 +1090,692 @@ impl UpstreamRegistry {
 
     pub async fn get(&self, server_id: &str) -> Option<Arc<UpstreamConnector>> {
         self.connectors.read().await.get(server_id).cloned()
+    }
+
+    pub async fn health_snapshot(&self) -> HashMap<String, (bool, ConnectorHealth)> {
+        let list: Vec<(String, Arc<UpstreamConnector>)> = self
+            .connectors
+            .read()
+            .await
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let mut out = HashMap::with_capacity(list.len());
+        for (id, conn) in list {
+            let connected = conn.is_connected().await;
+            let health = conn.health();
+            out.insert(id, (connected, health));
+        }
+        out
+    }
+
+    pub fn sync_status(&self) -> Value {
+        let job = self
+            .sync_job
+            .lock()
+            .map(|j| j.clone())
+            .unwrap_or_default();
+        serde_json::to_value(job).unwrap_or_else(|_| json!({ "state": "idle" }))
+    }
+
+    /// Starts an asynchronous background sync-all job (PRD §6.1).
+    /// Immediately returns `{ job_id, total, already_running }` (HTTP 202).
+    pub async fn start_sync_all(
+        &self,
+        db: Arc<StdMutex<Connection>>,
+        max_parallel: usize,
+        sync_timeout_ms: u64,
+        event_hub: Option<EventHub>,
+        actor_id: String,
+    ) -> Value {
+        let list: Vec<Arc<UpstreamConnector>> =
+            self.connectors.read().await.values().cloned().collect();
+        let total = list.len();
+
+        let job_id = {
+            let mut job = match self.sync_job.lock() {
+                Ok(j) => j,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if job.state == SyncState::Running {
+                return json!({
+                    "job_id": job.job_id,
+                    "total": job.total,
+                    "already_running": true,
+                });
+            }
+            let new_id = Uuid::new_v4().to_string();
+            *job = SyncJob {
+                job_id: new_id.clone(),
+                state: SyncState::Running,
+                total,
+                completed: 0,
+                ok: 0,
+                failed: 0,
+                current: Vec::new(),
+                started_at: now_epoch_ms(),
+                finished_at: None,
+                results: Vec::with_capacity(total),
+            };
+            new_id
+        };
+
+        // Single audit entry on job start
+        if let Ok(conn) = db.lock() {
+            let mut args = Map::new();
+            args.insert("action".into(), Value::String("sync_all_start".into()));
+            args.insert("job_id".into(), Value::String(job_id.clone()));
+            args.insert("total".into(), Value::from(total as u64));
+            let _ = gateway::log_audit(
+                &conn,
+                &actor_id,
+                None,
+                Some("omnigate::sync_all"),
+                "ADMIN",
+                &args,
+                "SUCCESS",
+                0.0,
+                None,
+                None,
+            );
+        }
+
+        let job_state = self.sync_job.clone();
+        let job_id_spawn = job_id.clone();
+        let timeout_dur = Duration::from_millis(sync_timeout_ms.clamp(1_000, 120_000));
+        let eff_parallel = max_parallel.clamp(1, 32);
+
+        tokio::spawn(async move {
+            let mut drop_guard = SyncDropGuard {
+                state: job_state.clone(),
+                finished: false,
+            };
+            let job_started = Instant::now();
+            let sem = Arc::new(Semaphore::new(eff_parallel));
+            let mut set = JoinSet::new();
+
+            for conn in list {
+                let db_c = db.clone();
+                let sem_c = sem.clone();
+                let js_c = job_state.clone();
+                let hub_c = event_hub.clone();
+                let jid_c = job_id_spawn.clone();
+                set.spawn(async move {
+                    let _permit = sem_c.acquire_owned().await.ok();
+                    let id = conn.config.id.clone();
+                    if let Ok(mut j) = js_c.lock()
+                        && !j.current.contains(&id)
+                    {
+                        j.current.push(id.clone());
+                    }
+
+                    let srv_started = Instant::now();
+                    let res = tokio::time::timeout(
+                        timeout_dur,
+                        conn.reconnect_with_timeout(&db_c, Some(timeout_dur)),
+                    )
+                    .await;
+                    let duration_ms = srv_started.elapsed().as_millis() as u64;
+
+                    let (status_str, ok, err_opt) = match res {
+                        Ok(Ok(_tools)) => ("ACTIVE".to_string(), true, None),
+                        Ok(Err(e)) => {
+                            let clean = sanitize_error_string(&e, 500);
+                            ("DEGRADED".to_string(), false, Some(clean))
+                        }
+                        Err(_) => {
+                            conn.disconnect().await;
+                            conn.upsert_server_row(&db_c, "DEGRADED");
+                            let msg = format!(
+                                "sync timeout after {}s",
+                                (timeout_dur.as_millis() as f64 / 1000.0).round() as u64
+                            );
+                            conn.record_error(&msg, Some(duration_ms));
+                            ("DEGRADED".to_string(), false, Some(msg))
+                        }
+                    };
+
+                    let (completed_now, total_now, ok_now, failed_now) = {
+                        let mut j = match js_c.lock() {
+                            Ok(g) => g,
+                            Err(p) => p.into_inner(),
+                        };
+                        j.current.retain(|x| x != &id);
+                        j.completed += 1;
+                        if ok {
+                            j.ok += 1;
+                        } else {
+                            j.failed += 1;
+                        }
+                        j.results.push(SyncResult {
+                            id: id.clone(),
+                            status: status_str.clone(),
+                            error: err_opt.clone(),
+                            duration_ms,
+                        });
+                        (j.completed, j.total, j.ok, j.failed)
+                    };
+
+                    if let Some(ref hub) = hub_c {
+                        hub.emit(
+                            "sync_progress",
+                            &json!({
+                                "job_id": jid_c,
+                                "completed": completed_now,
+                                "total": total_now,
+                                "ok": ok_now,
+                                "failed": failed_now,
+                                "server_id": id,
+                                "status": status_str,
+                                "error": err_opt,
+                                "duration_ms": duration_ms,
+                            }),
+                        );
+                        hub.emit(
+                            "server_status",
+                            &json!({
+                                "id": id,
+                                "status": status_str,
+                                "latency_ms": duration_ms,
+                                "error": err_opt,
+                            }),
+                        );
+                    }
+                });
+            }
+
+            while set.join_next().await.is_some() {}
+
+            let (ok_count, failed_count) = {
+                let mut j = match job_state.lock() {
+                    Ok(g) => g,
+                    Err(p) => p.into_inner(),
+                };
+                j.state = SyncState::Done;
+                j.current.clear();
+                j.finished_at = Some(now_epoch_ms());
+                (j.ok, j.failed)
+            };
+            drop_guard.finished = true;
+
+            if let Some(ref hub) = event_hub {
+                hub.emit(
+                    "sync_progress",
+                    &json!({
+                        "job_id": job_id_spawn,
+                        "state": "done",
+                        "completed": total,
+                        "total": total,
+                        "ok": ok_count,
+                        "failed": failed_count,
+                    }),
+                );
+            }
+
+            // Single audit entry on job finish
+            if let Ok(conn) = db.lock() {
+                let mut args = Map::new();
+                args.insert("action".into(), Value::String("sync_all_finish".into()));
+                args.insert("job_id".into(), Value::String(job_id_spawn));
+                args.insert("total".into(), Value::from(total as u64));
+                args.insert("ok".into(), Value::from(ok_count as u64));
+                args.insert("failed".into(), Value::from(failed_count as u64));
+                let _ = gateway::log_audit(
+                    &conn,
+                    &actor_id,
+                    None,
+                    Some("omnigate::sync_all"),
+                    "ADMIN",
+                    &args,
+                    "SUCCESS",
+                    job_started.elapsed().as_millis() as f64,
+                    None,
+                    None,
+                );
+            }
+        });
+
+        json!({
+            "job_id": job_id,
+            "total": total,
+            "already_running": false,
+        })
+    }
+
+    /// Adopts an unmanaged server from `~/.hermes/config.yaml` into `~/.omnigate/servers.yaml`,
+    /// preserving raw `${VAR}` placeholders so secrets are NEVER expanded into YAML (PRD §6.5).
+    pub async fn adopt_from_hermes(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        id: &str,
+        hermes_config_path: Option<&Path>,
+        actor_id: &str,
+    ) -> Result<Value, String> {
+        let id = gateway::assert_identifier_component(id.trim(), "server ID")?.to_string();
+        let Some(hpath) = hermes_config_path else {
+            return Err("E_HERMES_CONFIG_NOT_FOUND: Path ~/.hermes/config.yaml tidak tersedia.".into());
+        };
+        let raw = std::fs::read_to_string(hpath)
+            .map_err(|e| format!("E_HERMES_CONFIG_READ_FAILED: Gagal membaca config Hermes: {e}"))?;
+        let hermes_entries = config::parse_servers_yaml(&raw, "mcp_servers");
+
+        let found_raw = hermes_entries
+            .into_iter()
+            .find(|(k, entry)| {
+                k == &id || config::sanitize_server_id(entry.id.as_deref().unwrap_or(k)) == id
+            })
+            .map(|(_, entry)| entry);
+
+        let Some(mut raw_entry) = found_raw else {
+            return Err(format!(
+                "E_SERVER_NOT_IN_HERMES: Server '{id}' tidak ditemukan di ~/.hermes/config.yaml."
+            ));
+        };
+        raw_entry.id = Some(id.clone());
+        if raw_entry.enabled.is_none() {
+            raw_entry.enabled = Some(true);
+        }
+
+        let _ = snapshot_servers_yaml(&format!("adopt_{id}"), &self.yaml_path, &self.history_dir);
+        let mut doc = read_servers_doc(&self.yaml_path)?;
+        doc.insert(id.clone(), raw_entry.clone());
+        write_servers_doc(&doc, &self.yaml_path)?;
+
+        // Register connector using expanded in-memory env (never written to disk)
+        let env_map = load_expansion_env();
+        let expanded = expand_entry_env(&raw_entry, &env_map);
+        if let Some(cfg) = entry_to_config(&id, &expanded) {
+            let mut map = self.connectors.write().await;
+            map.entry(id.clone())
+                .or_insert_with(|| Arc::new(UpstreamConnector::new(cfg)));
+        }
+
+        if let Ok(conn) = db.lock() {
+            let mut args = Map::new();
+            args.insert("action".into(), Value::String("adopt".into()));
+            args.insert("server_id".into(), Value::String(id.clone()));
+            args.insert("source".into(), Value::String("hermes".into()));
+            let _ = gateway::log_audit(
+                &conn,
+                actor_id,
+                None,
+                Some(&format!("omnigate::adopt::{id}")),
+                "ADMIN",
+                &args,
+                "SUCCESS",
+                0.0,
+                None,
+                None,
+            );
+        }
+
+        Ok(json!({
+            "ok": true,
+            "id": id,
+            "source": "hermes",
+        }))
+    }
+
+    /// Permanently deletes an inactive unmanaged (or disabled) server row and its tools
+    /// (FK CASCADE) from SQLite (PRD §6.5). Rejects builtin or active/connected servers with
+    /// `E_PURGE_FORBIDDEN`.
+    pub async fn purge_from_db(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        id: &str,
+        actor_id: &str,
+    ) -> Result<Value, String> {
+        let id = gateway::assert_identifier_component(id.trim(), "server ID")?.to_string();
+        if crate::builtin::BuiltinExecutor::is_builtin_server(&id) {
+            return Err(format!(
+                "E_PURGE_FORBIDDEN: Server builtin '{id}' tidak boleh di-purge."
+            ));
+        }
+
+        if let Some(conn_arc) = self.get(&id).await
+            && conn_arc.is_connected().await
+        {
+            return Err(format!(
+                "E_PURGE_FORBIDDEN: Server '{id}' sedang terhubung. Nonaktifkan/putuskan dulu sebelum purge."
+            ));
+        }
+
+        let (status_opt, tool_count) = {
+            let conn = db
+                .lock()
+                .map_err(|_| "E_DB_LOCK: Gagal mengunci database.".to_string())?;
+            let status_opt: Option<String> = conn
+                .query_row(
+                    "SELECT status FROM servers WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| format!("query server failed: {e}"))?;
+            let tool_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tools WHERE server_id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            (status_opt, tool_count)
+        };
+
+        let Some(status) = status_opt else {
+            return Err(format!(
+                "E_SERVER_NOT_FOUND: Server '{id}' tidak ditemukan di database."
+            ));
+        };
+        if status.eq_ignore_ascii_case("ACTIVE") {
+            return Err(format!(
+                "E_PURGE_FORBIDDEN: Server '{id}' berstatus ACTIVE. Nonaktifkan dulu sebelum purge."
+            ));
+        }
+
+        // Remove from servers.yaml if present
+        if let Ok(mut doc) = read_servers_doc(&self.yaml_path)
+            && doc.remove(&id).is_some()
+        {
+            let _ = snapshot_servers_yaml(&format!("purge_{id}"), &self.yaml_path, &self.history_dir);
+            let _ = write_servers_doc(&doc, &self.yaml_path);
+        }
+
+        if let Some(old) = self.connectors.write().await.remove(&id) {
+            old.disconnect().await;
+        }
+
+        {
+            let conn = db
+                .lock()
+                .map_err(|_| "E_DB_LOCK: Gagal mengunci database.".to_string())?;
+            conn.execute("DELETE FROM servers WHERE id = ?1", params![id])
+                .map_err(|e| format!("delete server failed: {e}"))?;
+            let mut args = Map::new();
+            args.insert("action".into(), Value::String("purge_db".into()));
+            args.insert("server_id".into(), Value::String(id.clone()));
+            args.insert("removed_tools".into(), Value::from(tool_count));
+            let _ = gateway::log_audit(
+                &conn,
+                actor_id,
+                None,
+                Some(&format!("omnigate::purge::{id}")),
+                "ADMIN",
+                &args,
+                "SUCCESS",
+                0.0,
+                None,
+                None,
+            );
+        }
+
+        Ok(json!({
+            "ok": true,
+            "id": id,
+            "removed_tools": tool_count,
+        }))
+    }
+
+    /// Explicit `Probe Now` for a single server (allowed to connect IDLE servers).
+    pub async fn probe_one(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        server_id: &str,
+        timeout_ms: u64,
+    ) -> Result<ProbeSample, String> {
+        if crate::builtin::BuiltinExecutor::is_builtin_server(server_id) {
+            return Ok(ProbeSample {
+                target_id: server_id.to_string(),
+                target_name: server_id.to_string(),
+                status: "UP",
+                latency_ms: Some(0),
+                error: None,
+            });
+        }
+        let Some(connector) = self.get(server_id).await else {
+            return Err(format!(
+                "E_UPSTREAM_UNKNOWN_SERVER: Tidak ada connector untuk server '{server_id}'."
+            ));
+        };
+        let dur = Duration::from_millis(timeout_ms.clamp(1_000, 120_000));
+        match tokio::time::timeout(dur, connector.probe_explicit(db, dur)).await {
+            Ok(Ok(ms)) => Ok(ProbeSample {
+                target_id: connector.config.id.clone(),
+                target_name: connector.config.display_name.clone(),
+                status: "UP",
+                latency_ms: Some(ms as i64),
+                error: None,
+            }),
+            Ok(Err(err)) => {
+                let clean = sanitize_error_string(&err, 500);
+                let status = if connector.health().consecutive_failures >= 3 {
+                    "DOWN"
+                } else {
+                    "DEGRADED"
+                };
+                Ok(ProbeSample {
+                    target_id: connector.config.id.clone(),
+                    target_name: connector.config.display_name.clone(),
+                    status,
+                    latency_ms: connector.health().last_latency_ms.map(|v| v as i64),
+                    error: Some(clean),
+                })
+            }
+            Err(_) => {
+                connector.disconnect().await;
+                connector.upsert_server_row(db, "DEGRADED");
+                let msg = format!("probe timeout after {}s", dur.as_secs());
+                connector.record_error(&msg, Some(dur.as_millis() as u64));
+                let status = if connector.health().consecutive_failures >= 3 {
+                    "DOWN"
+                } else {
+                    "DEGRADED"
+                };
+                Ok(ProbeSample {
+                    target_id: connector.config.id.clone(),
+                    target_name: connector.config.display_name.clone(),
+                    status,
+                    latency_ms: Some(dur.as_millis() as i64),
+                    error: Some(msg),
+                })
+            }
+        }
+    }
+
+    /// Non-invasive background probe cycle (PRD §7.1):
+    /// - NEVER spawns child processes or opens connections for IDLE servers.
+    /// - Pings already-connected upstreams.
+    /// - Retries DEGRADED upstreams with exponential backoff (30s -> 60s -> 120s -> 240s -> 300s max).
+    pub async fn probe_cycle(
+        &self,
+        db: &Arc<StdMutex<Connection>>,
+        timeout_ms: u64,
+        backoff_map: &StdMutex<HashMap<String, (u32, i64)>>,
+    ) -> Vec<ProbeSample> {
+        let now_ms = now_epoch_ms();
+        let dur = Duration::from_millis(timeout_ms.clamp(1_000, 60_000));
+
+        // Read DB statuses in a single quick lock
+        let db_statuses: HashMap<String, String> = db
+            .lock()
+            .ok()
+            .and_then(|conn| {
+                let mut stmt = conn.prepare("SELECT id, status FROM servers").ok()?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                    .ok()?;
+                Some(rows.flatten().collect())
+            })
+            .unwrap_or_default();
+
+        let list: Vec<Arc<UpstreamConnector>> =
+            self.connectors.read().await.values().cloned().collect();
+        let mut samples = Vec::with_capacity(list.len() + 2);
+
+        // Builtin servers are in-process and always UP
+        for bid in ["server-ops", "local-skills"] {
+            samples.push(ProbeSample {
+                target_id: bid.to_string(),
+                target_name: bid.to_string(),
+                status: "UP",
+                latency_ms: Some(0),
+                error: None,
+            });
+        }
+
+        let sem = Arc::new(Semaphore::new(6));
+        let mut set = JoinSet::new();
+        for conn in list {
+            let id = conn.config.id.clone();
+            let display_name = conn.config.display_name.clone();
+            let db_st = db_statuses.get(&id).cloned().unwrap_or_default();
+            let connected = conn.is_connected().await;
+
+            if connected {
+                let sem_c = sem.clone();
+                let db_c = db.clone();
+                set.spawn(async move {
+                    let _permit = sem_c.acquire_owned().await.ok();
+                    match conn.ping_if_connected(dur).await {
+                        Some(Ok(ms)) => ProbeSample {
+                            target_id: id,
+                            target_name: display_name,
+                            status: "UP",
+                            latency_ms: Some(ms as i64),
+                            error: None,
+                        },
+                        Some(Err(err)) => {
+                            conn.upsert_server_row(&db_c, "DEGRADED");
+                            let st = if conn.health().consecutive_failures >= 3 {
+                                "DOWN"
+                            } else {
+                                "DEGRADED"
+                            };
+                            ProbeSample {
+                                target_id: id,
+                                target_name: display_name,
+                                status: st,
+                                latency_ms: conn.health().last_latency_ms.map(|v| v as i64),
+                                error: Some(sanitize_error_string(&err, 500)),
+                            }
+                        }
+                        None => ProbeSample {
+                            target_id: id,
+                            target_name: display_name,
+                            status: "IDLE",
+                            latency_ms: None,
+                            error: None,
+                        },
+                    }
+                });
+            } else if db_st.eq_ignore_ascii_case("DEGRADED") || db_st.eq_ignore_ascii_case("DOWN") {
+                let should_retry = {
+                    let mut bm = match backoff_map.lock() {
+                        Ok(g) => g,
+                        Err(p) => p.into_inner(),
+                    };
+                    let entry = bm.entry(id.clone()).or_insert((0, 0));
+                    if now_ms >= entry.1 {
+                        let shift = entry.0.min(4);
+                        let wait_sec = (30i64 * (1i64 << shift)).min(300);
+                        entry.0 = entry.0.saturating_add(1);
+                        entry.1 = now_ms + wait_sec * 1000;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_retry {
+                    let sem_c = sem.clone();
+                    let db_c = db.clone();
+                    set.spawn(async move {
+                        let _permit = sem_c.acquire_owned().await.ok();
+                        let started = Instant::now();
+                        match tokio::time::timeout(
+                            dur,
+                            conn.connect_with_timeout(&db_c, Some(dur)),
+                        )
+                        .await
+                        {
+                            Ok(Ok(_)) => ProbeSample {
+                                target_id: id,
+                                target_name: display_name,
+                                status: "UP",
+                                latency_ms: Some(started.elapsed().as_millis() as i64),
+                                error: None,
+                            },
+                            Ok(Err(err)) => {
+                                let st = if conn.health().consecutive_failures >= 3 {
+                                    "DOWN"
+                                } else {
+                                    "DEGRADED"
+                                };
+                                ProbeSample {
+                                    target_id: id,
+                                    target_name: display_name,
+                                    status: st,
+                                    latency_ms: Some(started.elapsed().as_millis() as i64),
+                                    error: Some(sanitize_error_string(&err, 500)),
+                                }
+                            }
+                            Err(_) => {
+                                conn.disconnect().await;
+                                let msg = format!("probe reconnect timeout after {}s", dur.as_secs());
+                                conn.record_error(&msg, Some(dur.as_millis() as u64));
+                                let st = if conn.health().consecutive_failures >= 3 {
+                                    "DOWN"
+                                } else {
+                                    "DEGRADED"
+                                };
+                                ProbeSample {
+                                    target_id: id,
+                                    target_name: display_name,
+                                    status: st,
+                                    latency_ms: Some(dur.as_millis() as i64),
+                                    error: Some(msg),
+                                }
+                            }
+                        }
+                    });
+                } else {
+                    let h = conn.health();
+                    let st = if h.consecutive_failures >= 3 || db_st.eq_ignore_ascii_case("DOWN") {
+                        "DOWN"
+                    } else {
+                        "DEGRADED"
+                    };
+                    samples.push(ProbeSample {
+                        target_id: id,
+                        target_name: display_name,
+                        status: st,
+                        latency_ms: h.last_latency_ms.map(|v| v as i64),
+                        error: h.last_error,
+                    });
+                }
+            } else {
+                // Lazy IDLE server: never spawn a process!
+                samples.push(ProbeSample {
+                    target_id: id,
+                    target_name: display_name,
+                    status: "IDLE",
+                    latency_ms: None,
+                    error: None,
+                });
+            }
+        }
+
+        while let Some(res) = set.join_next().await {
+            if let Ok(sample) = res {
+                if sample.status == "UP"
+                    && let Ok(mut bm) = backoff_map.lock()
+                {
+                    bm.remove(&sample.target_id);
+                }
+                samples.push(sample);
+            }
+        }
+
+        samples
     }
 
     pub async fn disconnect_all(&self) {
@@ -1356,5 +2342,174 @@ for line in sys.stdin:
         // Both ran concurrently (~200ms total), not serially.
         assert!(elapsed < Duration::from_millis(1500));
         t.close().await;
+    }
+
+    #[test]
+    fn connector_health_sanitizes_secrets_and_resets_on_success() {
+        let cfg = UpstreamServerConfig {
+            id: "demo".into(),
+            display_name: "Demo".into(),
+            default_tier: ToolTier::Read,
+            auto_approve: true,
+            request_timeout_ms: Some(5000),
+            transport: UpstreamTransportConfig::StreamableHttp {
+                url: "http://127.0.0.1:1/mcp".into(),
+                headers: BTreeMap::new(),
+            },
+        };
+        let conn = UpstreamConnector::new(cfg);
+        conn.record_error(
+            "failed Authorization: Bearer ogn_super_secret_token12345 at https://user:pass@host/mcp?token=abc123",
+            Some(42),
+        );
+        let h = conn.health();
+        assert_eq!(h.consecutive_failures, 1);
+        assert_eq!(h.last_latency_ms, Some(42));
+        let err = h.last_error.unwrap();
+        assert!(!err.contains("ogn_super_secret"));
+        assert!(!err.contains("user:pass"));
+        assert!(!err.contains("abc123"));
+
+        conn.record_success(15);
+        let h2 = conn.health();
+        assert_eq!(h2.consecutive_failures, 0);
+        assert_eq!(h2.last_latency_ms, Some(15));
+        assert!(h2.last_error.is_none());
+    }
+
+    #[test]
+    fn sync_drop_guard_releases_running_state_on_panic_or_drop() {
+        let state = Arc::new(StdMutex::new(SyncJob {
+            job_id: "j1".into(),
+            state: SyncState::Running,
+            total: 3,
+            current: vec!["s1".into()],
+            ..Default::default()
+        }));
+        {
+            let _guard = SyncDropGuard {
+                state: state.clone(),
+                finished: false,
+            };
+        }
+        let after = state.lock().unwrap();
+        assert_eq!(after.state, SyncState::Failed);
+        assert!(after.current.is_empty());
+        assert!(after.finished_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn async_sync_all_deduplicates_and_enforces_per_server_timeout() {
+        let tmp = std::env::temp_dir().join(format!("omnigate-sync-test-{}", Uuid::new_v4()));
+        let yaml = tmp.join("servers.yaml");
+        let hist = tmp.join("history");
+        let conn = init_database(&DatabaseConfig {
+            db_path: None,
+            in_memory: true,
+        })
+        .unwrap();
+        let db = Arc::new(StdMutex::new(conn));
+        let reg = UpstreamRegistry::new(yaml, hist);
+
+        // Register a hanging stdio upstream that never answers initialize
+        reg.register_configs(vec![UpstreamServerConfig {
+            id: "hang-srv".into(),
+            display_name: "Hanging Server".into(),
+            default_tier: ToolTier::Read,
+            auto_approve: true,
+            request_timeout_ms: Some(60_000),
+            transport: UpstreamTransportConfig::Stdio {
+                command: "python3".into(),
+                args: vec!["-u".into(), "-c".into(), "import time; time.sleep(30)".into()],
+                env: BTreeMap::new(),
+                cwd: None,
+            },
+        }])
+        .await;
+
+        let t0 = Instant::now();
+        let first = reg
+            .start_sync_all(db.clone(), 4, 1_000, None, "system".into())
+            .await;
+        assert!(t0.elapsed() < Duration::from_secs(1));
+        assert_eq!(first["already_running"], false);
+        assert_eq!(first["total"], 1);
+
+        // Second immediate call deduplicates
+        let second = reg
+            .start_sync_all(db.clone(), 4, 1_000, None, "system".into())
+            .await;
+        assert_eq!(second["already_running"], true);
+        assert_eq!(second["job_id"], first["job_id"]);
+
+        // Wait for 1s sync timeout to complete
+        for _ in 0..40 {
+            let st = reg.sync_status();
+            if st["state"] == "done" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let final_st = reg.sync_status();
+        assert_eq!(final_st["state"], "done");
+        assert_eq!(final_st["failed"], 1);
+        let err = final_st["results"][0]["error"].as_str().unwrap_or("");
+        assert!(err.contains("timeout"), "expected timeout error, got: {err}");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn adopt_preserves_env_placeholders_and_purge_rejects_builtin_and_active() {
+        let tmp = std::env::temp_dir().join(format!("omnigate-adopt-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let yaml = tmp.join("servers.yaml");
+        let hist = tmp.join("history");
+        let hermes_cfg = tmp.join("hermes.yaml");
+        std::fs::write(
+            &hermes_cfg,
+            "mcp_servers:\n  ext-demo:\n    url: http://127.0.0.1:9999/mcp\n    headers:\n      Authorization: \"Bearer ${MY_SECRET_TOKEN}\"\n",
+        )
+        .unwrap();
+
+        let conn = init_database(&DatabaseConfig {
+            db_path: None,
+            in_memory: true,
+        })
+        .unwrap();
+        crate::db::seed_builtin_servers(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO servers (id, display_name, transport, status) VALUES ('orphan-old', 'Old', 'stdio', 'DISABLED')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO servers (id, display_name, transport, status) VALUES ('active-srv', 'Active', 'stdio', 'ACTIVE')",
+            [],
+        )
+        .unwrap();
+        let db = Arc::new(StdMutex::new(conn));
+        let reg = UpstreamRegistry::new(yaml.clone(), hist);
+
+        // Adopt preserves ${MY_SECRET_TOKEN} literally in servers.yaml
+        let res = reg
+            .adopt_from_hermes(&db, "ext-demo", Some(&hermes_cfg), "system")
+            .await
+            .unwrap();
+        assert_eq!(res["ok"], true);
+        let written = std::fs::read_to_string(&yaml).unwrap();
+        assert!(written.contains("${MY_SECRET_TOKEN}"));
+
+        // Purge rejects builtin and ACTIVE
+        let err_builtin = reg.purge_from_db(&db, "server-ops", "system").await.unwrap_err();
+        assert!(err_builtin.contains("E_PURGE_FORBIDDEN"));
+        let err_active = reg.purge_from_db(&db, "active-srv", "system").await.unwrap_err();
+        assert!(err_active.contains("E_PURGE_FORBIDDEN"));
+
+        // Purge succeeds on DISABLED orphan
+        let purged = reg.purge_from_db(&db, "orphan-old", "system").await.unwrap();
+        assert_eq!(purged["ok"], true);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

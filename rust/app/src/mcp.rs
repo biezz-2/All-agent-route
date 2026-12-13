@@ -658,32 +658,35 @@ pub async fn dispatch_meta_tool(
                 }
 
                 if let Some(appr_id) = approval_id {
-                    let args_hash = gateway::hash_tool_args(&tool_args);
-                    if !gateway::consume_tier2_approval(
+                    // H2: Validate grant, tier, and server status BEFORE consuming approval so failures never burn a human approval.
+                    match gateway::validate_tool_execution(
                         &conn,
-                        appr_id,
+                        ToolTier::Destructive,
+                        server_id,
+                        tool_name,
+                        &tool_args,
                         ctx.client_id,
-                        &desc.id,
-                        &args_hash,
+                        ctx.session_id,
                     ) {
-                        Err(tool_text_result(
-                            format!(
-                                "[E_APPROVAL_INVALID] approval_id '{appr_id}' is unknown, expired, rejected, already consumed, or does not match this client/tool/arguments. Call invoke_destructive without approval_id to request a new approval."
-                            ),
-                            true,
-                        ))
-                    } else {
-                        match gateway::validate_tool_execution(
-                            &conn,
-                            ToolTier::Destructive,
-                            server_id,
-                            tool_name,
-                            &tool_args,
-                            ctx.client_id,
-                            ctx.session_id,
-                        ) {
-                            Ok((tid, srv, tname, _)) => Ok((tid, srv, tname)),
-                            Err(err) => Err(tool_text_result(err, true)),
+                        Err(err) => Err(tool_text_result(err, true)),
+                        Ok((tid, srv, tname, _)) => {
+                            let args_hash = gateway::hash_tool_args(&tool_args);
+                            if !gateway::consume_tier2_approval(
+                                &conn,
+                                appr_id,
+                                ctx.client_id,
+                                &desc.id,
+                                &args_hash,
+                            ) {
+                                Err(tool_text_result(
+                                    format!(
+                                        "[E_APPROVAL_INVALID] approval_id '{appr_id}' is unknown, expired, rejected, already consumed, or does not match this client/tool/arguments. Call invoke_destructive without approval_id to request a new approval."
+                                    ),
+                                    true,
+                                ))
+                            } else {
+                                Ok((tid, srv, tname))
+                            }
                         }
                     }
                 } else {

@@ -3,6 +3,31 @@
 All notable changes to **OmniGate (`All-Agent-Route`)** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- **Async Sync All & Upstream Error Diagnostics (Fase 1):**
+  - `POST /dashboard/api/servers-managed/sync-all` returns `202 Accepted` immediately with background job deduplication (`already_running`), per-server `sync_timeout_ms` (default 15s), Drop-guard panic protection, and `GET /dashboard/api/servers-managed/sync-status` progress polling.
+  - `ConnectorHealth` (`last_error`, `last_error_at`, `last_latency_ms`, `consecutive_failures`) sanitized against credential/token leaks (`security::sanitize_error_string`) plus stdio `stderr` ring buffer (H13).
+  - Unmanaged server lifecycle: `POST /dashboard/api/servers-managed/{id}/adopt` (copies raw `${VAR}` config from `~/.hermes/config.yaml` without secret expansion) and `DELETE /dashboard/api/servers-managed/{id}?purge_db=true` (blocks builtin/active servers with `409`).
+- **Realtime Monitoring, Uptime History & Incident Tracking (Fase 2):**
+  - SQLite schema v10 (`uptime_samples`, `uptime_incidents` with partial unique index for one open incident per target) and runtime config fields (`health_probe_interval_sec`, `sync_timeout_ms`, `uptime_retention_days`).
+  - Non-invasive background health prober (never spawns child processes for lazy `IDLE` servers; exponential backoff up to 5 min for `DEGRADED` servers; detects gateway downtime gaps on startup and marks graceful shutdowns; batched 7-day retention pruning).
+  - Dashboard internal SSE channel (`GET /dashboard/api/events` with 2s in-memory zero-DB-write `heartbeat`, `server_status`, `sync_progress`, `audit_event`, `approval_pending`, `resync`) plus `GET /dashboard/api/heartbeat` polling fallback, offline/recovery alert banner, and **Uptime & Monitor** view (24h/7d segmented timeline, Live Health Matrix with `Probe Now`, and Incident History).
+- **Management Completeness (Fase 3):**
+  - Server-side **Schema Diff Viewer** (`+`/`~`/`-` + tier mismatch warning) and scoped **Bulk Tool Review** (`POST /dashboard/api/tools/bulk`, max 200 ids, per-server or explicit selection with diff acknowledgement).
+  - **Artifacts Manager** (`GET/DELETE /dashboard/api/artifacts`, chunked raw escaped preview, `POST /dashboard/api/artifacts/cleanup` with `dry_run` preview and 24h orphan/symlink protection).
+  - **Local Skills Manager** (`GET /dashboard/api/skills`, raw escaped `SKILL.md` preview with canonicalized root confinement, live `POST /dashboard/api/skills/rescan` disabling vanished skills).
+  - **Audit Live Tail** (SSE) and formula-injection-safe **CSV / NDJSON Export** (`GET /dashboard/api/audit/export`).
+  - **Quick Connect**, in-process **MCP Self-Test** (`POST /dashboard/api/system/selftest`), native read-only WAL `VACUUM INTO` **Host DB Backup** (`POST /dashboard/api/system/backup`), and masked `servers.yaml` export (`GET /dashboard/api/system/servers-export`).
+- **End-to-End HTTP Integration Tests (`rust/app/tests/integration_http.rs`):** Automated isolated-DB tests for login, async sync-all with hanging upstream, last-admin lockout, SSE heartbeat, self-test, native backup, and restart gap incident detection.
+
+### Security & Hardening
+- **Anti-Self-Lockout (PRD §6.3):** `PATCH` and `DELETE /dashboard/api/tokens/{id}` reject self-demote (`409 E_SELF_DEMOTE`) and demoting/deleting the last static `ADMIN` token (`409 E_LAST_ADMIN`) atomically inside a DB savepoint.
+- **H8 (Atomic Settings Patch):** `GatewayRuntimeConfig::apply_patch` validates all fields before persisting atomically inside a SQLite savepoint.
+- **H2 (Tier-2 Approval Consumption Order):** `invoke_destructive` validates grants and server availability before consuming one-time Tier-2 approvals.
+- **K9 (Human-in-the-Loop `file_delete`):** Upgraded `server-ops::file_delete` to Tier 2 (`Destructive`) requiring Tier-2 approval.
+
 ## [1.0.0] - 2026-12-02
 
 ### Major Architectural Milestone — Pure Rust Standalone Rewrite

@@ -350,6 +350,91 @@ pub fn mask_sensitive_args(args: &Map<String, Value>) -> Map<String, Value> {
     mask_object(args, 0)
 }
 
+/// Sanitizes arbitrary error text (e.g., upstream failures or stderr lines) by
+/// redacting embedded secrets/tokens/URL credentials and truncating to `max_chars`.
+pub fn sanitize_error_string(raw: &str, max_chars: usize) -> String {
+    let mut cleaned_tokens = Vec::new();
+    for tok in raw.split_whitespace() {
+        if contains_sensitive_value(tok) {
+            cleaned_tokens.push("***REDACTED***".to_string());
+        } else if let Some(scheme_idx) = tok.find("://") {
+            let mut url_tok = tok.to_string();
+            let after_scheme = &url_tok[scheme_idx + 3..];
+            let authority_end = after_scheme
+                .find(['/', '?', '#'])
+                .unwrap_or(after_scheme.len());
+            if let Some(at_idx) = after_scheme[..authority_end].find('@') {
+                let prefix = &url_tok[..scheme_idx + 3];
+                let host_rest = &after_scheme[at_idx + 1..];
+                url_tok = format!("{prefix}***@{host_rest}");
+            }
+            if let Some((base, query)) = url_tok.split_once('?') {
+                let masked_q: Vec<String> = query
+                    .split('&')
+                    .map(|pair| {
+                        if let Some((k, v)) = pair.split_once('=') {
+                            if is_sensitive_key(k) || contains_sensitive_value(v) {
+                                format!("{k}=***REDACTED***")
+                            } else {
+                                pair.to_string()
+                            }
+                        } else {
+                            pair.to_string()
+                        }
+                    })
+                    .collect();
+                url_tok = format!("{base}?{}", masked_q.join("&"));
+            }
+            cleaned_tokens.push(url_tok);
+        } else if let Some((k, v)) = tok.split_once('=')
+            && (is_sensitive_key(k) || contains_sensitive_value(v))
+        {
+            cleaned_tokens.push(format!("{k}=***REDACTED***"));
+        } else {
+            cleaned_tokens.push(tok.to_string());
+        }
+    }
+    let joined = cleaned_tokens.join(" ");
+    let final_str = if contains_sensitive_value(&joined) {
+        // Catch multi-token patterns like "Bearer <token>"
+        let mut out = Vec::new();
+        let words: Vec<&str> = joined.split_whitespace().collect();
+        let mut i = 0;
+        while i < words.len() {
+            if words[i].eq_ignore_ascii_case("bearer") && i + 1 < words.len() {
+                out.push("Bearer");
+                out.push("***REDACTED***");
+                i += 2;
+            } else {
+                out.push(words[i]);
+                i += 1;
+            }
+        }
+        out.join(" ")
+    } else {
+        joined
+    };
+    let count = final_str.chars().count();
+    if count > max_chars && max_chars > 3 {
+        let trunc: String = final_str.chars().take(max_chars - 3).collect();
+        format!("{trunc}...")
+    } else {
+        final_str
+    }
+}
+
+pub fn mask_yaml_secret_value(key: &str, value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.contains("${") && trimmed.contains('}') {
+        return value.to_string();
+    }
+    if is_sensitive_key(key) || contains_sensitive_value(value) {
+        "***REDACTED***".to_string()
+    } else {
+        value.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -21,6 +21,10 @@
   --danger-bg:#B33100;
   --danger-ink:#FF5A14;
   --danger-soft:#FF8A5B;
+  --idle-bg:#8F8C82;
+  --diff-add:#D5F2DC;
+  --diff-mod:#F9DFB4;
+  --diff-del:#F6D5C9;
 }
 *{margin:0;padding:0;box-sizing:border-box;border-radius:0}
 html{background:var(--ink);color:var(--bone);font-family:'Inter Tight',system-ui,sans-serif;line-height:1.4}
@@ -43,8 +47,46 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed;opacity:.55}
 .brand-url{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted-dark);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .status-pill{border:1.5px solid var(--rule-dark);background:var(--ghost);padding:8px 12px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);min-height:44px;display:inline-flex;align-items:center;gap:6px}
-.status-dot{width:8px;height:8px;background:var(--ok);display:inline-block}
+.status-dot{width:8px;height:8px;background:var(--ok);display:inline-block;flex-shrink:0}
 .status-dot.warn{background:var(--warn)}
+.status-dot.danger{background:var(--danger-ink)}
+.status-dot.idle{background:var(--idle-bg)}
+
+/* Offline alert & Sync progress banners */
+.offline-banner{display:none;background:var(--danger-bg);color:var(--bone);border-bottom:2px solid var(--bone);padding:12px 24px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.offline-banner.show{display:flex}
+.offline-banner.recovered{background:var(--ok);color:var(--ink);border-bottom-color:var(--ink)}
+.sync-banner{display:none;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);padding:14px 18px;flex-direction:column;gap:8px}
+.sync-banner.show{display:flex}
+.sync-progress-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700}
+
+/* Uptime timeline segments (color + pattern + keyboard focusable) */
+.timeline-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(6px,1fr));gap:2px;padding:10px 0}
+.tl-seg{height:34px;min-width:4px;border:1px solid var(--ink);padding:0;background:var(--paper);position:relative}
+.tl-seg.st-UP{background:var(--ok)}
+.tl-seg.st-DEGRADED{background:repeating-linear-gradient(45deg,var(--warn),var(--warn) 4px,#111111 4px,#111111 5.5px)}
+.tl-seg.st-DOWN{background:repeating-linear-gradient(-45deg,var(--danger-bg),var(--danger-bg) 4px,var(--bone) 4px,var(--bone) 6px)}
+.tl-seg.st-IDLE{background:var(--idle-bg)}
+.tl-seg.st-NO_DATA{background:var(--bone);border-style:dashed}
+.tl-seg:focus-visible,.tl-seg.active-seg{outline:3px solid var(--ink);outline-offset:1px;z-index:2;transform:scaleY(1.12)}
+.tl-readout{background:var(--ink);color:var(--bone);padding:10px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tl-legend{display:flex;gap:14px;flex-wrap:wrap;font-family:'JetBrains Mono',monospace;font-size:11px;margin-top:6px}
+.tl-swatch{display:inline-block;width:14px;height:14px;border:1px solid var(--ink);vertical-align:middle;margin-right:4px}
+
+/* Schema diff viewer */
+.diff-list{display:flex;flex-direction:column;gap:8px}
+.diff-item{border:1.5px solid var(--ink);padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--ink)}
+.diff-item.op-add{background:var(--diff-add)}
+.diff-item.op-mod{background:var(--diff-mod)}
+.diff-item.op-del{background:var(--diff-del)}
+.warn-box{background:var(--warn);color:var(--ink);border:1.5px solid var(--ink);padding:12px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700}
+.err-clip{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+.err-link{background:none;border:none;color:var(--danger-bg);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-align:left;text-decoration:underline;padding:4px 0;min-height:36px}
+.live-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;border:1.5px solid var(--rule-dark);background:var(--ghost);padding:12px 14px;font-family:'JetBrains Mono',monospace;font-size:11px}
+.live-kv .k{color:var(--muted-dark);text-transform:uppercase;font-size:10px;letter-spacing:.08em}
+.live-kv .v{color:var(--bone);font-size:15px;font-weight:700;margin-top:2px}
+.bulk-bar{display:none;padding:10px 18px;background:var(--accent);color:var(--ink);border-bottom:1.5px solid var(--ink);align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700}
+.bulk-bar.show{display:flex}
 
 /* Buttons */
 .btn{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;min-height:44px;background:transparent;color:var(--bone);border:1.5px solid var(--bone);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;transition:background .12s,color .12s,transform .08s}
@@ -198,12 +240,18 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
     </div>
   </div>
   <div class="top-actions">
+    <div class="status-pill" id="sse-pill" aria-live="polite"><span class="status-dot idle" aria-hidden="true"></span><span>CONNECTING</span></div>
     <div class="status-pill" id="head-status"><span class="status-dot" aria-hidden="true"></span><span>Loading</span></div>
     <div class="status-pill" id="head-ver">v-</div>
     <button class="btn sm" id="btn-refresh" type="button">Refresh</button>
     <form method="post" action="/logout" style="margin:0"><button class="btn sm" type="submit">Logout</button></form>
   </div>
 </header>
+
+<div id="offline-banner" class="offline-banner" role="alert">
+  <span id="offline-msg">BACKEND OFFLINE</span>
+  <button type="button" class="btn sm" id="offline-retry">Retry Now</button>
+</div>
 
 <div class="shell">
   <nav id="nav-rail" class="nav-rail collapsed" aria-label="Control Plane Navigation">
@@ -212,6 +260,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         <div class="nav-group-label">Operations</div>
         <ul class="nav-list">
           <li><button type="button" class="nav-btn" data-view="overview" aria-current="page"><span>Overview</span><span class="nav-count" id="nc-overview">-</span></button></li>
+          <li><button type="button" class="nav-btn" data-view="uptime"><span>Uptime &amp; Monitor</span><span class="nav-count" id="nc-uptime">0</span></button></li>
           <li><button type="button" class="nav-btn" data-view="sessions"><span>Live Sessions</span><span class="nav-count" id="nc-sessions">0</span></button></li>
         </ul>
       </div>
@@ -220,6 +269,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         <ul class="nav-list">
           <li><button type="button" class="nav-btn" data-view="servers"><span>Upstream Servers</span><span class="nav-count" id="nc-servers">0</span></button></li>
           <li><button type="button" class="nav-btn" data-view="tools"><span>Tools &amp; Playground</span><span class="nav-count" id="nc-tools">0</span></button></li>
+          <li><button type="button" class="nav-btn" data-view="storage"><span>Artifacts &amp; Skills</span><span class="nav-count" id="nc-storage">-</span></button></li>
         </ul>
       </div>
       <div>
@@ -242,6 +292,15 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
     <div id="toast-bar" class="toast-bar" role="status" aria-live="polite">
       <span id="toast-msg"></span>
       <button type="button" class="btn sm light" id="toast-close" aria-label="Dismiss notification">Close</button>
+    </div>
+
+    <div id="sync-banner" class="sync-banner" role="status" aria-live="polite">
+      <div class="sync-progress-row">
+        <span id="sync-banner-text">Syncing upstreams...</span>
+        <button type="button" class="btn sm light" id="sync-banner-close">Hide</button>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="sync-banner-fill" style="width:0%"></div></div>
+      <div id="sync-banner-failed" class="mono" style="font-size:11px;color:var(--danger-bg)"></div>
     </div>
 
     <!-- 1. OVERVIEW -->
@@ -286,6 +345,15 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         </div>
       </div>
 
+      <div class="live-strip" aria-label="Realtime gateway heartbeat">
+        <div class="live-kv"><div class="k">Realtime Feed</div><div class="v" id="lv-feed">CONNECTING</div></div>
+        <div class="live-kv"><div class="k">Gateway Uptime</div><div class="v" id="lv-uptime">-</div></div>
+        <div class="live-kv"><div class="k">DB Probe Latency</div><div class="v" id="lv-dblat">-</div></div>
+        <div class="live-kv"><div class="k">In-Flight Calls</div><div class="v" id="lv-inflight">0</div></div>
+        <div class="live-kv"><div class="k">Health Matrix</div><div class="v" id="lv-matrix">0 UP / 0 DEG / 0 IDLE</div></div>
+        <div class="live-kv"><div class="k">Ongoing Incidents</div><div class="v" id="lv-incidents">0</div></div>
+      </div>
+
       <div class="split-main-side">
         <section class="panel">
           <div class="panel-head">
@@ -294,7 +362,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
           </div>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Degraded servers">
             <table>
-              <thead><tr><th>Server</th><th>Status</th><th>Transport</th><th>Action</th></tr></thead>
+              <thead><tr><th>Server</th><th>Status</th><th>Last Error</th><th>Action</th></tr></thead>
               <tbody id="ov-degraded-body"><tr><td colspan="4" class="state-cell">Loading server health...</td></tr></tbody>
             </table>
           </div>
@@ -308,6 +376,77 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
           <div class="sys-strip" id="sys-grid"><div class="state-cell">Loading host telemetry...</div></div>
         </section>
       </div>
+    </section>
+
+    <!-- 1B. UPTIME & MONITOR (Fase 2) -->
+    <section class="view" id="view-uptime" aria-labelledby="h-uptime" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-uptime">Realtime Uptime &amp; Incident Monitor</h1>
+          <p class="view-sub">Persistent uptime history, gateway downtime detection, live health matrix, and incident log.</p>
+        </div>
+        <div class="view-actions">
+          <button type="button" class="btn primary" id="up-win-24h" aria-pressed="true">24h Window</button>
+          <button type="button" class="btn" id="up-win-7d" aria-pressed="false">7d Window</button>
+          <button type="button" class="btn" id="up-refresh">Refresh</button>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Uptime Timeline</h2>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label for="up-target-sel" class="sr-only">Select uptime target</label>
+            <select id="up-target-sel" class="input" style="width:auto;min-width:220px"></select>
+            <span class="mono" id="up-target-pct" style="font-weight:700">-</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="up-timeline-grid" class="timeline-grid" role="group" aria-label="Uptime timeline slots"></div>
+          <div id="up-timeline-readout" class="tl-readout"><span>Focus or click any slot to inspect uptime percentage and latency.</span><span id="up-timeline-meta">-</span></div>
+          <div class="tl-legend">
+            <span><span class="tl-swatch" style="background:var(--ok)"></span>UP</span>
+            <span><span class="tl-swatch" style="background:repeating-linear-gradient(45deg,var(--warn),var(--warn) 3px,#111 3px,#111 4.5px)"></span>DEGRADED</span>
+            <span><span class="tl-swatch" style="background:repeating-linear-gradient(-45deg,var(--danger-bg),var(--danger-bg) 3px,var(--bone) 3px,var(--bone) 5px)"></span>DOWN</span>
+            <span><span class="tl-swatch" style="background:var(--idle-bg)"></span>IDLE (lazy)</span>
+            <span><span class="tl-swatch" style="background:var(--bone);border-style:dashed"></span>NO DATA</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Live Backend Health Matrix</h2>
+          <span class="mono" id="up-matrix-summary">-</span>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Backend health matrix">
+          <table>
+            <thead><tr><th>Target</th><th>Status</th><th>Uptime %</th><th>Avg / Last Latency</th><th>Last Error</th><th>Action</th></tr></thead>
+            <tbody id="up-matrix-body"><tr><td colspan="6" class="state-cell">Loading health matrix...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Incident History</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label for="inc-target-filter" class="sr-only">Filter incidents by target</label>
+            <select id="inc-target-filter" class="input" style="width:auto;min-height:44px"><option value="">All targets</option><option value="__gateway__">OmniGate Gateway</option></select>
+            <label class="check-row" style="min-height:44px"><input id="inc-ongoing-only" type="checkbox"><span>Ongoing only</span></label>
+            <button type="button" class="btn sm light" id="inc-refresh">Apply</button>
+          </div>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Uptime incident history" style="max-block-size:360px">
+          <table>
+            <thead><tr><th>Target</th><th>Severity</th><th>State</th><th>Started</th><th>Resolved</th><th>Duration</th><th>Cause</th></tr></thead>
+            <tbody id="inc-body"><tr><td colspan="7" class="state-cell">Loading incidents...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="padding:10px 18px;border-top:1px solid var(--ink);display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn sm light" id="inc-more" hidden>Load Older Incidents</button>
+        </div>
+      </section>
     </section>
 
     <!-- 2. UPSTREAM SERVERS -->
@@ -342,7 +481,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         </search>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Upstream servers list">
           <table>
-            <thead><tr><th>Server</th><th>Status</th><th>Link</th><th>Transport</th><th>Tools</th><th>Last Call</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Server</th><th>Status</th><th>Link</th><th>Transport</th><th>Tools</th><th>Last Error / Latency</th><th>Actions</th></tr></thead>
             <tbody id="srv-body"><tr><td colspan="7" class="state-cell">Loading upstream servers...</td></tr></tbody>
           </table>
         </div>
@@ -403,10 +542,77 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
           </div>
           <button type="button" class="btn light" id="tool-refresh">Apply</button>
         </search>
+        <div id="tool-bulk-bar" class="bulk-bar">
+          <span id="tool-bulk-count">0 selected</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn sm light" id="btn-bulk-approve">Approve Selected</button>
+            <button type="button" class="btn sm danger" id="btn-bulk-reject">Reject Selected</button>
+            <button type="button" class="btn sm light" id="btn-bulk-server-pending" disabled>Approve Server Pending</button>
+            <button type="button" class="btn sm light" id="btn-bulk-clear">Clear</button>
+          </div>
+        </div>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Registered tools">
           <table>
-            <thead><tr><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th><th>Actions</th></tr></thead>
-            <tbody id="tool-body"><tr><td colspan="6" class="state-cell">Loading tools...</td></tr></tbody>
+            <thead><tr><th style="width:40px"><input type="checkbox" id="tool-check-all" aria-label="Select visible tools"></th><th>Tool</th><th>Server</th><th>Tier</th><th>Status</th><th>Description</th><th>Actions</th></tr></thead>
+            <tbody id="tool-body"><tr><td colspan="7" class="state-cell">Loading tools...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 3B. ARTIFACTS & LOCAL SKILLS (Fase 3) -->
+    <section class="view" id="view-storage" aria-labelledby="h-storage" hidden>
+      <div class="view-head">
+        <div>
+          <h1 id="h-storage">Artifacts &amp; Local Skills</h1>
+          <p class="view-sub">Inspect or clean truncated output artifacts and rescan local SKILL.md catalogs without restarting.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Output Governor Artifacts</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="mono" id="art-stats" style="font-size:12px">-</span>
+            <label for="art-filter" class="sr-only">Filter artifacts</label>
+            <select id="art-filter" class="input" style="width:auto;min-height:44px">
+              <option value="">All</option>
+              <option value="active">Active</option>
+              <option value="expired">Expired</option>
+            </select>
+            <button type="button" class="btn sm light" id="art-refresh">Refresh</button>
+            <button type="button" class="btn sm danger" id="art-cleanup">Cleanup Expired &amp; Orphans</button>
+          </div>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Artifacts list" style="max-block-size:360px">
+          <table>
+            <thead><tr><th>Artifact ID</th><th>Tool</th><th>Size</th><th>Created</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="art-body"><tr><td colspan="7" class="state-cell">Loading artifacts...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="padding:10px 18px;border-top:1px solid var(--ink);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <span class="mono" id="art-page-info" style="font-size:12px">-</span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn sm light" id="art-prev" disabled>Previous</button>
+            <button type="button" class="btn sm light" id="art-next" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Local Skills Catalog</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="mono" id="skill-stats" style="font-size:12px">-</span>
+            <label for="skill-q" class="sr-only">Search local skills</label>
+            <input id="skill-q" class="input" type="search" placeholder="Filter skills by name or source" style="width:240px">
+            <button type="button" class="btn sm light primary" id="skill-rescan">Rescan Skills</button>
+          </div>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Local skills list" style="max-block-size:380px">
+          <table>
+            <thead><tr><th>Skill Name</th><th>Source</th><th>Relative Path</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="skill-body"><tr><td colspan="6" class="state-cell">Loading local skills...</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -637,6 +843,10 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
             </select>
           </div>
           <button type="button" class="btn light" id="audit-refresh">Filter</button>
+          <button type="button" class="btn light" id="audit-tail-toggle" aria-pressed="false">Live Tail: OFF</button>
+          <button type="button" class="btn light" id="audit-tail-pause" hidden>Pause</button>
+          <a class="btn light" id="audit-exp-csv" href="/dashboard/api/audit/export?format=csv">Export CSV</a>
+          <a class="btn light" id="audit-exp-ndjson" href="/dashboard/api/audit/export?format=ndjson">Export NDJSON</a>
         </search>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Audit logs">
           <table>
@@ -680,6 +890,18 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
                   <label for="set-parallel">Max Parallel MCP Calls (1 - 256)</label>
                   <input id="set-parallel" name="mcp_max_parallel_calls" class="input" type="number" min="1" max="256" required>
                   <span class="hint">Concurrency cap for JSON-RPC batch execution and parallel upstream sync.</span>
+                </div>
+                <div class="field">
+                  <label for="set-probe-sec">Health Probe Interval (5 - 3600 sec)</label>
+                  <input id="set-probe-sec" name="health_probe_interval_sec" class="input" type="number" min="5" max="3600" required>
+                </div>
+                <div class="field">
+                  <label for="set-sync-ms">Per-Server Sync Timeout (1000 - 120000 ms)</label>
+                  <input id="set-sync-ms" name="sync_timeout_ms" class="input" type="number" min="1000" max="120000" required>
+                </div>
+                <div class="field">
+                  <label for="set-ret-days">Uptime Retention (1 - 90 days)</label>
+                  <input id="set-ret-days" name="uptime_retention_days" class="input" type="number" min="1" max="90" required>
                 </div>
               </fieldset>
 
@@ -727,6 +949,45 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
           </form>
         </div>
       </section>
+
+      <div class="split-2">
+        <section class="panel">
+          <div class="panel-head"><h2>Quick Connect (Examples)</h2></div>
+          <div class="panel-body form-stack">
+            <div class="field">
+              <label for="qc-mcp-url">MCP Streamable HTTP Endpoint</label>
+              <div style="display:flex;gap:8px">
+                <input id="qc-mcp-url" class="input" type="text" readonly>
+                <button type="button" class="btn light" data-copy-input="qc-mcp-url">Copy</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="qc-oauth-url">OAuth 2.0 Discovery URL</label>
+              <div style="display:flex;gap:8px">
+                <input id="qc-oauth-url" class="input" type="text" readonly>
+                <button type="button" class="btn light" data-copy-input="qc-oauth-url">Copy</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Example MCP Client JSON (adjust to client version; replace &lt;TOKEN&gt;)</label>
+              <pre class="pre-code" id="qc-snippet"></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Diagnostics, Host Backup &amp; Export</h2></div>
+          <div class="panel-body form-stack">
+            <p style="font-size:14px">Run an in-process MCP initialize + tools/list check, create a verified SQLite backup on the host (~/.omnigate/backups/), or export a masked servers.yaml.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn light primary" id="btn-selftest">Run MCP Self-Test</button>
+              <button type="button" class="btn light" id="btn-backup-db">Backup DB to Host</button>
+              <a class="btn light" href="/dashboard/api/system/servers-export">Export Masked servers.yaml</a>
+            </div>
+            <pre class="pre-code" id="diag-output" hidden></pre>
+          </div>
+        </section>
+      </div>
     </section>
   </main>
 </div>
@@ -857,6 +1118,17 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         <button type="button" class="btn light primary" id="td-save">Save Tool</button>
       </div>
     </div>
+    <div id="td-diff-wrap" hidden class="form-stack">
+      <div id="td-tier-warn" class="warn-box" hidden></div>
+      <div class="field">
+        <label>Pending Definition Diff (+ added, ~ modified, - removed)</label>
+        <div id="td-diff-list" class="diff-list"></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn light primary" id="td-approve-btn">Approve Pending Version</button>
+        <button type="button" class="btn danger" id="td-reject-btn">Reject Pending Version</button>
+      </div>
+    </div>
     <div class="field">
       <label>Input JSON Schema</label>
       <pre class="pre-code" id="td-schema">{}</pre>
@@ -904,24 +1176,100 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
   </form>
 </dialog>
 
+<!-- MODAL: UPSTREAM ERROR DETAILS -->
+<dialog id="dlg-error" closedby="any" aria-labelledby="dlg-error-title">
+  <div class="dlg-head">
+    <h1 id="dlg-error-title">Upstream Error Details</h1>
+    <button type="button" class="btn sm" data-close-dlg="dlg-error">Close</button>
+  </div>
+  <div class="dlg-body">
+    <div id="err-dlg-meta" class="mono" style="font-size:12px"></div>
+    <pre class="pre-code" id="err-dlg-body"></pre>
+  </div>
+</dialog>
+
+<!-- MODAL: BULK TOOL REVIEW -->
+<dialog id="dlg-bulk-tools" aria-labelledby="dlg-bulk-title">
+  <div class="dlg-head">
+    <h1 id="dlg-bulk-title">Confirm Bulk Tool Review</h1>
+  </div>
+  <div class="dlg-body">
+    <p id="dlg-bulk-summary" style="font-size:14px"></p>
+    <pre class="pre-code" id="dlg-bulk-list" style="max-height:200px"></pre>
+    <div class="check-row" id="dlg-bulk-ack-row">
+      <input id="dlg-bulk-ack" type="checkbox">
+      <label for="dlg-bulk-ack">Saya sudah melihat diff perubahan schema / annotations pada tool ini</label>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn light" data-close-dlg="dlg-bulk-tools">Cancel</button>
+    <button type="button" class="btn light primary" id="dlg-bulk-confirm" disabled>Confirm Bulk Action</button>
+  </div>
+</dialog>
+
+<!-- MODAL: RAW TEXT PREVIEW (ARTIFACTS & SKILLS) -->
+<dialog id="dlg-text-preview" closedby="any" aria-labelledby="dlg-preview-title">
+  <div class="dlg-head">
+    <h1 id="dlg-preview-title">Raw Text Preview</h1>
+    <button type="button" class="btn sm" data-close-dlg="dlg-text-preview">Close</button>
+  </div>
+  <div class="dlg-body">
+    <div id="pv-meta" class="mono" style="font-size:12px"></div>
+    <pre class="pre-code" id="pv-body" style="max-height:420px"></pre>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn light" id="pv-more" hidden>Load Next Chunk (12k)</button>
+    <button type="button" class="btn light" data-close-dlg="dlg-text-preview">Close</button>
+  </div>
+</dialog>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const state = {
   view: 'overview',
   upstreams: [],
+  toolsRows: [],
+  selectedTools: new Set(),
   auditRows: [],
+  auditLiveTail: false,
+  auditLivePaused: false,
   defaultInstructions: '',
   editingServerId: null,
   activeToolId: null,
+  uptimeWindow: '24h',
+  uptimeTarget: '__gateway__',
+  incBefore: null,
+  artOffset: 0,
+  artLimit: 50,
+  skillsRows: [],
+  syncPollTimer: null,
+  previewCtx: null,
+  bulkCtx: null,
+  sse: null,
+  lastEventAt: 0,
+  offlineSince: null,
+  offlineTimer: null,
+  fallbackPollTimer: null,
+  recoveredHideTimer: null,
 };
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 function fmtUptime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   const p = n => String(n).padStart(2, '0');
   return (d ? d + 'd ' : '') + p(h) + ':' + p(m) + ':' + p(s);
+}
+function fmtClock(ms) {
+  if (!ms) return '-';
+  const d = new Date(ms);
+  return d.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function fmtDateTime(ms) {
+  if (!ms) return '-';
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + 'Z';
 }
 function fmtBytes(b) {
   if (b == null) return '-';
@@ -932,10 +1280,10 @@ function fmtBytes(b) {
 }
 function statusBadge(st) {
   const map = {
-    ACTIVE: 'ok', SUCCESS: 'ok', APPROVED: 'ok', CONNECTED: 'ok',
+    ACTIVE: 'ok', UP: 'ok', SUCCESS: 'ok', APPROVED: 'ok', CONNECTED: 'ok', RESOLVED: 'ok',
     DEGRADED: 'warn', PENDING_APPROVAL: 'warn', LOCKED_PENDING_REVIEW: 'warn', PENDING: 'warn',
-    DOWN: 'danger', ERROR: 'danger', REJECTED: 'danger', DENIED_TIER: 'danger', DENIED_PERMISSION: 'danger', TIMEOUT: 'danger',
-    DISABLED: 'muted', EXPIRED: 'muted', CONSUMED: 'muted',
+    DOWN: 'danger', ONGOING: 'danger', ERROR: 'danger', REJECTED: 'danger', DENIED_TIER: 'danger', DENIED_PERMISSION: 'danger', TIMEOUT: 'danger',
+    DISABLED: 'muted', EXPIRED: 'muted', CONSUMED: 'muted', IDLE: 'muted',
   };
   return '<span class="badge ' + (map[st] || 'muted') + '">' + esc(st) + '</span>';
 }
@@ -987,10 +1335,22 @@ function confirmDialog(title, msg, okLabel) {
 }
 
 async function fetchApi(path, opts) {
+  const options = { ...(opts || {}) };
+  const timeoutMs = Number(options.timeoutMs) || 30000;
+  delete options.timeoutMs;
   const c = new AbortController();
-  const t = setTimeout(() => c.abort(), 30000);
+  const sec = Math.max(1, Math.round(timeoutMs / 1000));
+  const t = setTimeout(() => {
+    c.abort(new DOMException('Request timed out after ' + sec + 's', 'TimeoutError'));
+  }, timeoutMs);
   try {
-    return await fetch('/dashboard/api/' + path, { ...(opts || {}), signal: c.signal });
+    return await fetch('/dashboard/api/' + path, { ...options, signal: c.signal });
+  } catch (err) {
+    if (c.signal.aborted) {
+      const reason = c.signal.reason;
+      throw new Error(reason && reason.message ? reason.message : ('Request timed out after ' + sec + 's'));
+    }
+    throw err;
   } finally {
     clearTimeout(t);
   }
@@ -1002,6 +1362,148 @@ async function apiJson(path, opts) {
   if (!r.ok) throw new Error(data.message || data.error_description || data.error || ('HTTP ' + r.status));
   return data;
 }
+
+function showErrorModal(title, meta, text) {
+  $('dlg-error-title').textContent = title;
+  $('err-dlg-meta').textContent = meta || '';
+  $('err-dlg-body').textContent = text || '(no details)';
+  $('dlg-error').showModal();
+}
+
+// Realtime SSE + 6s Offline Watchdog + Fallback Heartbeat Polling (Fase 2)
+function setSsePill(mode, text) {
+  const dotCls = mode === 'live' ? 'status-dot' : mode === 'warn' ? 'status-dot warn' : 'status-dot danger';
+  $('sse-pill').innerHTML = '<span class="' + dotCls + '" aria-hidden="true"></span><span>' + esc(text) + '</span>';
+  const lv = $('lv-feed');
+  if (lv) lv.textContent = text;
+}
+
+function applyHeartbeat(hb) {
+  if (!hb) return;
+  state.lastEventAt = Date.now();
+  markBackendOnline();
+  setSsePill('live', 'LIVE');
+  if ($('lv-uptime')) $('lv-uptime').textContent = fmtUptime(hb.uptime_seconds || 0);
+  if ($('lv-dblat')) $('lv-dblat').textContent = hb.gateway_db_latency_ms != null ? (hb.gateway_db_latency_ms + ' ms') : '-';
+  if ($('lv-inflight')) $('lv-inflight').textContent = String(hb.in_flight_calls ?? 0);
+  if ($('lv-matrix') && hb.servers) {
+    $('lv-matrix').textContent = (hb.servers.active || 0) + ' UP / ' + (hb.servers.degraded || 0) + ' DEG / ' + (hb.servers.down || 0) + ' DOWN / ' + (hb.servers.idle || 0) + ' IDLE';
+  }
+  if ($('lv-incidents')) $('lv-incidents').textContent = String(hb.ongoing_incidents ?? 0);
+  if ($('nc-uptime')) $('nc-uptime').textContent = String(hb.ongoing_incidents ?? 0);
+  if ($('nc-sessions') && hb.mcp_sessions != null) $('nc-sessions').textContent = String(hb.mcp_sessions);
+}
+
+function updateOfflineBannerText() {
+  if (!state.offlineSince) return;
+  const banner = $('offline-banner');
+  banner.classList.remove('recovered');
+  banner.classList.add('show');
+  if (navigator.onLine === false) {
+    $('offline-msg').textContent = 'Koneksi browser terputus (offline). Menunggu jaringan kembali...';
+    return;
+  }
+  const sec = Math.max(0, Math.floor((Date.now() - state.offlineSince) / 1000));
+  $('offline-msg').textContent = 'BACKEND OFFLINE sejak ' + fmtClock(state.offlineSince) + ' (durasi ' + fmtUptime(sec) + ')';
+}
+
+function markBackendOffline() {
+  if (!state.offlineSince) {
+    state.offlineSince = Date.now();
+    if (state.recoveredHideTimer) { clearTimeout(state.recoveredHideTimer); state.recoveredHideTimer = null; }
+  }
+  setSsePill('danger', navigator.onLine === false ? 'NO NETWORK' : 'RECONNECTING');
+  updateOfflineBannerText();
+  if (!state.offlineTimer) {
+    state.offlineTimer = setInterval(updateOfflineBannerText, 1000);
+  }
+  startFallbackHeartbeatPoll();
+}
+
+function markBackendOnline() {
+  if (state.fallbackPollTimer) { clearInterval(state.fallbackPollTimer); state.fallbackPollTimer = null; }
+  if (state.offlineTimer) { clearInterval(state.offlineTimer); state.offlineTimer = null; }
+  if (state.offlineSince) {
+    const downSec = Math.max(1, Math.round((Date.now() - state.offlineSince) / 1000));
+    state.offlineSince = null;
+    const banner = $('offline-banner');
+    banner.classList.add('show', 'recovered');
+    $('offline-msg').textContent = 'Pulih setelah ' + fmtUptime(downSec) + ' - data disinkronkan ulang.';
+    if (state.recoveredHideTimer) clearTimeout(state.recoveredHideTimer);
+    state.recoveredHideTimer = setTimeout(() => { banner.classList.remove('show', 'recovered'); }, 10000);
+    loadCurrentView();
+  }
+}
+
+function startFallbackHeartbeatPoll() {
+  if (state.fallbackPollTimer) return;
+  state.fallbackPollTimer = setInterval(async () => {
+    try {
+      const r = await fetchApi('heartbeat', { timeoutMs: 4000 });
+      if (r.status === 401) { location.href = '/'; return; }
+      if (r.ok) {
+        const hb = await r.json().catch(() => null);
+        if (hb) {
+          applyHeartbeat(hb);
+          if (!state.sse || state.sse.readyState === EventSource.CLOSED) connectEvents();
+        }
+      }
+    } catch {}
+  }, 2000);
+}
+
+function connectEvents() {
+  if (state.sse) { try { state.sse.close(); } catch {} state.sse = null; }
+  if (typeof EventSource === 'undefined') { startFallbackHeartbeatPoll(); return; }
+  setSsePill('warn', 'CONNECTING');
+  const es = new EventSource('/dashboard/api/events');
+  state.sse = es;
+  es.addEventListener('heartbeat', e => {
+    try { applyHeartbeat(JSON.parse(e.data)); } catch {}
+  });
+  es.addEventListener('server_status', e => {
+    state.lastEventAt = Date.now();
+    if (state.view === 'servers' || state.view === 'overview') loadUpstreams();
+    if (state.view === 'uptime') loadUptimeView();
+  });
+  es.addEventListener('sync_progress', e => {
+    state.lastEventAt = Date.now();
+    try {
+      const p = JSON.parse(e.data);
+      if (p.state === 'done') pollSyncStatusOnce();
+      else renderSyncBanner({ state: 'running', completed: p.completed, total: p.total, ok: p.ok, failed: p.failed, current: p.server_id ? [p.server_id] : [], results: [] });
+    } catch {}
+  });
+  es.addEventListener('audit_event', e => {
+    state.lastEventAt = Date.now();
+    if (!state.auditLiveTail || state.auditLivePaused) return;
+    try {
+      const ev = JSON.parse(e.data);
+      prependLiveAuditRow(ev);
+    } catch {}
+  });
+  es.addEventListener('approval_pending', () => {
+    state.lastEventAt = Date.now();
+    loadOverview();
+    if (state.view === 'security') loadApprovals();
+  });
+  es.addEventListener('resync', () => {
+    state.lastEventAt = Date.now();
+    loadCurrentView();
+  });
+  es.onerror = () => {
+    markBackendOffline();
+  };
+}
+
+setInterval(() => {
+  if (state.lastEventAt && (Date.now() - state.lastEventAt) > 6500) {
+    markBackendOffline();
+  }
+}, 2000);
+window.addEventListener('offline', markBackendOffline);
+window.addEventListener('online', () => { connectEvents(); });
+$('offline-retry').addEventListener('click', () => { connectEvents(); startFallbackHeartbeatPoll(); });
 
 // Navigation
 function setView(name) {
@@ -1103,15 +1605,18 @@ function renderOverviewDegraded(rows) {
     $('ov-degraded-body').innerHTML = '<tr><td colspan="4" class="state-cell">All ' + rows.length + ' upstream servers are ACTIVE.</td></tr>';
     return;
   }
-  $('ov-degraded-body').innerHTML = bad.slice(0, 12).map(s =>
-    '<tr><td><b>' + esc(s.display_name || s.id) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + '</div></td>'
-    + '<td>' + statusBadge(s.status) + '</td><td>' + esc(s.transport) + '</td>'
-    + '<td class="cell-actions">'
-    + (s.status === 'DISABLED'
-      ? '<button type="button" class="btn sm light" data-srv-act="enable" data-srv-id="' + esc(s.id) + '">Enable</button>'
-      : '<button type="button" class="btn sm light" data-srv-act="reconnect" data-srv-id="' + esc(s.id) + '">Reconnect</button>')
-    + '</td></tr>'
-  ).join('');
+  $('ov-degraded-body').innerHTML = bad.slice(0, 12).map(s => {
+    const errCell = s.last_error
+      ? '<button type="button" class="err-link" data-show-err="' + esc(s.id) + '"><span class="err-clip">' + esc(s.last_error) + '</span></button>'
+      : '<span class="mono" style="font-size:11px;color:var(--muted-light)">' + esc(s.transport) + '</span>';
+    return '<tr><td><b>' + esc(s.display_name || s.id) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + '</div></td>'
+      + '<td>' + statusBadge(s.status) + '</td><td>' + errCell + '</td>'
+      + '<td class="cell-actions">'
+      + (s.status === 'DISABLED' && s.managed
+        ? '<button type="button" class="btn sm light" data-srv-act="enable" data-srv-id="' + esc(s.id) + '">Enable</button>'
+        : (!s.builtin ? '<button type="button" class="btn sm light" data-srv-act="reconnect" data-srv-id="' + esc(s.id) + '">Reconnect</button>' : '-'))
+      + '</td></tr>';
+  }).join('');
 }
 
 function renderServersTable() {
@@ -1136,21 +1641,40 @@ function renderServersTable() {
       actBtns.push('<button type="button" class="btn sm light" data-srv-act="edit" data-srv-id="' + esc(s.id) + '">Edit</button>');
       actBtns.push('<button type="button" class="btn sm light" data-srv-act="' + (s.status === 'DISABLED' ? 'enable' : 'disable') + '" data-srv-id="' + esc(s.id) + '">' + (s.status === 'DISABLED' ? 'Enable' : 'Disable') + '</button>');
       actBtns.push('<button type="button" class="btn sm danger" data-srv-act="delete" data-srv-id="' + esc(s.id) + '">Delete</button>');
+    } else if (!s.builtin) {
+      if (s.from_hermes) {
+        actBtns.push('<button type="button" class="btn sm light primary" data-srv-act="adopt" data-srv-id="' + esc(s.id) + '">Adopt</button>');
+      }
+      if (!s.connected && s.status !== 'ACTIVE') {
+        actBtns.push('<button type="button" class="btn sm danger" data-srv-act="purge" data-srv-id="' + esc(s.id) + '" data-srv-tools="' + (s.tools_count || 0) + '">Purge DB</button>');
+      }
     }
     actBtns.push('<button type="button" class="btn sm light" data-srv-act="tools" data-srv-id="' + esc(s.id) + '">Tools</button>');
+
+    let errHtml = '-';
+    if (s.last_error) {
+      errHtml = '<button type="button" class="err-link" data-show-err="' + esc(s.id) + '"><span class="err-clip">' + esc(s.last_error) + '</span></button>';
+      if (s.last_latency_ms != null) errHtml += '<div style="font-size:10px;color:var(--muted-light)">' + s.last_latency_ms + 'ms | fails: ' + (s.consecutive_failures || 0) + '</div>';
+    } else if (s.last_latency_ms != null) {
+      errHtml = '<span class="mono">' + s.last_latency_ms + 'ms</span>';
+    } else if (s.last_call) {
+      errHtml = statusBadge(s.last_call.status) + ' ' + Math.round(s.last_call.latency_ms) + 'ms';
+    }
+
+    const tags = (!s.managed && !s.builtin) ? (s.from_hermes ? ' <span class="badge accent">HERMES</span>' : ' <span class="badge muted">ORPHAN</span>') : '';
     return '<tr>'
-      + '<td class="cell-wrap"><b>' + esc(s.display_name || s.id) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + (s.url ? ' | ' + esc(s.url) : '') + '</div></td>'
+      + '<td class="cell-wrap"><b>' + esc(s.display_name || s.id) + '</b>' + tags + '<div style="font-size:10px;color:var(--muted-light)">' + esc(s.id) + (s.url ? ' | ' + esc(s.url) : '') + '</div></td>'
       + '<td>' + statusBadge(s.status) + '</td>'
       + '<td>' + linkBadge + '</td>'
       + '<td>' + esc(s.transport) + '</td>'
       + '<td>' + s.tools_enabled + '/' + s.tools_count + '</td>'
-      + '<td>' + (s.last_call ? statusBadge(s.last_call.status) + ' ' + Math.round(s.last_call.latency_ms) + 'ms' : '-') + '</td>'
+      + '<td class="cell-wrap">' + errHtml + '</td>'
       + '<td class="cell-actions">' + actBtns.join('') + '</td>'
       + '</tr>';
   }).join('');
 }
 
-async function handleServerAction(act, id) {
+async function handleServerAction(act, id, btnEl) {
   if (act === 'tools') {
     $('tool-srv').value = id;
     setView('tools');
@@ -1158,6 +1682,29 @@ async function handleServerAction(act, id) {
   }
   if (act === 'edit') {
     await openServerModal(id);
+    return;
+  }
+  if (act === 'adopt') {
+    const ok = await confirmDialog('Adopt Hermes Server', 'Copy raw server config for "' + id + '" into ~/.omnigate/servers.yaml (keeping ${VAR} placeholders intact)? ~/.hermes/config.yaml will not be modified.', 'Adopt Server');
+    if (!ok) return;
+    try {
+      await apiJson('servers-managed/' + encodeURIComponent(id) + '/adopt', { method: 'POST' });
+      notify('Adopted server ' + id + ' into servers.yaml');
+      await Promise.all([loadUpstreams(), loadHistory(), loadOverview()]);
+    } catch (e) { notify(e.message, true); }
+    return;
+  }
+  if (act === 'purge') {
+    const tCount = Number(btnEl?.dataset?.srvTools || 0);
+    const ok1 = await confirmDialog('Purge Server from DB (Step 1/2)', 'Permanently delete server "' + id + '" and its ' + tCount + ' registered tool(s) from SQLite? Audit logs remain preserved.', 'Continue to Confirm');
+    if (!ok1) return;
+    const ok2 = await confirmDialog('Confirm Permanent Purge (Step 2/2)', 'Final confirmation: purge "' + id + '" and delete ' + tCount + ' tool row(s) now?', 'Purge ' + tCount + ' Tools');
+    if (!ok2) return;
+    try {
+      const res = await apiJson('servers-managed/' + encodeURIComponent(id) + '?purge_db=true', { method: 'DELETE' });
+      notify('Purged ' + id + ' (' + (res.removed_tools ?? 0) + ' tools removed)');
+      await Promise.all([loadUpstreams(), loadOverview()]);
+    } catch (e) { notify(e.message, true); }
     return;
   }
   if (act === 'delete') {
@@ -1173,7 +1720,7 @@ async function handleServerAction(act, id) {
   if (act === 'reconnect') {
     notify('Reconnecting and syncing tools for ' + id + '...');
     try {
-      const res = await apiJson('servers-managed/' + encodeURIComponent(id) + '/reconnect', { method: 'POST' });
+      const res = await apiJson('servers-managed/' + encodeURIComponent(id) + '/reconnect', { method: 'POST', timeoutMs: 45000 });
       notify('Synced ' + id + ': ' + (res.tools_synced ?? 0) + ' tools');
       await Promise.all([loadUpstreams(), loadOverview()]);
     } catch (e) { notify('Sync failed for ' + id + ': ' + e.message, true); }
@@ -1189,8 +1736,17 @@ async function handleServerAction(act, id) {
 }
 
 document.addEventListener('click', e => {
+  const errBtn = e.target.closest('[data-show-err]');
+  if (errBtn) {
+    const s = state.upstreams.find(x => x.id === errBtn.dataset.showErr);
+    if (s) {
+      const meta = 'Server: ' + s.id + ' | Status: ' + s.status + ' | Latency: ' + (s.last_latency_ms != null ? s.last_latency_ms + 'ms' : '-') + ' | Consecutive fails: ' + (s.consecutive_failures || 0) + ' | Last error at: ' + fmtDateTime(s.last_error_at);
+      showErrorModal('Upstream Error: ' + s.id, meta, s.last_error || 'No error recorded.');
+    }
+    return;
+  }
   const b = e.target.closest('[data-srv-act]');
-  if (b) handleServerAction(b.dataset.srvAct, b.dataset.srvId);
+  if (b) handleServerAction(b.dataset.srvAct, b.dataset.srvId, b);
 });
 
 // Server Modal (Guided + Raw)
@@ -1305,18 +1861,70 @@ $('server-form').addEventListener('submit', async e => {
   }
 });
 
-async function runSyncAll(triggerBtn) {
-  if (triggerBtn) triggerBtn.disabled = true;
-  notify('Syncing all upstream servers in parallel...');
-  try {
-    const res = await apiJson('servers-managed/sync-all', { method: 'POST' });
-    notify('Parallel sync done: ' + res.synced + ' connected, ' + res.failed_count + ' failed');
-    await Promise.all([loadUpstreams(), loadOverview()]);
-  } catch (e) { notify('Sync failed: ' + e.message, true); }
-  finally { if (triggerBtn) triggerBtn.disabled = false; }
+function setSyncButtonsDisabled(disabled) {
+  $('ov-sync-all').disabled = disabled;
+  $('btn-sync-all-srv').disabled = disabled;
 }
-$('ov-sync-all').addEventListener('click', e => runSyncAll(e.currentTarget));
-$('btn-sync-all-srv').addEventListener('click', e => runSyncAll(e.currentTarget));
+
+function renderSyncBanner(st) {
+  if (!st || st.state === 'idle') return;
+  const banner = $('sync-banner');
+  banner.classList.add('show');
+  const total = st.total || 0;
+  const done = st.completed || 0;
+  const pct = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 100;
+  $('sync-banner-fill').style.width = pct + '%';
+  $('sync-banner-fill').className = 'bar-fill' + (st.failed > 0 ? ' warn' : '');
+  if (st.state === 'running') {
+    setSyncButtonsDisabled(true);
+    const cur = (st.current && st.current.length) ? (' | Active: ' + st.current.slice(0, 3).join(', ')) : '';
+    $('sync-banner-text').textContent = 'Syncing upstreams: ' + done + '/' + total + ' synced (' + (st.ok || 0) + ' ok, ' + (st.failed || 0) + ' failed)' + cur;
+  } else {
+    setSyncButtonsDisabled(false);
+    $('sync-banner-text').textContent = 'Sync ' + st.state + ': ' + (st.ok || 0) + ' connected, ' + (st.failed || 0) + ' failed out of ' + total;
+  }
+  const fails = (st.results || []).filter(r => r.status !== 'ACTIVE');
+  $('sync-banner-failed').textContent = fails.length
+    ? ('Failed (' + fails.length + '): ' + fails.slice(0, 6).map(f => f.id + ' (' + (f.error || 'error') + ')').join(' | ') + (fails.length > 6 ? ' ...' : ''))
+    : '';
+}
+
+async function pollSyncStatusOnce() {
+  try {
+    const st = await apiJson('servers-managed/sync-status', { timeoutMs: 10000 });
+    if (st.state === 'running') {
+      renderSyncBanner(st);
+      if (!state.syncPollTimer) {
+        state.syncPollTimer = setInterval(pollSyncStatusOnce, 1000);
+      }
+    } else if (st.state === 'done' || st.state === 'failed') {
+      const wasPolling = !!state.syncPollTimer;
+      if (state.syncPollTimer) { clearInterval(state.syncPollTimer); state.syncPollTimer = null; }
+      if (wasPolling) {
+        renderSyncBanner(st);
+        notify('Sync completed: ' + st.ok + ' ok, ' + st.failed + ' failed', st.failed > 0 && st.ok === 0);
+        await Promise.all([loadUpstreams(), loadOverview()]);
+      }
+    }
+  } catch {}
+}
+
+async function runSyncAll() {
+  setSyncButtonsDisabled(true);
+  try {
+    const res = await apiJson('servers-managed/sync-all', { method: 'POST', timeoutMs: 10000 });
+    notify(res.already_running ? 'Sync already running in background (' + res.total + ' servers).' : 'Started background sync for ' + res.total + ' servers.');
+    renderSyncBanner({ state: 'running', completed: 0, total: res.total, ok: 0, failed: 0, current: [], results: [] });
+    if (!state.syncPollTimer) state.syncPollTimer = setInterval(pollSyncStatusOnce, 1000);
+    pollSyncStatusOnce();
+  } catch (e) {
+    setSyncButtonsDisabled(false);
+    notify('Sync failed: ' + e.message, true);
+  }
+}
+$('ov-sync-all').addEventListener('click', () => runSyncAll());
+$('btn-sync-all-srv').addEventListener('click', () => runSyncAll());
+$('sync-banner-close').addEventListener('click', () => $('sync-banner').classList.remove('show'));
 
 async function loadHistory() {
   try {
@@ -1342,7 +1950,20 @@ $('hist-body').addEventListener('click', async e => {
   } catch (err) { notify(err.message, true); }
 });
 
-// 3. Tools & Playground
+// 3. Tools & Playground + Schema Diff & Bulk Review
+function updateBulkBar() {
+  const srvSelected = $('tool-srv').value;
+  const n = state.selectedTools.size;
+  const serverPending = srvSelected ? state.toolsRows.filter(t => t.server_id === srvSelected && (t.status === 'PENDING_APPROVAL' || t.status === 'LOCKED_PENDING_REVIEW')) : [];
+  const bar = $('tool-bulk-bar');
+  bar.classList.toggle('show', n > 0 || serverPending.length > 0);
+  $('tool-bulk-count').textContent = n + ' selected' + (srvSelected ? (' | ' + serverPending.length + ' pending on ' + srvSelected) : '');
+  $('btn-bulk-approve').disabled = n === 0;
+  $('btn-bulk-reject').disabled = n === 0;
+  $('btn-bulk-server-pending').disabled = !srvSelected || serverPending.length === 0;
+  $('btn-bulk-server-pending').textContent = serverPending.length ? ('Approve ' + serverPending.length + ' Pending on ' + srvSelected) : 'Approve Server Pending';
+}
+
 async function loadTools() {
   const qs = new URLSearchParams();
   if ($('tool-q').value.trim()) qs.set('q', $('tool-q').value.trim());
@@ -1351,13 +1972,17 @@ async function loadTools() {
   if ($('tool-tier').value !== '') qs.set('tier', $('tool-tier').value);
   try {
     const rows = await apiJson('tools?' + qs.toString());
+    state.toolsRows = rows;
+    state.selectedTools.clear();
+    $('tool-check-all').checked = false;
+    updateBulkBar();
     if (!rows.length) {
-      $('tool-body').innerHTML = '<tr><td colspan="6" class="state-cell">No tools match these filters. Try clearing the search or syncing an upstream server.</td></tr>';
+      $('tool-body').innerHTML = '<tr><td colspan="7" class="state-cell">No tools match these filters. Try clearing the search or syncing an upstream server.</td></tr>';
       return;
     }
     $('tool-body').innerHTML = rows.map(t => {
       const pending = t.status === 'PENDING_APPROVAL' || t.status === 'LOCKED_PENDING_REVIEW';
-      const btns = ['<button type="button" class="btn sm light" data-tool-inspect="' + esc(t.id) + '">Inspect / Test</button>'];
+      const btns = ['<button type="button" class="btn sm light" data-tool-inspect="' + esc(t.id) + '">' + (pending ? 'Review Diff' : 'Inspect / Test') + '</button>'];
       if (pending) {
         btns.push('<button type="button" class="btn sm light primary" data-tool-act="approve" data-tool-id="' + esc(t.id) + '">Approve</button>');
         btns.push('<button type="button" class="btn sm danger" data-tool-act="reject" data-tool-id="' + esc(t.id) + '">Reject</button>');
@@ -1365,6 +1990,7 @@ async function loadTools() {
         btns.push('<button type="button" class="btn sm light" data-tool-toggle="' + esc(t.id) + '" data-next="' + (t.is_enabled ? '0' : '1') + '">' + (t.is_enabled ? 'Disable' : 'Enable') + '</button>');
       }
       return '<tr>'
+        + '<td><input type="checkbox" class="tool-chk" data-tool-chk="' + esc(t.id) + '" aria-label="Select ' + esc(t.id) + '" style="width:20px;height:20px"></td>'
         + '<td><b>' + esc(t.name) + '</b>' + (t.is_pinned ? ' <span class="badge accent">PIN</span>' : '') + '</td>'
         + '<td>' + esc(t.server_id) + '</td>'
         + '<td><span class="badge ' + (t.tier === 2 ? 'danger' : t.tier === 1 ? 'warn' : 'ok') + '">T' + (t.tier ?? '-') + '</span></td>'
@@ -1374,9 +2000,76 @@ async function loadTools() {
         + '</tr>';
     }).join('');
   } catch (e) {
-    $('tool-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed to load tools: ' + esc(e.message) + '</td></tr>';
+    $('tool-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed to load tools: ' + esc(e.message) + '</td></tr>';
   }
 }
+
+$('tool-check-all').addEventListener('change', e => {
+  const on = e.currentTarget.checked;
+  state.selectedTools.clear();
+  document.querySelectorAll('.tool-chk').forEach(ch => {
+    ch.checked = on;
+    if (on) state.selectedTools.add(ch.dataset.toolChk);
+  });
+  updateBulkBar();
+});
+$('tool-body').addEventListener('change', e => {
+  const ch = e.target.closest('.tool-chk');
+  if (!ch) return;
+  if (ch.checked) state.selectedTools.add(ch.dataset.toolChk);
+  else state.selectedTools.delete(ch.dataset.toolChk);
+  updateBulkBar();
+});
+$('btn-bulk-clear').addEventListener('click', () => {
+  state.selectedTools.clear();
+  $('tool-check-all').checked = false;
+  document.querySelectorAll('.tool-chk').forEach(ch => { ch.checked = false; });
+  updateBulkBar();
+});
+
+function openBulkModal(action, ids) {
+  const capped = ids.slice(0, 200);
+  state.bulkCtx = { action, ids: capped };
+  $('dlg-bulk-title').textContent = (action === 'approve' ? 'Approve ' : 'Reject ') + capped.length + ' Tool(s)';
+  $('dlg-bulk-summary').textContent = 'You are about to ' + action + ' ' + capped.length + ' tool(s). Review the list below carefully. Each tool writes its own audit log entry.';
+  $('dlg-bulk-list').textContent = capped.join('\n');
+  const requireAck = action === 'approve';
+  $('dlg-bulk-ack-row').hidden = !requireAck;
+  $('dlg-bulk-ack').checked = !requireAck;
+  $('dlg-bulk-confirm').disabled = requireAck;
+  $('dlg-bulk-confirm').textContent = (action === 'approve' ? 'Approve ' : 'Reject ') + capped.length + ' Tools';
+  $('dlg-bulk-tools').showModal();
+}
+$('dlg-bulk-ack').addEventListener('change', e => { $('dlg-bulk-confirm').disabled = !e.currentTarget.checked; });
+$('btn-bulk-approve').addEventListener('click', () => openBulkModal('approve', Array.from(state.selectedTools)));
+$('btn-bulk-reject').addEventListener('click', () => openBulkModal('reject', Array.from(state.selectedTools)));
+$('btn-bulk-server-pending').addEventListener('click', () => {
+  const srv = $('tool-srv').value;
+  if (!srv) return;
+  const ids = state.toolsRows.filter(t => t.server_id === srv && (t.status === 'PENDING_APPROVAL' || t.status === 'LOCKED_PENDING_REVIEW')).map(t => t.id);
+  if (ids.length) openBulkModal('approve', ids);
+});
+$('dlg-bulk-confirm').addEventListener('click', async () => {
+  if (!state.bulkCtx) return;
+  const { action, ids } = state.bulkCtx;
+  $('dlg-bulk-confirm').disabled = true;
+  try {
+    const res = await apiJson('tools/bulk', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, ids }),
+    });
+    const okCount = (res.results || []).filter(r => r.ok).length;
+    const failCount = (res.results || []).length - okCount;
+    $('dlg-bulk-tools').close();
+    notify('Bulk ' + action + ': ' + okCount + ' succeeded, ' + failCount + ' failed', failCount > 0 && okCount === 0);
+    await Promise.all([loadTools(), loadOverview()]);
+  } catch (err) {
+    notify(err.message, true);
+  } finally {
+    $('dlg-bulk-confirm').disabled = false;
+  }
+});
 
 $('tool-body').addEventListener('click', async e => {
   const insp = e.target.closest('[data-tool-inspect]');
@@ -1414,6 +2107,26 @@ async function openToolInspector(toolId) {
     $('td-enabled').checked = !!d.is_enabled;
     $('td-pinned').checked = !!d.is_pinned;
     $('td-schema').textContent = JSON.stringify(d.schema || {}, null, 2);
+
+    const isPending = d.status === 'PENDING_APPROVAL' || d.status === 'LOCKED_PENDING_REVIEW';
+    $('td-diff-wrap').hidden = !isPending;
+    if (isPending) {
+      if (d.tier_warning) {
+        $('td-tier-warn').textContent = d.tier_warning;
+        $('td-tier-warn').hidden = false;
+      } else {
+        $('td-tier-warn').hidden = true;
+      }
+      const diffs = d.diff_entries || [];
+      $('td-diff-list').innerHTML = diffs.length ? diffs.map(df => {
+        const cls = df.op === '+' ? 'op-add' : df.op === '-' ? 'op-del' : 'op-mod';
+        const fmtVal = v => v == null ? '(none)' : (typeof v === 'string' ? v : JSON.stringify(v));
+        return '<div class="diff-item ' + cls + '"><div><b>[' + esc(df.op) + '] ' + esc(df.field) + '</b></div>'
+          + (df.before != null ? '<div>- ' + esc(fmtVal(df.before).slice(0, 400)) + '</div>' : '')
+          + (df.after != null ? '<div>+ ' + esc(fmtVal(df.after).slice(0, 400)) + '</div>' : '')
+          + '</div>';
+      }).join('') : '<div class="diff-item op-mod">New tool awaiting initial approval (pending hash: ' + esc(String(d.pending_hash || '').slice(0, 16)) + ').</div>';
+    }
     // Build starter JSON object from required properties
     const sample = {};
     const req = d.schema?.required || [];
@@ -1436,6 +2149,24 @@ $('td-save').addEventListener('click', async () => {
       body: JSON.stringify({ tier: Number($('td-tier').value), is_enabled: $('td-enabled').checked, is_pinned: $('td-pinned').checked }),
     });
     notify('Updated tool settings for ' + state.activeToolId);
+    await Promise.all([loadTools(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+$('td-approve-btn').addEventListener('click', async () => {
+  if (!state.activeToolId) return;
+  try {
+    await apiJson('tools/' + encodeURIComponent(state.activeToolId) + '/approve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    notify('Approved ' + state.activeToolId);
+    $('dlg-tool').close();
+    await Promise.all([loadTools(), loadOverview()]);
+  } catch (err) { notify(err.message, true); }
+});
+$('td-reject-btn').addEventListener('click', async () => {
+  if (!state.activeToolId) return;
+  try {
+    await apiJson('tools/' + encodeURIComponent(state.activeToolId) + '/reject', { method: 'POST' });
+    notify('Rejected ' + state.activeToolId);
+    $('dlg-tool').close();
     await Promise.all([loadTools(), loadOverview()]);
   } catch (err) { notify(err.message, true); }
 });
@@ -1539,14 +2270,15 @@ async function loadTokens() {
     $('tok-body').innerHTML = rows.map(t => {
       const isAdmin = String(t.permissions || '').includes('ADMIN');
       const nextPerm = isAdmin ? 'AGENT' : 'ADMIN AGENT';
+      const selfLock = !!t.is_current_session;
       return '<tr>'
-        + '<td class="cell-wrap"><b>' + esc(t.client_name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(t.id) + '</div></td>'
+        + '<td class="cell-wrap"><b>' + esc(t.client_name) + '</b>' + (selfLock ? ' <span class="badge ok">CURRENT SESSION</span>' : '') + '<div style="font-size:10px;color:var(--muted-light)">' + esc(t.id) + '</div></td>'
         + '<td>' + (t.is_oauth ? '<span class="badge muted">OAUTH</span>' : '<span class="badge ok">STATIC</span>') + '</td>'
         + '<td>' + (isAdmin ? '<span class="badge accent">ADMIN AGENT</span>' : '<span class="badge muted">AGENT</span>') + '</td>'
         + '<td>' + esc(t.last_used_at || '-') + '</td>'
         + '<td class="cell-actions">'
-        + '<button type="button" class="btn sm light" data-tok-perm="' + esc(t.id) + '" data-next-perm="' + nextPerm + '">Set ' + (isAdmin ? 'AGENT' : 'ADMIN') + '</button>'
-        + (!t.is_oauth ? '<button type="button" class="btn sm danger" data-tok-del="' + esc(t.id) + '">Revoke</button>' : '')
+        + '<button type="button" class="btn sm light" data-tok-perm="' + esc(t.id) + '" data-next-perm="' + nextPerm + '" ' + (selfLock && isAdmin ? 'disabled title="Active session token cannot be demoted"' : '') + '>Set ' + (isAdmin ? 'AGENT' : 'ADMIN') + '</button>'
+        + (!t.is_oauth ? '<button type="button" class="btn sm danger" data-tok-del="' + esc(t.id) + '" ' + (selfLock ? 'disabled title="Active session token cannot be revoked"' : '') + '>Revoke</button>' : '')
         + '</td></tr>';
     }).join('');
   } catch (e) {
@@ -1556,7 +2288,9 @@ async function loadTokens() {
 
 $('tok-body').addEventListener('click', async e => {
   const pb = e.target.closest('[data-tok-perm]');
-  if (pb) {
+  if (pb && !pb.disabled) {
+    const ok = await confirmDialog('Change Token Role', 'Change permissions for "' + pb.dataset.tokPerm + '" to "' + pb.dataset.nextPerm + '"?', 'Set ' + pb.dataset.nextPerm);
+    if (!ok) return;
     try {
       await apiJson('tokens/' + encodeURIComponent(pb.dataset.tokPerm), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permissions: pb.dataset.nextPerm }) });
       notify('Updated permissions for ' + pb.dataset.tokPerm);
@@ -1718,6 +2452,32 @@ $('appr-body').addEventListener('click', async e => {
   } catch (err) { notify(err.message, true); }
 });
 
+function renderAuditRows() {
+  const rows = state.auditRows;
+  if (!rows.length) {
+    $('audit-body').innerHTML = '<tr><td colspan="7" class="state-cell">No audit events match your filter.</td></tr>';
+    return;
+  }
+  $('audit-body').innerHTML = rows.map((a, idx) =>
+    '<tr><td>' + esc(a.created_at) + '</td><td>' + esc(a.client_name || a.client_id || '-') + '</td>'
+    + '<td><b>' + esc(a.tool_id || '-') + '</b></td><td>' + esc(a.action_tier) + '</td>'
+    + '<td>' + statusBadge(a.status) + '</td><td>' + Math.round(a.latency_ms || 0) + 'ms</td>'
+    + '<td><button type="button" class="btn sm light" data-audit-idx="' + idx + '">Inspect</button></td></tr>'
+  ).join('');
+}
+
+function prependLiveAuditRow(ev) {
+  const q = $('audit-q').value.trim().toLowerCase();
+  const st = $('audit-status').value;
+  const tr = $('audit-tier').value;
+  if (st && ev.status !== st) return;
+  if (tr && ev.action_tier !== tr) return;
+  if (q && !(String(ev.tool_id || '').toLowerCase().includes(q) || String(ev.client_id || '').toLowerCase().includes(q) || String(ev.client_name || '').toLowerCase().includes(q))) return;
+  state.auditRows.unshift(ev);
+  if (state.auditRows.length > 500) state.auditRows.length = 500;
+  if (state.view === 'security') renderAuditRows();
+}
+
 async function loadAudit() {
   const qs = new URLSearchParams();
   if ($('audit-q').value.trim()) qs.set('q', $('audit-q').value.trim());
@@ -1727,20 +2487,25 @@ async function loadAudit() {
   try {
     const rows = await apiJson('audit?' + qs.toString());
     state.auditRows = rows;
-    if (!rows.length) {
-      $('audit-body').innerHTML = '<tr><td colspan="7" class="state-cell">No audit events match your filter.</td></tr>';
-      return;
-    }
-    $('audit-body').innerHTML = rows.map((a, idx) =>
-      '<tr><td>' + esc(a.created_at) + '</td><td>' + esc(a.client_name || a.client_id || '-') + '</td>'
-      + '<td><b>' + esc(a.tool_id || '-') + '</b></td><td>' + esc(a.action_tier) + '</td>'
-      + '<td>' + statusBadge(a.status) + '</td><td>' + Math.round(a.latency_ms) + 'ms</td>'
-      + '<td><button type="button" class="btn sm light" data-audit-idx="' + idx + '">Inspect</button></td></tr>'
-    ).join('');
+    renderAuditRows();
   } catch (e) {
     $('audit-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed to load audit log: ' + esc(e.message) + '</td></tr>';
   }
 }
+
+$('audit-tail-toggle').addEventListener('click', () => {
+  state.auditLiveTail = !state.auditLiveTail;
+  state.auditLivePaused = false;
+  $('audit-tail-toggle').textContent = state.auditLiveTail ? 'Live Tail: ON' : 'Live Tail: OFF';
+  $('audit-tail-toggle').setAttribute('aria-pressed', String(state.auditLiveTail));
+  $('audit-tail-toggle').classList.toggle('primary', state.auditLiveTail);
+  $('audit-tail-pause').hidden = !state.auditLiveTail;
+  $('audit-tail-pause').textContent = 'Pause';
+});
+$('audit-tail-pause').addEventListener('click', () => {
+  state.auditLivePaused = !state.auditLivePaused;
+  $('audit-tail-pause').textContent = state.auditLivePaused ? 'Resume' : 'Pause';
+});
 
 $('audit-body').addEventListener('click', e => {
   const b = e.target.closest('[data-audit-idx]');
@@ -1754,8 +2519,26 @@ $('audit-body').addEventListener('click', e => {
   $('dlg-audit').showModal();
 });
 
-// 7. Settings
+// 7. Settings + Quick Connect + Diagnostics
+function populateQuickConnect() {
+  const rawPub = ($('public-url').textContent || '').trim();
+  const base = rawPub.startsWith('http') ? rawPub.replace(/\/+$/, '') : location.origin;
+  const mcpUrl = base + '/mcp';
+  const oauthUrl = base + '/.well-known/oauth-authorization-server';
+  $('qc-mcp-url').value = mcpUrl;
+  $('qc-oauth-url').value = oauthUrl;
+  $('qc-snippet').textContent = JSON.stringify({
+    mcpServers: {
+      omnigate: {
+        url: mcpUrl,
+        headers: { Authorization: 'Bearer <TOKEN>' }
+      }
+    }
+  }, null, 2);
+}
+
 async function loadSettings() {
+  populateQuickConnect();
   try {
     const d = await apiJson('settings');
     const s = d.settings;
@@ -1764,6 +2547,9 @@ async function loadSettings() {
     $('set-per-client').value = s.mcp_max_sessions_per_client;
     $('set-idle-min').value = Math.max(1, Math.round(s.mcp_session_idle_ms / 60000));
     $('set-parallel').value = s.mcp_max_parallel_calls;
+    $('set-probe-sec').value = s.health_probe_interval_sec ?? 30;
+    $('set-sync-ms').value = s.sync_timeout_ms ?? 15000;
+    $('set-ret-days').value = s.uptime_retention_days ?? 7;
     $('set-dcr').checked = !!s.oauth_dcr_enabled;
     $('set-grants').checked = !!s.enforce_client_grants;
     $('set-out-limit').value = s.output_char_limit;
@@ -1786,6 +2572,9 @@ $('settings-form').addEventListener('submit', async e => {
     mcp_max_sessions_per_client: Number($('set-per-client').value),
     mcp_session_idle_ms: Number($('set-idle-min').value) * 60000,
     mcp_max_parallel_calls: Number($('set-parallel').value),
+    health_probe_interval_sec: Number($('set-probe-sec').value),
+    sync_timeout_ms: Number($('set-sync-ms').value),
+    uptime_retention_days: Number($('set-ret-days').value),
     oauth_dcr_enabled: $('set-dcr').checked,
     enforce_client_grants: $('set-grants').checked,
     output_char_limit: Number($('set-out-limit').value),
@@ -1798,6 +2587,299 @@ $('settings-form').addEventListener('submit', async e => {
     notify('Gateway settings saved and applied live.');
     loadOverview();
   } catch (err) { $('set-err').textContent = err.message; }
+});
+
+document.addEventListener('click', async e => {
+  const cp = e.target.closest('[data-copy-input]');
+  if (cp) {
+    const inp = $(cp.dataset.copyInput);
+    if (inp && navigator.clipboard) {
+      try { await navigator.clipboard.writeText(inp.value); notify('Copied to clipboard'); } catch {}
+    }
+  }
+});
+
+$('btn-selftest').addEventListener('click', async () => {
+  $('btn-selftest').disabled = true;
+  try {
+    const res = await apiJson('system/selftest', { method: 'POST', timeoutMs: 15000 });
+    $('diag-output').textContent = JSON.stringify(res, null, 2);
+    $('diag-output').hidden = false;
+    notify(res.ok ? 'MCP Self-Test passed (' + res.meta_tools + ' meta-tools)' : 'MCP Self-Test failed', !res.ok);
+  } catch (e) { notify('Self-test failed: ' + e.message, true); }
+  finally { $('btn-selftest').disabled = false; }
+});
+
+$('btn-backup-db').addEventListener('click', async () => {
+  $('btn-backup-db').disabled = true;
+  try {
+    const res = await apiJson('system/backup', { method: 'POST', timeoutMs: 30000 });
+    $('diag-output').textContent = JSON.stringify(res, null, 2);
+    $('diag-output').hidden = false;
+    notify('Host DB backup created (' + fmtBytes(res.bytes) + ', integrity: ' + res.integrity + ')');
+  } catch (e) { notify('Backup failed: ' + e.message, true); }
+  finally { $('btn-backup-db').disabled = false; }
+});
+
+// 8. Uptime & Monitor (Fase 2)
+async function loadUptimeView() {
+  try {
+    const sum = await apiJson('uptime/summary?window=' + encodeURIComponent(state.uptimeWindow));
+    const targets = sum.targets || [];
+    const sel = $('up-target-sel');
+    const prev = state.uptimeTarget || '__gateway__';
+    sel.innerHTML = targets.map(t => '<option value="' + esc(t.target_id) + '">' + esc(t.target_name) + ' (' + esc(t.status) + ')</option>').join('');
+    if (targets.some(t => t.target_id === prev)) sel.value = prev;
+    else if (targets.length) { state.uptimeTarget = targets[0].target_id; sel.value = state.uptimeTarget; }
+
+    const incSel = $('inc-target-filter');
+    const prevInc = incSel.value;
+    incSel.innerHTML = '<option value="">All targets</option>' + targets.map(t => '<option value="' + esc(t.target_id) + '">' + esc(t.target_name) + '</option>').join('');
+    incSel.value = prevInc;
+
+    const upCount = targets.filter(t => t.status === 'UP').length;
+    const degCount = targets.filter(t => t.status === 'DEGRADED' || t.status === 'DOWN').length;
+    $('up-matrix-summary').textContent = upCount + ' UP | ' + degCount + ' DEGRADED/DOWN | ' + (sum.ongoing_incidents || 0) + ' ongoing incidents';
+    $('nc-uptime').textContent = String(sum.ongoing_incidents || 0);
+
+    $('up-matrix-body').innerHTML = targets.length ? targets.map(t => {
+      const pctStr = t.uptime_pct != null ? (t.uptime_pct.toFixed(2) + '%') : 'IDLE';
+      const latStr = (t.avg_latency_ms != null ? t.avg_latency_ms + 'ms' : '-') + ' / ' + (t.last_latency_ms != null ? t.last_latency_ms + 'ms' : '-');
+      const actBtn = t.target_id === '__gateway__'
+        ? '<button type="button" class="btn sm light" data-up-inspect="__gateway__">Timeline</button>'
+        : '<button type="button" class="btn sm light" data-up-probe="' + esc(t.target_id) + '">Probe Now</button><button type="button" class="btn sm light" data-up-inspect="' + esc(t.target_id) + '">Timeline</button>';
+      return '<tr>'
+        + '<td><b>' + esc(t.target_name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(t.target_id) + '</div></td>'
+        + '<td>' + statusBadge(t.status) + '</td>'
+        + '<td class="mono">' + esc(pctStr) + '</td>'
+        + '<td class="mono">' + esc(latStr) + '</td>'
+        + '<td class="cell-wrap">' + esc((t.last_error || '-').slice(0, 140)) + '</td>'
+        + '<td class="cell-actions">' + actBtn + '</td>'
+        + '</tr>';
+    }).join('') : '<tr><td colspan="6" class="state-cell">No uptime samples collected yet. Wait one probe interval or click Probe Now.</td></tr>';
+
+    const curT = targets.find(t => t.target_id === state.uptimeTarget);
+    $('up-target-pct').textContent = curT && curT.uptime_pct != null ? (curT.uptime_pct.toFixed(2) + '% (' + state.uptimeWindow + ')') : ('No active samples (' + state.uptimeWindow + ')');
+    await Promise.all([loadUptimeTimeline(), loadUptimeIncidents(false)]);
+  } catch (e) {
+    $('up-matrix-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed to load uptime summary: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadUptimeTimeline() {
+  try {
+    const tl = await apiJson('uptime/timeline?target=' + encodeURIComponent(state.uptimeTarget) + '&window=' + encodeURIComponent(state.uptimeWindow));
+    const slots = tl.slots || [];
+    const grid = $('up-timeline-grid');
+    grid.innerHTML = slots.map((s, idx) => {
+      const label = fmtDateTime(s.start_ms) + ' | ' + s.status + (s.uptime_pct != null ? (' | ' + s.uptime_pct + '%') : '') + (s.avg_latency_ms != null ? (' | ' + s.avg_latency_ms + 'ms') : '');
+      return '<button type="button" class="tl-seg st-' + esc(s.status) + '" data-tl-idx="' + idx + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"></button>';
+    }).join('');
+    grid._slots = slots;
+    $('up-timeline-meta').textContent = slots.length + ' slots (' + tl.window + ')';
+  } catch (e) {
+    $('up-timeline-grid').innerHTML = '<div class="state-cell">Failed loading timeline: ' + esc(e.message) + '</div>';
+  }
+}
+
+function showSlotReadout(btn) {
+  const slots = $('up-timeline-grid')._slots || [];
+  const s = slots[Number(btn.dataset.tlIdx)];
+  if (!s) return;
+  $('up-timeline-readout').firstElementChild.textContent = fmtDateTime(s.start_ms) + ' to ' + fmtClock(s.end_ms) + ' | Status: ' + s.status + ' | Uptime: ' + (s.uptime_pct != null ? s.uptime_pct + '%' : 'n/a') + ' | Avg Latency: ' + (s.avg_latency_ms != null ? s.avg_latency_ms + 'ms' : '-') + ' | Samples: ' + s.samples;
+}
+$('up-timeline-grid').addEventListener('focusin', e => { const b = e.target.closest('.tl-seg'); if (b) showSlotReadout(b); });
+$('up-timeline-grid').addEventListener('click', e => { const b = e.target.closest('.tl-seg'); if (b) showSlotReadout(b); });
+$('up-timeline-grid').addEventListener('mouseover', e => { const b = e.target.closest('.tl-seg'); if (b) showSlotReadout(b); });
+
+async function loadUptimeIncidents(append) {
+  const qs = new URLSearchParams();
+  if ($('inc-target-filter').value) qs.set('target', $('inc-target-filter').value);
+  if ($('inc-ongoing-only').checked) qs.set('ongoing', 'true');
+  qs.set('limit', '50');
+  if (append && state.incBefore) qs.set('before', String(state.incBefore));
+  try {
+    const d = await apiJson('uptime/incidents?' + qs.toString());
+    const rows = d.incidents || [];
+    state.incBefore = d.next_before || null;
+    $('inc-more').hidden = rows.length < 50 || !state.incBefore;
+    const html = rows.map(i =>
+      '<tr><td><b>' + esc(i.target_name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc(i.target_id) + '</div></td>'
+      + '<td>' + statusBadge(i.severity) + '</td>'
+      + '<td>' + statusBadge(i.status) + '</td>'
+      + '<td>' + esc(fmtDateTime(i.started_at)) + '</td>'
+      + '<td>' + esc(i.resolved_at ? fmtDateTime(i.resolved_at) : 'ONGOING') + '</td>'
+      + '<td class="mono">' + fmtUptime(i.duration_seconds || 0) + '</td>'
+      + '<td class="cell-wrap">' + esc(i.last_error || '-') + '</td></tr>'
+    ).join('');
+    if (append) $('inc-body').insertAdjacentHTML('beforeend', html);
+    else $('inc-body').innerHTML = html || '<tr><td colspan="7" class="state-cell">No incidents recorded for this filter.</td></tr>';
+  } catch (e) {
+    if (!append) $('inc-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed loading incidents: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+$('up-win-24h').addEventListener('click', () => {
+  state.uptimeWindow = '24h';
+  $('up-win-24h').classList.add('primary'); $('up-win-24h').setAttribute('aria-pressed', 'true');
+  $('up-win-7d').classList.remove('primary'); $('up-win-7d').setAttribute('aria-pressed', 'false');
+  loadUptimeView();
+});
+$('up-win-7d').addEventListener('click', () => {
+  state.uptimeWindow = '7d';
+  $('up-win-7d').classList.add('primary'); $('up-win-7d').setAttribute('aria-pressed', 'true');
+  $('up-win-24h').classList.remove('primary'); $('up-win-24h').setAttribute('aria-pressed', 'false');
+  loadUptimeView();
+});
+$('up-target-sel').addEventListener('change', e => { state.uptimeTarget = e.currentTarget.value; loadUptimeTimeline(); });
+$('up-refresh').addEventListener('click', loadUptimeView);
+$('inc-refresh').addEventListener('click', () => { state.incBefore = null; loadUptimeIncidents(false); });
+$('inc-more').addEventListener('click', () => loadUptimeIncidents(true));
+$('up-matrix-body').addEventListener('click', async e => {
+  const insp = e.target.closest('[data-up-inspect]');
+  if (insp) {
+    state.uptimeTarget = insp.dataset.upInspect;
+    $('up-target-sel').value = state.uptimeTarget;
+    loadUptimeTimeline();
+    return;
+  }
+  const pr = e.target.closest('[data-up-probe]');
+  if (pr) {
+    const id = pr.dataset.upProbe;
+    pr.disabled = true;
+    try {
+      const res = await apiJson('upstreams/' + encodeURIComponent(id) + '/probe', { method: 'POST', timeoutMs: 25000 });
+      notify('Probe ' + id + ': ' + res.status + (res.latency_ms != null ? (' (' + res.latency_ms + 'ms)') : ''), res.status !== 'UP');
+      await loadUptimeView();
+    } catch (err) { notify('Probe failed: ' + err.message, true); }
+    finally { pr.disabled = false; }
+  }
+});
+
+// 9. Artifacts & Local Skills (Fase 3)
+async function loadArtifacts() {
+  const qs = new URLSearchParams();
+  if ($('art-filter').value) qs.set('status', $('art-filter').value);
+  qs.set('limit', String(state.artLimit));
+  qs.set('offset', String(state.artOffset));
+  try {
+    const d = await apiJson('artifacts?' + qs.toString());
+    $('art-stats').textContent = d.total + ' total (' + d.active_count + ' active, ' + d.expired_count + ' expired) | ' + fmtBytes(d.total_bytes);
+    $('nc-storage').textContent = String(d.total);
+    const items = d.items || [];
+    $('art-page-info').textContent = 'Showing ' + (items.length ? (state.artOffset + 1) : 0) + ' to ' + (state.artOffset + items.length) + ' of ' + d.total;
+    $('art-prev').disabled = state.artOffset <= 0;
+    $('art-next').disabled = (state.artOffset + items.length) >= d.total;
+    $('art-body').innerHTML = items.length ? items.map(a =>
+      '<tr><td class="mono">' + esc(a.id.slice(0, 14)) + '...</td>'
+      + '<td>' + esc(a.tool_id || '-') + '</td>'
+      + '<td class="mono">' + fmtBytes(a.byte_size) + ' (' + a.char_size + ' ch)</td>'
+      + '<td>' + esc(a.created_at || '-') + '</td>'
+      + '<td>' + esc(a.expires_at || '-') + '</td>'
+      + '<td>' + statusBadge(a.expired ? 'EXPIRED' : 'ACTIVE') + '</td>'
+      + '<td class="cell-actions">'
+      + '<button type="button" class="btn sm light" data-art-view="' + esc(a.id) + '">Preview</button>'
+      + '<button type="button" class="btn sm danger" data-art-del="' + esc(a.id) + '">Delete</button>'
+      + '</td></tr>'
+    ).join('') : '<tr><td colspan="7" class="state-cell">No artifacts match this filter.</td></tr>';
+  } catch (e) {
+    $('art-body').innerHTML = '<tr><td colspan="7" class="state-cell">Failed loading artifacts: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function openRawPreview(kind, id, offset) {
+  state.previewCtx = { kind, id, offset };
+  const url = kind === 'artifact'
+    ? ('artifacts/' + encodeURIComponent(id) + '?offset=' + offset + '&limit=12000')
+    : ('skills/' + encodeURIComponent(id) + '/content?offset=' + offset + '&limit=12000');
+  try {
+    const d = await apiJson(url);
+    $('dlg-preview-title').textContent = (kind === 'artifact' ? 'Artifact: ' : 'Skill SKILL.md: ') + id;
+    $('pv-meta').textContent = 'Offset: ' + offset + ' | Total chars: ' + d.total_chars + ' | Remaining: ' + d.remaining_chars + ' | Raw escaped text only';
+    // Strictly textContent so HTML/JS inside artifacts or SKILL.md is NEVER executed
+    $('pv-body').textContent = d.content || '';
+    $('pv-more').hidden = !(d.remaining_chars > 0);
+    if (!$('dlg-text-preview').open) $('dlg-text-preview').showModal();
+  } catch (e) { notify('Preview failed: ' + e.message, true); }
+}
+$('pv-more').addEventListener('click', () => {
+  if (!state.previewCtx) return;
+  openRawPreview(state.previewCtx.kind, state.previewCtx.id, state.previewCtx.offset + 12000);
+});
+
+$('art-body').addEventListener('click', async e => {
+  const v = e.target.closest('[data-art-view]');
+  if (v) { openRawPreview('artifact', v.dataset.artView, 0); return; }
+  const del = e.target.closest('[data-art-del]');
+  if (del) {
+    const ok = await confirmDialog('Delete Artifact', 'Delete artifact "' + del.dataset.artDel + '" from DB and disk?', 'Delete Artifact');
+    if (!ok) return;
+    try {
+      await apiJson('artifacts/' + encodeURIComponent(del.dataset.artDel), { method: 'DELETE' });
+      notify('Deleted artifact ' + del.dataset.artDel);
+      loadArtifacts();
+    } catch (err) { notify(err.message, true); }
+  }
+});
+$('art-cleanup').addEventListener('click', async () => {
+  try {
+    const dry = await apiJson('artifacts/cleanup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dry_run: true }) });
+    if (dry.removed === 0) {
+      notify('Nothing to clean: 0 expired rows and 0 old orphan files.');
+      return;
+    }
+    const ok = await confirmDialog(
+      'Confirm Artifact Cleanup',
+      'Dry-run found ' + dry.expired_removed + ' expired DB artifact(s) and ' + dry.orphan_removed + ' old orphan file(s) (' + fmtBytes(dry.freed_bytes) + '). Permanently delete them?',
+      'Clean ' + dry.removed + ' Artifacts'
+    );
+    if (!ok) return;
+    const real = await apiJson('artifacts/cleanup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dry_run: false }) });
+    notify('Cleaned ' + real.removed + ' artifacts (' + fmtBytes(real.freed_bytes) + ' freed)');
+    loadArtifacts();
+  } catch (e) { notify('Cleanup failed: ' + e.message, true); }
+});
+$('art-filter').addEventListener('change', () => { state.artOffset = 0; loadArtifacts(); });
+$('art-refresh').addEventListener('click', loadArtifacts);
+$('art-prev').addEventListener('click', () => { state.artOffset = Math.max(0, state.artOffset - state.artLimit); loadArtifacts(); });
+$('art-next').addEventListener('click', () => { state.artOffset += state.artLimit; loadArtifacts(); });
+
+function renderSkillsTable() {
+  const q = $('skill-q').value.trim().toLowerCase();
+  const rows = state.skillsRows.filter(s => !q || s.name.toLowerCase().includes(q) || s.source.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q));
+  $('skill-body').innerHTML = rows.length ? rows.map(s =>
+    '<tr><td><b>' + esc(s.name) + '</b><div style="font-size:10px;color:var(--muted-light)">' + esc((s.description || '').slice(0, 120)) + '</div></td>'
+    + '<td><span class="badge muted">' + esc(s.source) + '</span></td>'
+    + '<td class="cell-wrap mono" style="font-size:11px">' + esc(s.rel_path) + '</td>'
+    + '<td class="mono">' + fmtBytes(s.size_bytes) + '</td>'
+    + '<td>' + statusBadge(s.status) + '</td>'
+    + '<td><button type="button" class="btn sm light" data-skill-view="' + esc(s.name) + '">Preview SKILL.md</button></td></tr>'
+  ).join('') : '<tr><td colspan="6" class="state-cell">No local skills match your filter. Click Rescan Skills to refresh from disk.</td></tr>';
+}
+
+async function loadSkills() {
+  try {
+    const d = await apiJson('skills');
+    state.skillsRows = d.skills || [];
+    $('skill-stats').textContent = state.skillsRows.length + ' local skills indexed';
+    renderSkillsTable();
+  } catch (e) {
+    $('skill-body').innerHTML = '<tr><td colspan="6" class="state-cell">Failed loading skills: ' + esc(e.message) + '</td></tr>';
+  }
+}
+$('skill-q').addEventListener('input', renderSkillsTable);
+$('skill-rescan').addEventListener('click', async () => {
+  $('skill-rescan').disabled = true;
+  try {
+    const res = await apiJson('skills/rescan', { method: 'POST' });
+    notify('Rescanned skills in ' + res.duration_ms + 'ms: ' + res.added + ' added, ' + res.updated + ' updated, ' + res.removed + ' disabled (total ' + res.total + ')');
+    await Promise.all([loadSkills(), loadOverview()]);
+  } catch (e) { notify('Rescan failed: ' + e.message, true); }
+  finally { $('skill-rescan').disabled = false; }
+});
+$('skill-body').addEventListener('click', e => {
+  const b = e.target.closest('[data-skill-view]');
+  if (b) openRawPreview('skill', b.dataset.skillView, 0);
 });
 
 // Filters & refresh bindings
@@ -1823,8 +2905,10 @@ $('btn-refresh').addEventListener('click', loadCurrentView);
 async function loadCurrentView() {
   await loadOverview();
   if (state.view === 'overview') { await Promise.allSettled([loadUpstreams(), loadSystem()]); }
+  else if (state.view === 'uptime') { await loadUptimeView(); }
   else if (state.view === 'servers') { await Promise.allSettled([loadUpstreams(), loadHistory()]); }
   else if (state.view === 'tools') { if (!state.upstreams.length) await loadUpstreams(); await loadTools(); }
+  else if (state.view === 'storage') { await Promise.allSettled([loadArtifacts(), loadSkills()]); }
   else if (state.view === 'sessions') { await loadSessions(); }
   else if (state.view === 'access') { await Promise.allSettled([loadTokens(), loadOAuth(), loadGrants(), loadUpstreams()]); }
   else if (state.view === 'security') { await Promise.allSettled([loadApprovals(), loadAudit()]); }
@@ -1832,6 +2916,8 @@ async function loadCurrentView() {
 }
 
 loadCurrentView();
+pollSyncStatusOnce();
+connectEvents();
 setInterval(() => { if (!document.hidden) loadOverview(); }, 30000);
 </script>
 </body>
