@@ -371,9 +371,21 @@ fn sanitize_skill_tool_name(raw: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct SkillMeta {
+    pub name: String,
+    pub source: String,
+    pub description: String,
+    pub rel_path: String,
+    pub full_path: PathBuf,
+    pub size_bytes: u64,
+    pub mtime_ms: u64,
+}
+
 #[derive(Clone, Default)]
 pub struct BuiltinExecutor {
     skill_paths: Arc<Mutex<HashMap<String, PathBuf>>>,
+    skill_meta: Arc<Mutex<HashMap<String, SkillMeta>>>,
 }
 
 impl BuiltinExecutor {
@@ -417,8 +429,8 @@ impl BuiltinExecutor {
             ),
             (
                 "file_delete",
-                "Hapus file dalam allowed roots (ADMIN).",
-                ToolTier::Write,
+                "Hapus file atau direktori dalam allowed roots (ADMIN, Tier 2 destructive — wajib approval manusia).",
+                ToolTier::Destructive,
                 json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
             ),
             (
@@ -505,7 +517,7 @@ impl BuiltinExecutor {
                     input_schema: Some(schema.clone()),
                     annotations: Some(json!({
                         "readOnlyHint": *tier == ToolTier::Read,
-                        "destructiveHint": false
+                        "destructiveHint": *tier == ToolTier::Destructive
                     })),
                 },
                 &RegisterToolOptions {
@@ -536,36 +548,194 @@ impl BuiltinExecutor {
             rusqlite::params![OPS_SERVER_ID],
         );
 
-        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            let dirs = [
-                home.join(".hermes").join("skills"),
-                home.join(".claude").join("skills"),
-                home.join(".agents").join("skills"),
-            ];
-            let mut found = HashMap::new();
-            for dir in dirs {
-                if dir.is_dir() {
-                    let source = dir
-                        .parent()
-                        .and_then(|p| p.file_name())
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("local")
-                        .trim_start_matches('.')
-                        .to_string();
-                    Self::scan_skill_dir(&dir, &source, &mut found, &conn);
-                }
-            }
-            if let Ok(mut map) = self.skill_paths.lock() {
-                *map = found;
-            }
-        }
+        // Enforce K9: upgrade existing server-ops::file_delete row to Tier 2 destructive.
+        let _ = conn.execute(
+            "UPDATE tools SET tier = 2, annotations_json = '{\"destructiveHint\":true,\"readOnlyHint\":false}', updated_at = CURRENT_TIMESTAMP
+             WHERE id = 'server-ops::file_delete'",
+            [],
+        );
+
+        drop(conn);
+        let _ = self.rescan_skills(db);
     }
 
+    fn skill_roots() -> Vec<(String, PathBuf)> {
+        let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+            return Vec::new();
+        };
+        [
+            ("hermes", home.join(".hermes").join("skills")),
+            ("claude", home.join(".claude").join("skills")),
+            ("agents", home.join(".agents").join("skills")),
+        ]
+        .into_iter()
+        .map(|(src, p)| (src.to_string(), p))
+        .collect()
+    }
+
+    pub fn rescan_skills(&self, db: &Arc<Mutex<Connection>>) -> Value {
+        let started = std::time::Instant::now();
+        let mut found_paths = HashMap::new();
+        let mut found_meta = HashMap::new();
+        let mut added = 0usize;
+        let mut updated = 0usize;
+        let mut removed = 0usize;
+
+        let Ok(conn) = db.lock() else {
+            return json!({ "error": "Database lock error." });
+        };
+
+        let before_active: HashSet<String> = conn
+            .prepare("SELECT name FROM tools WHERE server_id = ?1 AND is_enabled = 1")
+            .and_then(|mut s| {
+                let rows = s.query_map(rusqlite::params![SKILLS_SERVER_ID], |r| {
+                    r.get::<_, String>(0)
+                })?;
+                Ok(rows.flatten().collect())
+            })
+            .unwrap_or_default();
+
+        for (source, dir) in Self::skill_roots() {
+            if dir.is_dir() {
+                Self::scan_skill_dir(
+                    &dir,
+                    &dir,
+                    &source,
+                    &mut found_paths,
+                    &mut found_meta,
+                    &conn,
+                    &before_active,
+                    &mut added,
+                    &mut updated,
+                );
+            }
+        }
+
+        // Disable vanished skills whose SKILL.md no longer exists on disk (PRD §8.3).
+        for old_name in &before_active {
+            if !found_paths.contains_key(old_name) {
+                let changed = conn
+                    .execute(
+                        "UPDATE tools SET is_enabled = 0, status = 'DISABLED', updated_at = CURRENT_TIMESTAMP
+                         WHERE server_id = ?1 AND name = ?2",
+                        rusqlite::params![SKILLS_SERVER_ID, old_name],
+                    )
+                    .unwrap_or(0);
+                if changed > 0 {
+                    removed += 1;
+                }
+            }
+        }
+
+        let total = found_paths.len();
+        if let Ok(mut map) = self.skill_paths.lock() {
+            *map = found_paths;
+        }
+        if let Ok(mut meta_map) = self.skill_meta.lock() {
+            *meta_map = found_meta;
+        }
+
+        json!({
+            "added": added,
+            "updated": updated,
+            "removed": removed,
+            "total": total,
+            "duration_ms": started.elapsed().as_millis() as u64,
+        })
+    }
+
+    pub fn list_skills(&self, conn: &Connection) -> Vec<Value> {
+        let mut status_map: HashMap<String, (String, bool)> = HashMap::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT name, status, is_enabled FROM tools WHERE server_id = ?1",
+        ) && let Ok(rows) = stmt.query_map(rusqlite::params![SKILLS_SERVER_ID], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)? != 0,
+            ))
+        }) {
+            for (name, st, en) in rows.flatten() {
+                status_map.insert(name, (st, en));
+            }
+        }
+        let metas: Vec<SkillMeta> = self
+            .skill_meta
+            .lock()
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default();
+        let mut out: Vec<Value> = metas
+            .into_iter()
+            .map(|m| {
+                let (st, en) = status_map
+                    .get(&m.name)
+                    .cloned()
+                    .unwrap_or_else(|| ("ACTIVE".to_string(), true));
+                json!({
+                    "name": m.name,
+                    "source": m.source,
+                    "description": m.description,
+                    "rel_path": m.rel_path,
+                    "size_bytes": m.size_bytes,
+                    "mtime_ms": m.mtime_ms,
+                    "status": st,
+                    "is_enabled": en,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        out
+    }
+
+    pub fn read_skill_content(
+        &self,
+        name: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Value, String> {
+        let path = self
+            .skill_paths
+            .lock()
+            .ok()
+            .and_then(|m| m.get(name).cloned())
+            .ok_or_else(|| format!("E_SKILL_NOT_FOUND: Skill '{name}' tidak ditemukan."))?;
+        let real_target = fs::canonicalize(&path)
+            .map_err(|e| format!("failed resolving skill path: {e}"))?;
+        let allowed_roots: Vec<PathBuf> = Self::skill_roots()
+            .into_iter()
+            .filter_map(|(_, p)| fs::canonicalize(p).ok())
+            .collect();
+        if !allowed_roots.iter().any(|r| real_target.starts_with(r)) {
+            return Err("E_SECURITY_SYMLINK_ESCAPE: Skill path escapes allowed skill roots.".into());
+        }
+        let raw = fs::read_to_string(&real_target)
+            .map_err(|e| format!("failed reading skill '{name}': {e}"))?;
+        let units: Vec<u16> = raw.encode_utf16().collect();
+        let total_chars = units.len();
+        let eff_limit = limit.clamp(1, 12_000);
+        let lo = offset.min(total_chars);
+        let hi = lo.saturating_add(eff_limit).min(total_chars);
+        let content = String::from_utf16_lossy(&units[lo..hi]);
+        Ok(json!({
+            "name": name,
+            "content": content,
+            "offset": lo,
+            "total_chars": total_chars,
+            "remaining_chars": total_chars.saturating_sub(hi),
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn scan_skill_dir(
+        root_dir: &Path,
         dir: &Path,
         source: &str,
         found: &mut HashMap<String, PathBuf>,
+        found_meta: &mut HashMap<String, SkillMeta>,
         conn: &Connection,
+        before_active: &HashSet<String>,
+        added: &mut usize,
+        updated: &mut usize,
     ) {
         let Ok(entries) = fs::read_dir(dir) else {
             return;
@@ -574,7 +744,17 @@ impl BuiltinExecutor {
         paths.sort();
         for p in paths {
             if p.is_dir() {
-                Self::scan_skill_dir(&p, source, found, conn);
+                Self::scan_skill_dir(
+                    root_dir,
+                    &p,
+                    source,
+                    found,
+                    found_meta,
+                    conn,
+                    before_active,
+                    added,
+                    updated,
+                );
             } else if p.file_name().and_then(|s| s.to_str()) == Some("SKILL.md")
                 && let Ok(content) = fs::read_to_string(&p)
             {
@@ -591,6 +771,19 @@ impl BuiltinExecutor {
                     tool_name = sanitize_skill_tool_name(&format!("{source}-{tool_name}"));
                 }
                 let desc = fm_desc.unwrap_or_else(|| format!("Skill: {raw_name}"));
+                let meta = fs::metadata(&p).ok();
+                let size_bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                let mtime_ms = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                let rel_path = p
+                    .strip_prefix(root_dir)
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_else(|_| p.display().to_string());
+
                 if gateway::register_tool(
                     conn,
                     SKILLS_SERVER_ID,
@@ -609,7 +802,24 @@ impl BuiltinExecutor {
                 )
                 .is_ok()
                 {
-                    found.insert(tool_name, p);
+                    if before_active.contains(&tool_name) {
+                        *updated += 1;
+                    } else {
+                        *added += 1;
+                    }
+                    found.insert(tool_name.clone(), p.clone());
+                    found_meta.insert(
+                        tool_name.clone(),
+                        SkillMeta {
+                            name: tool_name,
+                            source: source.to_string(),
+                            description: desc,
+                            rel_path,
+                            full_path: p,
+                            size_bytes,
+                            mtime_ms,
+                        },
+                    );
                 }
             }
         }
