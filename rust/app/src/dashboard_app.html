@@ -1143,6 +1143,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
         <span class="mono" id="td-latency" style="font-size:12px"></span>
       </div>
       <pre class="pre-code" id="td-output" hidden></pre>
+      <div id="td-images" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
     </form>
   </div>
 </dialog>
@@ -2097,6 +2098,7 @@ $('tool-body').addEventListener('click', async e => {
 async function openToolInspector(toolId) {
   state.activeToolId = toolId;
   $('td-output').hidden = true;
+  if ($('td-images')) { $('td-images').innerHTML = ''; $('td-images').hidden = true; }
   $('td-latency').textContent = '';
   try {
     const d = await apiJson('tools/' + encodeURIComponent(toolId));
@@ -2186,12 +2188,47 @@ $('td-play-form').addEventListener('submit', async e => {
       body: JSON.stringify({ arguments: parsedArgs }),
     });
     $('td-latency').textContent = (res.is_error ? 'ERROR' : 'OK') + ' | ' + Math.round(res.latency_ms) + ' ms';
-    $('td-output').textContent = res.output || '(empty output)';
+    const textOut = res.output || (res.structured_content ? JSON.stringify(res.structured_content, null, 2) : '');
+    $('td-output').textContent = textOut || ((res.images && res.images.length) ? '[image output]' : '(empty output)');
     $('td-output').hidden = false;
+    const imgWrap = $('td-images');
+    if (imgWrap) {
+      imgWrap.innerHTML = '';
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+      const imgs = Array.isArray(res.images) ? res.images : [];
+      if (imgs.length) {
+        imgs.forEach((im, idx) => {
+          const card = document.createElement('div');
+          card.style.cssText = 'border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg-soft, #111)';
+          const cap = document.createElement('div');
+          cap.className = 'mono';
+          cap.style.cssText = 'font-size:11px;margin-bottom:6px;color:var(--muted-light)';
+          const approxKb = Math.round(((im.data || '').length * 3 / 4) / 1024 * 10) / 10;
+          cap.textContent = 'Image #' + (idx + 1) + ' (' + String(im.mimeType || 'unknown') + ', ~' + approxKb + ' KB)';
+          card.appendChild(cap);
+          if (allowedMimes.has(im.mimeType) && typeof im.data === 'string' && im.data.length > 0) {
+            const el = document.createElement('img');
+            el.alt = 'Tool output image #' + (idx + 1);
+            el.style.cssText = 'max-width:100%;height:auto;border-radius:4px;display:block';
+            el.src = 'data:' + im.mimeType + ';base64,' + im.data;
+            card.appendChild(el);
+          } else {
+            const warn = document.createElement('div');
+            warn.textContent = '[unsupported or empty image block]';
+            card.appendChild(warn);
+          }
+          imgWrap.appendChild(card);
+        });
+        imgWrap.hidden = false;
+      } else {
+        imgWrap.hidden = true;
+      }
+    }
   } catch (err) {
     $('td-latency').textContent = 'FAILED';
     $('td-output').textContent = err.message;
     $('td-output').hidden = false;
+    if ($('td-images')) { $('td-images').innerHTML = ''; $('td-images').hidden = true; }
   } finally {
     btn.disabled = false;
   }

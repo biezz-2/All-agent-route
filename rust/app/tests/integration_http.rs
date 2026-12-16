@@ -450,3 +450,389 @@ async fn end_to_end_http_dashboard_sync_lockout_sse_and_restart_gap() {
     srv2.stop();
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// End-to-end MCP image passthrough integration test:
+/// - Mock HTTP MCP upstream returning valid JPEG image block + text + structuredContent.
+/// - Opt-in server (`allowImagePassthrough: true`): image block passed byte-for-byte + Server-Timing header.
+/// - Non-opt-in server (default): image stripped to `[image]` placeholder.
+/// - Artifact-mode server (`imageMode: artifact`): binary artifact stored & retrievable via `read_artifact`,
+///   while a different non-admin client receives `E_ARTIFACT_FORBIDDEN`.
+/// - Audit log contains image metadata (mime, bytes, sha256) and NEVER contains base64 substring.
+/// - Dashboard playground API exposes `images` array for rendered image preview.
+#[tokio::test]
+async fn end_to_end_mcp_image_passthrough_optin_artifact_audit_and_playground() {
+    let tmp = std::env::temp_dir().join(format!("omnigate-img-int-{}", Uuid::new_v4()));
+    let omnigate_dir = tmp.join(".omnigate");
+    std::fs::create_dir_all(&omnigate_dir).unwrap();
+    let db_path = omnigate_dir.join("omnigate.db");
+
+    // Valid minimal JPEG bytes (starts with FF D8 FF)
+    let sample_jpeg_b64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==";
+
+    // Spawn tiny Python mock streamable-http MCP upstream server
+    let mock_port = pick_free_port();
+    let mock_script = format!(
+        r#"
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+IMG = "{sample_jpeg_b64}"
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(n) or b"{{}}")
+        m, mid = body.get("method"), body.get("id")
+        if m == "initialize":
+            res = {{"protocolVersion": "2025-03-26", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "mock-img", "version": "1.0"}}}}
+        elif m == "notifications/initialized":
+            self.send_response(202); self.send_header("Content-Length", "0"); self.end_headers(); return
+        elif m == "tools/list":
+            res = {{"tools": [{{"name": "take_shot", "description": "Return a sample JPEG screenshot.", "inputSchema": {{"type": "object", "properties": {{}}}}, "annotations": {{"readOnlyHint": True, "destructiveHint": False}}}}]}}
+        elif m == "tools/call":
+            res = {{
+                "content": [
+                    {{"type": "text", "text": json.dumps({{"target": "screen", "w": 640, "h": 360}})}},
+                    {{"type": "image", "data": IMG, "mimeType": "image/jpeg"}}
+                ],
+                "structuredContent": {{"width": 640, "height": 360}}
+            }}
+        else:
+            res = {{}}
+        out = json.dumps({{"jsonrpc": "2.0", "id": mid, "result": res}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+HTTPServer(("127.0.0.1", {mock_port}), H).serve_forever()
+"#
+    );
+    let mut mock_child = Command::new("python3")
+        .args(["-u", "-c", &mock_script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn mock HTTP MCP server");
+
+    // Wait for mock server port to listen
+    for _ in 0..40 {
+        if std::net::TcpStream::connect(("127.0.0.1", mock_port)).is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Register 3 upstream entries pointing at the same mock:
+    // 1. img-optin: allowImagePassthrough: true (passthrough)
+    // 2. img-default: default off (placeholder)
+    // 3. img-artifact: allowImagePassthrough: true, imageMode: artifact
+    std::fs::write(
+        omnigate_dir.join("servers.yaml"),
+        format!(
+            "servers:\n\
+             \x20\x20img-optin:\n\
+             \x20\x20\x20\x20displayName: Image Opt-In\n\
+             \x20\x20\x20\x20url: http://127.0.0.1:{mock_port}/mcp\n\
+             \x20\x20\x20\x20enabled: true\n\
+             \x20\x20\x20\x20autoApprove: true\n\
+             \x20\x20\x20\x20allowImagePassthrough: true\n\
+             \x20\x20img-default:\n\
+             \x20\x20\x20\x20displayName: Image Default Off\n\
+             \x20\x20\x20\x20url: http://127.0.0.1:{mock_port}/mcp\n\
+             \x20\x20\x20\x20enabled: true\n\
+             \x20\x20\x20\x20autoApprove: true\n\
+             \x20\x20img-artifact:\n\
+             \x20\x20\x20\x20displayName: Image Artifact Mode\n\
+             \x20\x20\x20\x20url: http://127.0.0.1:{mock_port}/mcp\n\
+             \x20\x20\x20\x20enabled: true\n\
+             \x20\x20\x20\x20autoApprove: true\n\
+             \x20\x20\x20\x20allowImagePassthrough: true\n\
+             \x20\x20\x20\x20imageMode: artifact\n"
+        ),
+    )
+    .unwrap();
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+
+    // Start OmniGate once to create schema + sync mock upstreams
+    let mut srv = TestServer::spawn(&tmp, &db_path);
+    srv.wait_ready(&client).await;
+
+    // Seed an admin token and two non-admin agent tokens
+    let admin_tok = format!("ogn_adm_{}", Uuid::new_v4().simple());
+    let agent_a_tok = format!("ogn_aga_{}", Uuid::new_v4().simple());
+    let agent_b_tok = format!("ogn_agb_{}", Uuid::new_v4().simple());
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        for (id, name, tok, perm) in [
+            ("adm-1", "Admin", &admin_tok, "ADMIN AGENT"),
+            ("agent-a", "Agent A", &agent_a_tok, "AGENT"),
+            ("agent-b", "Agent B", &agent_b_tok, "AGENT"),
+        ] {
+            conn.execute(
+                "INSERT INTO client_tokens (id, client_name, token_hash, permissions) VALUES (?1, ?2, ?3, ?4)",
+                params![id, name, sha256_hex_simple(tok), perm],
+            )
+            .unwrap();
+        }
+    }
+
+    // Helper for MCP initialize + tools/call
+    async fn mcp_init(client: &reqwest::Client, base: &str, tok: &str) -> String {
+        let resp = client
+            .post(format!("{base}/mcp"))
+            .header("authorization", format!("Bearer {tok}"))
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": { "protocolVersion": "2025-03-26" }
+                }))
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        resp.headers()
+            .get("mcp-session-id")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string()
+    }
+
+    // Trigger sync so all 3 mock servers register their `take_shot` tool
+    let login_resp = client
+        .post(format!("{}/login", srv.base_url))
+        .header("content-type", "application/json")
+        .body(serde_json::to_vec(&json!({ "token": admin_tok })).unwrap())
+        .send()
+        .await
+        .unwrap();
+    let cookie_pair = login_resp
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    for sid in ["img-optin", "img-default", "img-artifact"] {
+        let r = client
+            .post(format!(
+                "{}/dashboard/api/servers-managed/{sid}/reconnect",
+                srv.base_url
+            ))
+            .header("cookie", &cookie_pair)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200, "reconnect {sid}");
+    }
+
+    let sess_a = mcp_init(&client, &srv.base_url, &agent_a_tok).await;
+    let sess_b = mcp_init(&client, &srv.base_url, &agent_b_tok).await;
+
+    // 1. Opt-in server returns byte-identical MCP image block + structuredContent + Server-Timing
+    let opt_resp = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("authorization", format!("Bearer {agent_a_tok}"))
+        .header("mcp-session-id", &sess_a)
+        .header("content-type", "application/json")
+        .body(
+            serde_json::to_vec(&json!({
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {
+                    "name": "invoke_read",
+                    "arguments": { "server_id": "img-optin", "tool_name": "take_shot", "arguments": {} }
+                }
+            }))
+            .unwrap(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(opt_resp.status(), 200);
+    assert!(
+        opt_resp.headers().get("server-timing").is_some(),
+        "expected Server-Timing header"
+    );
+    let opt_json = resp_json(opt_resp).await;
+    let opt_content = opt_json["result"]["content"].as_array().unwrap();
+    assert_eq!(opt_content.len(), 2, "got: {opt_json}");
+    assert_eq!(opt_content[0]["type"], "text");
+    assert_eq!(opt_content[1]["type"], "image");
+    assert_eq!(opt_content[1]["mimeType"], "image/jpeg");
+    assert_eq!(opt_content[1]["data"], sample_jpeg_b64);
+    assert_eq!(opt_json["result"]["structuredContent"]["width"], 640);
+
+    // 2. Non-opt-in server keeps [image] placeholder
+    let def_json = resp_json(
+        client
+            .post(format!("{}/mcp", srv.base_url))
+            .header("authorization", format!("Bearer {agent_a_tok}"))
+            .header("mcp-session-id", &sess_a)
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 11,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "invoke_read",
+                        "arguments": { "server_id": "img-default", "tool_name": "take_shot", "arguments": {} }
+                    }
+                }))
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let def_content = def_json["result"]["content"].as_array().unwrap();
+    assert!(!def_content.iter().any(|b| b["type"] == "image"));
+    assert!(def_content.iter().any(|b| b["text"] == "[image]"));
+
+    // 3. Artifact-mode server saves binary artifact; owner retrieves image block; agent-b denied
+    let art_json = resp_json(
+        client
+            .post(format!("{}/mcp", srv.base_url))
+            .header("authorization", format!("Bearer {agent_a_tok}"))
+            .header("mcp-session-id", &sess_a)
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 12,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "invoke_read",
+                        "arguments": { "server_id": "img-artifact", "tool_name": "take_shot", "arguments": {} }
+                    }
+                }))
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let art_note: Value =
+        serde_json::from_str(art_json["result"]["content"][1]["text"].as_str().unwrap()).unwrap();
+    let artifact_id = art_note["artifact_id"].as_str().unwrap().to_string();
+
+    // Owner Agent A retrieves inline image via read_artifact
+    let read_a = resp_json(
+        client
+            .post(format!("{}/mcp", srv.base_url))
+            .header("authorization", format!("Bearer {agent_a_tok}"))
+            .header("mcp-session-id", &sess_a)
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 13,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "read_artifact",
+                        "arguments": { "artifact_id": artifact_id }
+                    }
+                }))
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(read_a["result"]["content"][1]["type"], "image");
+    assert_eq!(read_a["result"]["content"][1]["data"], sample_jpeg_b64);
+
+    // Different non-admin client Agent B is forbidden
+    let read_b = resp_json(
+        client
+            .post(format!("{}/mcp", srv.base_url))
+            .header("authorization", format!("Bearer {agent_b_tok}"))
+            .header("mcp-session-id", &sess_b)
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 14,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "read_artifact",
+                        "arguments": { "artifact_id": artifact_id }
+                    }
+                }))
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(read_b["result"]["isError"], true);
+    assert!(
+        read_b["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("E_ARTIFACT_FORBIDDEN")
+    );
+
+    // 4. Audit logs contain image metadata (mime, bytes, sha256) and NEVER base64 data
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        let meta_rows: Vec<(String, Option<String>, Option<String>)> = conn
+            .prepare("SELECT tool_id, masked_args_json, output_meta_json FROM audit_logs WHERE tool_id = 'img-optin::take_shot'")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .flatten()
+            .collect();
+        assert!(!meta_rows.is_empty());
+        let meta_str = meta_rows[0].2.as_deref().expect("output_meta_json present");
+        assert!(meta_str.contains("image/jpeg"));
+        assert!(meta_str.contains("sha256"));
+        assert!(!meta_str.contains("/9j/4AAQ"));
+        assert!(!meta_str.contains(sample_jpeg_b64));
+    }
+
+    // 5. Dashboard Playground API returns images array + structured_content
+    let pg = resp_json(
+        client
+            .post(format!(
+                "{}/dashboard/api/tools/{}/test",
+                srv.base_url, "img-optin::take_shot"
+            ))
+            .header("cookie", &cookie_pair)
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&json!({ "arguments": {} })).unwrap())
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(pg["is_error"], false);
+    assert_eq!(pg["images"][0]["mimeType"], "image/jpeg");
+    assert_eq!(pg["images"][0]["data"], sample_jpeg_b64);
+    assert_eq!(pg["structured_content"]["width"], 640);
+
+    let _ = mock_child.kill();
+    let _ = mock_child.wait();
+    srv.stop();
+    let _ = std::fs::remove_dir_all(&tmp);
+}

@@ -803,6 +803,35 @@ pub fn log_audit(
     output_chars: Option<i64>,
     artifact_id: Option<&str>,
 ) -> Result<String, String> {
+    log_audit_with_meta(
+        conn,
+        client_id,
+        session_id,
+        tool_id,
+        action_tier,
+        args,
+        status,
+        latency_ms,
+        output_chars,
+        artifact_id,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn log_audit_with_meta(
+    conn: &Connection,
+    client_id: &str,
+    session_id: Option<&str>,
+    tool_id: Option<&str>,
+    action_tier: &str,
+    args: &Map<String, Value>,
+    status: &str,
+    latency_ms: f64,
+    output_chars: Option<i64>,
+    artifact_id: Option<&str>,
+    output_meta_json: Option<&str>,
+) -> Result<String, String> {
     let id = Uuid::new_v4().to_string();
     let canonical = canonicalize_json(&Value::Object(args.clone()));
     let args_hash = sha256_hex(canonical.as_bytes());
@@ -812,8 +841,8 @@ pub fn log_audit(
     conn.execute(
         "INSERT INTO audit_logs (
            id, session_id, client_id, tool_id, action_tier,
-           args_hash, masked_args_json, status, latency_ms, output_chars, artifact_id
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+           args_hash, masked_args_json, status, latency_ms, output_chars, artifact_id, output_meta_json
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id,
             session_id,
@@ -826,6 +855,7 @@ pub fn log_audit(
             latency_ms,
             output_chars,
             artifact_id,
+            output_meta_json,
         ],
     )
     .map_err(|e| format!("audit insert failed: {e}"))?;

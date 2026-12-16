@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
@@ -22,9 +22,9 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::config::{
-    self, ServerYamlEntry, UpstreamServerConfig, UpstreamTransportConfig, entry_to_config,
-    expand_entry_env, load_expansion_env, read_servers_doc, restore_servers_yaml_snapshot,
-    snapshot_servers_yaml, write_servers_doc,
+    self, ServerImageMode, ServerYamlEntry, UpstreamServerConfig, UpstreamTransportConfig,
+    entry_to_config, expand_entry_env, load_expansion_env, read_servers_doc,
+    restore_servers_yaml_snapshot, snapshot_servers_yaml, write_servers_doc,
 };
 use crate::gateway::{self, RegisterToolOptions};
 use crate::security::{ToolDefinition, ToolTier, sanitize_error_string};
@@ -123,10 +123,50 @@ pub struct UpstreamToolInfo {
     pub annotations: Option<Value>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ContentBlock {
+    #[serde(rename = "text")]
+    Text { text: String },
+    #[serde(rename = "image")]
+    Image {
+        data: String,
+        #[serde(rename = "mimeType")]
+        mime_type: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct UpstreamCallResult {
-    pub text: String,
+    pub content: Vec<ContentBlock>,
+    pub structured_content: Option<Value>,
     pub is_error: bool,
+}
+
+impl UpstreamCallResult {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            content: vec![ContentBlock::Text { text: text.into() }],
+            structured_content: None,
+            is_error: false,
+        }
+    }
+
+    pub fn combined_text(&self) -> String {
+        let mut parts = Vec::new();
+        for block in &self.content {
+            if let ContentBlock::Text { text } = block {
+                parts.push(text.as_str());
+            }
+        }
+        parts.join("\n")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpstreamCallOutcome {
+    pub result: UpstreamCallResult,
+    pub image_mode: ServerImageMode,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,40 +219,52 @@ pub fn parse_jsonrpc_http_body(content_type: &str, body: &str) -> Result<Value, 
     serde_json::from_str::<Value>(body).map_err(|e| format!("invalid JSON-RPC response: {e}"))
 }
 
-fn format_call_tool_result(result: &Value) -> UpstreamCallResult {
+pub fn format_call_tool_result(result: &Value) -> UpstreamCallResult {
     let is_error = result
         .get("isError")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let mut parts = Vec::new();
+    let mut content = Vec::new();
     if let Some(Value::Array(items)) = result.get("content") {
         for item in items {
             let kind = item
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or("unknown");
-            if kind == "text" {
-                parts.push(
-                    item.get("text")
+            match kind {
+                "text" => {
+                    let text = item
+                        .get("text")
                         .and_then(Value::as_str)
                         .unwrap_or("")
-                        .to_string(),
-                );
-            } else {
-                parts.push(format!("[{kind}]"));
+                        .to_string();
+                    content.push(ContentBlock::Text { text });
+                }
+                "image" => {
+                    let data = item
+                        .get("data")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let mime_type = item
+                        .get("mimeType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    content.push(ContentBlock::Image { data, mime_type });
+                }
+                other => {
+                    content.push(ContentBlock::Text {
+                        text: format!("[{other}]"),
+                    });
+                }
             }
         }
     }
-    let text = parts.join("\n");
-    let final_text = if !text.is_empty() {
-        text
-    } else if let Some(structured) = result.get("structuredContent") {
-        serde_json::to_string(structured).unwrap_or_default()
-    } else {
-        String::new()
-    };
+    let structured_content = result.get("structuredContent").cloned();
     UpstreamCallResult {
-        text: final_text,
+        content,
+        structured_content,
         is_error,
     }
 }
@@ -1855,20 +1907,18 @@ impl UpstreamRegistry {
         server_id: &str,
         tool_name: &str,
         args: &Map<String, Value>,
-    ) -> Result<String, String> {
+    ) -> Result<UpstreamCallOutcome, String> {
         let Some(connector) = self.get(server_id).await else {
             return Err(format!(
                 "E_UPSTREAM_UNKNOWN_SERVER: Tidak ada connector untuk server '{server_id}'."
             ));
         };
+        let image_mode = connector.config.image_mode;
         let res = connector.call_tool(db, tool_name, args).await?;
-        if res.is_error {
-            let truncated: String = res.text.chars().take(4000).collect();
-            return Err(format!(
-                "UPSTREAM_TOOL_ERROR [{server_id}::{tool_name}]: {truncated}"
-            ));
-        }
-        Ok(res.text)
+        Ok(UpstreamCallOutcome {
+            result: res,
+            image_mode,
+        })
     }
 
     pub async fn list(&self, db: &Arc<StdMutex<Connection>>) -> Vec<ServerListItem> {
@@ -1962,6 +2012,23 @@ impl UpstreamRegistry {
         }
         if let Some(n) = body.get("timeout").and_then(Value::as_u64) {
             entry.timeout = Some(n);
+        }
+        if let Some(b) = body.get("allowImagePassthrough").and_then(Value::as_bool) {
+            entry.allow_image_passthrough = Some(b);
+        }
+        if body.contains_key("imageMode") {
+            match pick_str("imageMode") {
+                None => entry.image_mode = None,
+                Some(raw) => {
+                    let Some(parsed) = ServerImageMode::parse(&raw) else {
+                        return Err(
+                            "E_INVALID_SERVER_CONFIG: imageMode harus passthrough, artifact, atau placeholder."
+                                .into(),
+                        );
+                    };
+                    entry.image_mode = Some(parsed.as_str().to_string());
+                }
+            }
         }
         if let Some(t) = body.get("defaultTier").and_then(Value::as_u64) {
             if t > 2 {
@@ -2352,6 +2419,8 @@ for line in sys.stdin:
             default_tier: ToolTier::Read,
             auto_approve: true,
             request_timeout_ms: Some(5000),
+            allow_image_passthrough: false,
+            image_mode: ServerImageMode::Placeholder,
             transport: UpstreamTransportConfig::StreamableHttp {
                 url: "http://127.0.0.1:1/mcp".into(),
                 headers: BTreeMap::new(),
@@ -2418,6 +2487,8 @@ for line in sys.stdin:
             default_tier: ToolTier::Read,
             auto_approve: true,
             request_timeout_ms: Some(60_000),
+            allow_image_passthrough: false,
+            image_mode: ServerImageMode::Placeholder,
             transport: UpstreamTransportConfig::Stdio {
                 command: "python3".into(),
                 args: vec!["-u".into(), "-c".into(), "import time; time.sleep(30)".into()],
@@ -2511,5 +2582,90 @@ for line in sys.stdin:
         assert_eq!(purged["ok"], true);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn formats_typed_content_blocks_and_structured_content() {
+        // 1. Text only
+        let r_text = format_call_tool_result(&json!({
+            "content": [{ "type": "text", "text": "hello" }]
+        }));
+        assert!(!r_text.is_error);
+        assert_eq!(
+            r_text.content,
+            vec![ContentBlock::Text {
+                text: "hello".into()
+            }]
+        );
+        assert!(r_text.structured_content.is_none());
+
+        // 2. Valid image preserved (not stripped to [image])
+        let r_img = format_call_tool_result(&json!({
+            "content": [{ "type": "image", "data": "AAAA", "mimeType": "image/png" }]
+        }));
+        assert_eq!(
+            r_img.content,
+            vec![ContentBlock::Image {
+                data: "AAAA".into(),
+                mime_type: "image/png".into()
+            }]
+        );
+
+        // 3. Mixed text + image + unknown type
+        let r_mix = format_call_tool_result(&json!({
+            "content": [
+                { "type": "text", "text": "meta" },
+                { "type": "image", "data": "BBBB", "mimeType": "image/jpeg" },
+                { "type": "audio", "data": "CCCC", "mimeType": "audio/mpeg" }
+            ]
+        }));
+        assert_eq!(r_mix.content.len(), 3);
+        assert_eq!(
+            r_mix.content[0],
+            ContentBlock::Text {
+                text: "meta".into()
+            }
+        );
+        assert_eq!(
+            r_mix.content[1],
+            ContentBlock::Image {
+                data: "BBBB".into(),
+                mime_type: "image/jpeg".into()
+            }
+        );
+        assert_eq!(
+            r_mix.content[2],
+            ContentBlock::Text {
+                text: "[audio]".into()
+            }
+        );
+
+        // 4. structuredContent without text stays separate (not flattened into text)
+        let r_sc_only = format_call_tool_result(&json!({
+            "content": [],
+            "structuredContent": { "x": 1 }
+        }));
+        assert!(r_sc_only.content.is_empty());
+        assert_eq!(r_sc_only.structured_content, Some(json!({ "x": 1 })));
+
+        // 5. structuredContent WITH text is NOT dropped
+        let r_sc_both = format_call_tool_result(&json!({
+            "content": [{ "type": "text", "text": "summary" }],
+            "structuredContent": { "ok": true }
+        }));
+        assert_eq!(r_sc_both.content.len(), 1);
+        assert_eq!(r_sc_both.structured_content, Some(json!({ "ok": true })));
+
+        // 6. isError with image preserved
+        let r_err_img = format_call_tool_result(&json!({
+            "isError": true,
+            "content": [
+                { "type": "text", "text": "clicked wrong element" },
+                { "type": "image", "data": "DDDD", "mimeType": "image/webp" }
+            ]
+        }));
+        assert!(r_err_img.is_error);
+        assert_eq!(r_err_img.content.len(), 2);
+        assert!(matches!(r_err_img.content[1], ContentBlock::Image { .. }));
     }
 }

@@ -23,6 +23,34 @@ pub struct HistoryEntry {
     pub bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerImageMode {
+    #[default]
+    Placeholder,
+    Passthrough,
+    Artifact,
+}
+
+impl ServerImageMode {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "placeholder" => Some(Self::Placeholder),
+            "passthrough" => Some(Self::Passthrough),
+            "artifact" => Some(Self::Artifact),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Placeholder => "placeholder",
+            Self::Passthrough => "passthrough",
+            Self::Artifact => "artifact",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerYamlEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,6 +83,13 @@ pub struct ServerYamlEntry {
     pub request_timeout_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout: Option<u64>,
+    #[serde(
+        rename = "allowImagePassthrough",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_image_passthrough: Option<bool>,
+    #[serde(rename = "imageMode", skip_serializing_if = "Option::is_none")]
+    pub image_mode: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +113,8 @@ pub struct UpstreamServerConfig {
     pub default_tier: ToolTier,
     pub auto_approve: bool,
     pub request_timeout_ms: Option<u64>,
+    pub allow_image_passthrough: bool,
+    pub image_mode: ServerImageMode,
     pub transport: UpstreamTransportConfig,
 }
 
@@ -178,6 +215,7 @@ pub fn expand_entry_env(
     out.url = out.url.map(|s| expand_env_str(&s, env_map));
     out.auth = out.auth.map(|s| expand_env_str(&s, env_map));
     out.transport_type = out.transport_type.map(|s| expand_env_str(&s, env_map));
+    out.image_mode = out.image_mode.map(|s| expand_env_str(&s, env_map));
     out.args = out.args.map(|list| {
         list.into_iter()
             .map(|s| expand_env_str(&s, env_map))
@@ -228,6 +266,31 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
     let request_timeout_ms = entry
         .request_timeout_ms
         .or_else(|| entry.timeout.map(|s| s.saturating_mul(1000)));
+    let allow_image_passthrough = entry.allow_image_passthrough.unwrap_or(false);
+    let image_mode = match entry.image_mode.as_deref().and_then(ServerImageMode::parse) {
+        Some(ServerImageMode::Placeholder) => ServerImageMode::Placeholder,
+        Some(ServerImageMode::Artifact) => {
+            if entry.allow_image_passthrough == Some(false) {
+                ServerImageMode::Placeholder
+            } else {
+                ServerImageMode::Artifact
+            }
+        }
+        Some(ServerImageMode::Passthrough) => {
+            if entry.allow_image_passthrough == Some(false) {
+                ServerImageMode::Placeholder
+            } else {
+                ServerImageMode::Passthrough
+            }
+        }
+        None => {
+            if allow_image_passthrough {
+                ServerImageMode::Passthrough
+            } else {
+                ServerImageMode::Placeholder
+            }
+        }
+    };
 
     if let Some(ref cmd) = entry.command {
         return Some(UpstreamServerConfig {
@@ -236,6 +299,8 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
             default_tier,
             auto_approve,
             request_timeout_ms,
+            allow_image_passthrough,
+            image_mode,
             transport: UpstreamTransportConfig::Stdio {
                 command: cmd.clone(),
                 args: entry.args.clone().unwrap_or_default(),
@@ -251,6 +316,8 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
             default_tier,
             auto_approve,
             request_timeout_ms,
+            allow_image_passthrough,
+            image_mode,
             transport: UpstreamTransportConfig::StreamableHttp {
                 url: url.clone(),
                 headers: entry.headers.clone().unwrap_or_default(),
@@ -399,6 +466,10 @@ pub fn parse_servers_yaml(raw: &str, root_key: &str) -> BTreeMap<String, ServerY
                         entry.request_timeout_ms = val_trimmed.parse::<u64>().ok()
                     }
                     "timeout" => entry.timeout = val_trimmed.parse::<u64>().ok(),
+                    "allowImagePassthrough" => {
+                        entry.allow_image_passthrough = val_trimmed.parse::<bool>().ok()
+                    }
+                    "imageMode" => entry.image_mode = Some(unquote_yaml_scalar(val_trimmed)),
                     "args" => {
                         if let Some(arr) = parse_inline_string_array(val_trimmed) {
                             entry.args = Some(arr);
@@ -496,6 +567,12 @@ pub fn serialize_servers_yaml(servers: &BTreeMap<String, ServerYamlEntry>) -> St
         }
         if let Some(v) = e.timeout {
             out.push_str(&format!("    timeout: {v}\n"));
+        }
+        if let Some(v) = e.allow_image_passthrough {
+            out.push_str(&format!("    allowImagePassthrough: {v}\n"));
+        }
+        if let Some(ref v) = e.image_mode {
+            out.push_str(&format!("    imageMode: {}\n", quote_yaml_scalar(v)));
         }
         if let Some(ref args) = e.args {
             if args.is_empty() {
@@ -849,5 +926,46 @@ servers:
         assert!(restore_servers_yaml_snapshot("../evil.yaml", &yaml, &hist).is_err());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_image_passthrough_opt_in_and_defaults_off() {
+        let sample = "\
+servers:
+  default-srv:
+    url: http://127.0.0.1:8000/mcp
+    enabled: true
+  optin-srv:
+    url: http://127.0.0.1:8795/mcp
+    enabled: true
+    allowImagePassthrough: true
+  artifact-srv:
+    url: http://127.0.0.1:8796/mcp
+    enabled: true
+    allowImagePassthrough: true
+    imageMode: artifact
+  denied-override:
+    url: http://127.0.0.1:8797/mcp
+    enabled: true
+    allowImagePassthrough: false
+    imageMode: passthrough
+";
+        let parsed = parse_servers_yaml(sample, "servers");
+        let serialized = serialize_servers_yaml(&parsed);
+        assert_eq!(parsed, parse_servers_yaml(&serialized, "servers"));
+
+        let c_def = entry_to_config("default-srv", &parsed["default-srv"]).unwrap();
+        assert!(!c_def.allow_image_passthrough);
+        assert_eq!(c_def.image_mode, ServerImageMode::Placeholder);
+
+        let c_opt = entry_to_config("optin-srv", &parsed["optin-srv"]).unwrap();
+        assert!(c_opt.allow_image_passthrough);
+        assert_eq!(c_opt.image_mode, ServerImageMode::Passthrough);
+
+        let c_art = entry_to_config("artifact-srv", &parsed["artifact-srv"]).unwrap();
+        assert_eq!(c_art.image_mode, ServerImageMode::Artifact);
+
+        let c_den = entry_to_config("denied-override", &parsed["denied-override"]).unwrap();
+        assert_eq!(c_den.image_mode, ServerImageMode::Placeholder);
     }
 }

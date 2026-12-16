@@ -20,9 +20,9 @@ use crate::auth::{AuthenticatedClient, Permission};
 use crate::builtin::BuiltinExecutor;
 use crate::db::{self, GatewayRuntimeConfig};
 use crate::gateway::{self, LexicalRetrievalEngine};
-use crate::governor::OutputGovernor;
+use crate::governor::{ImagePolicy, OutputGovernor};
 use crate::security::ToolTier;
-use crate::upstream::UpstreamRegistry;
+use crate::upstream::{ContentBlock, UpstreamCallOutcome, UpstreamRegistry};
 
 const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 const TIER2_APPROVAL_TTL_MS: i64 = 5 * 60 * 1000;
@@ -388,7 +388,7 @@ pub fn list_meta_tools(is_admin: bool) -> Vec<Value> {
                     "snapshot": { "type": "string", "description": "Snapshot file name from history (required for rollback)" },
                     "server": {
                         "type": "object",
-                        "description": "Server entry for add/update: {command|url, args, env, headers, cwd, displayName, defaultTier, autoApprove, requestTimeoutMs, enabled}. Exactly one of command (stdio) or url (streamable-http) required."
+                        "description": "Server entry for add/update: {command|url, args, env, headers, cwd, displayName, defaultTier, autoApprove, requestTimeoutMs, enabled, allowImagePassthrough, imageMode}. Exactly one of command (stdio) or url (streamable-http) required."
                     }
                 },
                 "required": ["action"]
@@ -426,6 +426,57 @@ fn tool_text_result(text: String, is_error: bool) -> Value {
     }
 }
 
+fn build_tool_result(
+    content: &[ContentBlock],
+    structured_content: Option<&Value>,
+    is_error: bool,
+) -> Value {
+    let mut obj = Map::new();
+    obj.insert(
+        "content".into(),
+        serde_json::to_value(content).unwrap_or_else(|_| json!([])),
+    );
+    if let Some(sc) = structured_content {
+        obj.insert("structuredContent".into(), sc.clone());
+    }
+    if is_error {
+        obj.insert("isError".into(), Value::Bool(true));
+    }
+    Value::Object(obj)
+}
+
+#[derive(Debug, Clone, Default)]
+struct CallTiming {
+    validate_ms: f64,
+    upstream_ms: f64,
+    govern_ms: f64,
+    total_ms: f64,
+}
+
+impl CallTiming {
+    fn to_server_timing_header(&self) -> String {
+        format!(
+            "validate;dur={:.2}, upstream;dur={:.2}, govern;dur={:.2}, total;dur={:.2}",
+            self.validate_ms, self.upstream_ms, self.govern_ms, self.total_ms
+        )
+    }
+}
+
+fn image_policy_from_cfg(cfg: &GatewayRuntimeConfig) -> ImagePolicy {
+    ImagePolicy {
+        max_bytes_per_image: cfg.image_max_bytes,
+        max_count: cfg.image_max_count,
+        max_total_bytes: cfg.image_total_max_bytes,
+    }
+}
+
+fn timing_logging_enabled() -> bool {
+    matches!(
+        std::env::var("OMNIGATE_TIMING_LOG").as_deref(),
+        Ok("1") | Ok("true") | Ok("TRUE")
+    )
+}
+
 fn jsonrpc_ok(id: Value, result: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
@@ -460,11 +511,11 @@ async fn execute_target(
     server_id: &str,
     tool_name: &str,
     tool_args: &Map<String, Value>,
-) -> Result<String, String> {
+) -> Result<UpstreamCallOutcome, String> {
     if BuiltinExecutor::is_builtin_server(server_id) {
         return ctx
             .builtin
-            .execute(server_id, tool_name, tool_args, ctx.is_admin)
+            .execute_outcome(server_id, tool_name, tool_args, ctx.is_admin)
             .await;
     }
     ctx.registry
@@ -472,38 +523,108 @@ async fn execute_target(
         .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn finish_governed_execution(
     ctx: &McpCallContext<'_>,
     allowed: ToolTier,
     tool_id: &str,
     tool_args: &Map<String, Value>,
-    exec_result: Result<String, String>,
-    latency_ms: f64,
+    exec_result: Result<UpstreamCallOutcome, String>,
+    validate_ms: f64,
+    upstream_ms: f64,
     err_prefix: Option<&str>,
-) -> Value {
+) -> (Value, CallTiming) {
+    let gov_start = Instant::now();
     let Ok(conn) = ctx.db.lock() else {
-        return tool_text_result("Database lock error.".into(), true);
+        let timing = CallTiming {
+            validate_ms,
+            upstream_ms,
+            govern_ms: gov_start.elapsed().as_secs_f64() * 1000.0,
+            total_ms: validate_ms + upstream_ms,
+        };
+        return (tool_text_result("Database lock error.".into(), true), timing);
     };
     match exec_result {
-        Ok(raw_output) => {
-            let governed =
-                ctx.governor
-                    .govern(Some(&conn), &raw_output, "text/plain", Some(tool_id));
-            let _ = gateway::log_audit(
+        Ok(outcome) => {
+            let governed = ctx.governor.govern_blocks(
+                Some(&conn),
+                &outcome.result.content,
+                outcome.result.structured_content.as_ref(),
+                outcome.image_mode,
+                Some(tool_id),
+                Some(ctx.client_id),
+                ctx.session_id,
+            );
+            let govern_ms = gov_start.elapsed().as_secs_f64() * 1000.0;
+            let total_ms = validate_ms + upstream_ms + govern_ms;
+
+            let output_meta_json = if governed.image_meta.is_empty() {
+                None
+            } else {
+                serde_json::to_string(&json!({
+                    "image_count": governed.image_meta.len(),
+                    "image_passthrough_count": governed.image_passthrough_count,
+                    "image_passthrough_bytes": governed.image_passthrough_bytes,
+                    "images": governed.image_meta,
+                }))
+                .ok()
+            };
+
+            let audit_status = if outcome.result.is_error {
+                "ERROR"
+            } else {
+                "SUCCESS"
+            };
+
+            let _ = gateway::log_audit_with_meta(
                 &conn,
                 ctx.client_id,
                 ctx.session_id,
                 Some(tool_id),
                 gateway::action_tier_label(allowed),
                 tool_args,
-                "SUCCESS",
-                latency_ms,
-                Some(governed.char_size as i64),
+                audit_status,
+                upstream_ms,
+                Some(governed.text_char_size as i64),
                 governed.artifact_id.as_deref(),
+                output_meta_json.as_deref(),
             );
-            tool_text_result(governed.content, false)
+
+            if timing_logging_enabled() || total_ms >= 500.0 {
+                eprintln!(
+                    "[omnigate:timing] tool={tool_id} status={audit_status} validate_ms={validate_ms:.2} upstream_ms={upstream_ms:.2} govern_ms={govern_ms:.2} total_ms={total_ms:.2} out_chars={} images={} img_bytes={}",
+                    governed.text_char_size,
+                    governed.image_passthrough_count,
+                    governed.image_passthrough_bytes
+                );
+            }
+
+            let mut content = governed.content;
+            if outcome.result.is_error
+                && let Some(prefix) = err_prefix
+                && let Some(ContentBlock::Text { text }) = content.first_mut()
+            {
+                *text = format!("{prefix}{text}");
+            }
+
+            let timing = CallTiming {
+                validate_ms,
+                upstream_ms,
+                govern_ms,
+                total_ms,
+            };
+            (
+                build_tool_result(
+                    &content,
+                    governed.structured_content.as_ref(),
+                    outcome.result.is_error,
+                ),
+                timing,
+            )
         }
         Err(err) => {
+            let govern_ms = gov_start.elapsed().as_secs_f64() * 1000.0;
+            let total_ms = validate_ms + upstream_ms + govern_ms;
             let _ = gateway::log_audit(
                 &conn,
                 ctx.client_id,
@@ -512,15 +633,26 @@ async fn finish_governed_execution(
                 gateway::action_tier_label(allowed),
                 tool_args,
                 "ERROR",
-                latency_ms,
+                upstream_ms,
                 None,
                 None,
             );
+            if timing_logging_enabled() || total_ms >= 500.0 {
+                eprintln!(
+                    "[omnigate:timing] tool={tool_id} status=ERROR validate_ms={validate_ms:.2} upstream_ms={upstream_ms:.2} govern_ms={govern_ms:.2} total_ms={total_ms:.2}"
+                );
+            }
             let msg = match err_prefix {
                 Some(prefix) => format!("{prefix}{err}"),
                 None => err,
             };
-            tool_text_result(msg, true)
+            let timing = CallTiming {
+                validate_ms,
+                upstream_ms,
+                govern_ms,
+                total_ms,
+            };
+            (tool_text_result(msg, true), timing)
         }
     }
 }
@@ -530,6 +662,17 @@ pub async fn dispatch_meta_tool(
     name: &str,
     args: &Map<String, Value>,
 ) -> Result<Value, String> {
+    dispatch_meta_tool_timed(ctx, name, args)
+        .await
+        .map(|(val, _)| val)
+}
+
+async fn dispatch_meta_tool_timed(
+    ctx: &McpCallContext<'_>,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<(Value, Option<CallTiming>), String> {
+    let call_start = Instant::now();
     match name {
         "search_tools" => {
             let query = args.get("query").and_then(Value::as_str).unwrap_or("");
@@ -561,7 +704,7 @@ pub async fn dispatch_meta_tool(
                 None,
             );
             let text = serde_json::to_string_pretty(&results).unwrap_or_else(|_| "[]".into());
-            Ok(tool_text_result(text, false))
+            Ok((tool_text_result(text, false), None))
         }
         "describe_tool" => {
             let tool_id = args.get("tool_id").and_then(Value::as_str).unwrap_or("");
@@ -572,9 +715,9 @@ pub async fn dispatch_meta_tool(
             match gateway::describe_tool(&conn, tool_id) {
                 Ok(desc) => {
                     let text = serde_json::to_string_pretty(&desc).unwrap_or_else(|_| "{}".into());
-                    Ok(tool_text_result(text, false))
+                    Ok((tool_text_result(text, false), None))
                 }
-                Err(err) => Ok(tool_text_result(err, true)),
+                Err(err) => Ok((tool_text_result(err, true), None)),
             }
         }
         "invoke_read" | "invoke_write" => {
@@ -606,18 +749,27 @@ pub async fn dispatch_meta_tool(
                     ctx.session_id,
                 )
             };
+            let validate_ms = call_start.elapsed().as_secs_f64() * 1000.0;
             let (tool_id, srv, tname, _tier) = match validated {
                 Ok(v) => v,
-                Err(err) => return Ok(tool_text_result(err, true)),
+                Err(err) => return Ok((tool_text_result(err, true), None)),
             };
 
             let start = Instant::now();
             let exec_res = execute_target(ctx, &srv, &tname, &tool_args).await;
-            let latency = start.elapsed().as_secs_f64() * 1000.0;
-            Ok(finish_governed_execution(
-                ctx, allowed, &tool_id, &tool_args, exec_res, latency, None,
+            let upstream_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let (resp_val, timing) = finish_governed_execution(
+                ctx,
+                allowed,
+                &tool_id,
+                &tool_args,
+                exec_res,
+                validate_ms,
+                upstream_ms,
+                None,
             )
-            .await)
+            .await;
+            Ok((resp_val, Some(timing)))
         }
         "invoke_destructive" => {
             let server_id = args.get("server_id").and_then(Value::as_str).unwrap_or("");
@@ -641,19 +793,22 @@ pub async fn dispatch_meta_tool(
                 {
                     Ok(d) => d,
                     Err(err) => {
-                        return Ok(tool_text_result(
-                            format!("[invoke_destructive Error] {err}"),
-                            true,
+                        return Ok((
+                            tool_text_result(format!("[invoke_destructive Error] {err}"), true),
+                            None,
                         ));
                     }
                 };
                 if desc.tier != 2 {
-                    return Ok(tool_text_result(
-                        format!(
-                            "[E_TIER_MISMATCH] Tool '{}' is Tier {}, not Tier 2. Use invoke_read or invoke_write instead.",
-                            desc.id, desc.tier
+                    return Ok((
+                        tool_text_result(
+                            format!(
+                                "[E_TIER_MISMATCH] Tool '{}' is Tier {}, not Tier 2. Use invoke_read or invoke_write instead.",
+                                desc.id, desc.tier
+                            ),
+                            true,
                         ),
-                        true,
+                        None,
                     ));
                 }
 
@@ -718,25 +873,28 @@ pub async fn dispatch_meta_tool(
                     }
                 }
             };
+            let validate_ms = call_start.elapsed().as_secs_f64() * 1000.0;
 
             let (tool_id, srv, tname) = match gate_result {
                 Ok(v) => v,
-                Err(early_resp) => return Ok(early_resp),
+                Err(early_resp) => return Ok((early_resp, None)),
             };
 
             let start = Instant::now();
             let exec_res = execute_target(ctx, &srv, &tname, &tool_args).await;
-            let latency = start.elapsed().as_secs_f64() * 1000.0;
-            Ok(finish_governed_execution(
+            let upstream_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let (resp_val, timing) = finish_governed_execution(
                 ctx,
                 ToolTier::Destructive,
                 &tool_id,
                 &tool_args,
                 exec_res,
-                latency,
+                validate_ms,
+                upstream_ms,
                 Some("[invoke_destructive Error] "),
             )
-            .await)
+            .await;
+            Ok((resp_val, Some(timing)))
         }
         "manage_server" => {
             let action = args.get("action").and_then(Value::as_str).unwrap_or("");
@@ -758,9 +916,12 @@ pub async fn dispatch_meta_tool(
                         None,
                     );
                 }
-                return Ok(tool_text_result(
-                    "[E_PERMISSION_DENIED] manage_server requires ADMIN permission.".into(),
-                    true,
+                return Ok((
+                    tool_text_result(
+                        "[E_PERMISSION_DENIED] manage_server requires ADMIN permission.".into(),
+                        true,
+                    ),
+                    None,
                 ));
             }
 
@@ -794,9 +955,12 @@ pub async fn dispatch_meta_tool(
                     ctx.registry.rollback(ctx.db, snap).await
                 }
                 _ => {
-                    return Ok(tool_text_result(
-                        format!("[E_INVALID_ACTION] Unknown manage_server action '{action}'."),
-                        true,
+                    return Ok((
+                        tool_text_result(
+                            format!("[E_INVALID_ACTION] Unknown manage_server action '{action}'."),
+                            true,
+                        ),
+                        None,
                     ));
                 }
             };
@@ -821,11 +985,11 @@ pub async fn dispatch_meta_tool(
             match res_val {
                 Ok(val) => {
                     let text = serde_json::to_string_pretty(&val).unwrap_or_else(|_| "{}".into());
-                    Ok(tool_text_result(text, false))
+                    Ok((tool_text_result(text, false), None))
                 }
-                Err(err) => Ok(tool_text_result(
-                    format!("[ServerRuntime Error] {err}"),
-                    true,
+                Err(err) => Ok((
+                    tool_text_result(format!("[ServerRuntime Error] {err}"), true),
+                    None,
                 )),
             }
         }
@@ -843,20 +1007,40 @@ pub async fn dispatch_meta_tool(
                 .db
                 .lock()
                 .map_err(|_| "Database lock error.".to_string())?;
-            match ctx
-                .governor
-                .read_artifact(Some(&conn), artifact_id, offset, limit)
-            {
+            match ctx.governor.read_artifact_for_caller(
+                Some(&conn),
+                artifact_id,
+                offset,
+                limit,
+                Some(ctx.client_id),
+                ctx.is_admin,
+            ) {
                 Ok(chunk) => {
-                    let body = json!({
-                        "content": chunk.content,
-                        "totalChars": chunk.total_chars,
-                        "remainingChars": chunk.remaining_chars,
-                    });
+                    let body = if chunk.is_binary {
+                        json!({
+                            "content": chunk.content,
+                            "totalChars": chunk.total_chars,
+                            "remainingChars": chunk.remaining_chars,
+                            "isBinary": true,
+                            "mimeType": chunk.mime_type,
+                            "byteSize": chunk.byte_size,
+                            "encoding": chunk.encoding,
+                        })
+                    } else {
+                        json!({
+                            "content": chunk.content,
+                            "totalChars": chunk.total_chars,
+                            "remainingChars": chunk.remaining_chars,
+                        })
+                    };
                     let text = serde_json::to_string_pretty(&body).unwrap_or_else(|_| "{}".into());
-                    Ok(tool_text_result(text, false))
+                    let mut blocks = vec![ContentBlock::Text { text }];
+                    if let Some(img_block) = chunk.inline_image {
+                        blocks.push(img_block);
+                    }
+                    Ok((build_tool_result(&blocks, None, false), None))
                 }
-                Err(err) => Ok(tool_text_result(err, true)),
+                Err(err) => Ok((tool_text_result(err, true), None)),
             }
         }
         _ => Err(format!("Unknown tool: {name}")),
@@ -864,6 +1048,15 @@ pub async fn dispatch_meta_tool(
 }
 
 fn json_http_response(status: StatusCode, payload: &Value, session_id: Option<&str>) -> Response {
+    json_http_response_with_timing(status, payload, session_id, None)
+}
+
+fn json_http_response_with_timing(
+    status: StatusCode,
+    payload: &Value,
+    session_id: Option<&str>,
+    server_timing: Option<&str>,
+) -> Response {
     let text = serde_json::to_string(payload).unwrap_or_else(|_| "{}".into());
     let mut resp = Response::builder()
         .status(status)
@@ -878,6 +1071,11 @@ fn json_http_response(status: StatusCode, payload: &Value, session_id: Option<&s
     {
         resp.headers_mut().insert("mcp-session-id", hv);
     }
+    if let Some(st) = server_timing
+        && let Ok(hv) = HeaderValue::from_str(st)
+    {
+        resp.headers_mut().insert("server-timing", hv);
+    }
     resp
 }
 
@@ -891,7 +1089,7 @@ async fn dispatch_single_rpc(
     registry: &UpstreamRegistry,
     builtin: &BuiltinExecutor,
     runtime_cfg: &GatewayRuntimeConfig,
-) -> (StatusCode, Option<Value>, Option<String>) {
+) -> (StatusCode, Option<Value>, Option<String>, Option<CallTiming>) {
     let rpc_method = req_val.get("method").and_then(Value::as_str).unwrap_or("");
     let rpc_id = req_val.get("id").cloned();
 
@@ -899,7 +1097,7 @@ async fn dispatch_single_rpc(
         if let Some(sid) = req_session_id {
             let _ = store.touch(sid);
         }
-        return (StatusCode::ACCEPTED, None, None);
+        return (StatusCode::ACCEPTED, None, None, None);
     }
     let id = rpc_id.unwrap_or(Value::Null);
 
@@ -913,6 +1111,7 @@ async fn dispatch_single_rpc(
                         "error": "E_SESSION_LIMIT",
                         "message": "Too many active MCP sessions."
                     })),
+                    None,
                     None,
                 );
             }
@@ -934,7 +1133,12 @@ async fn dispatch_single_rpc(
             },
             "instructions": instructions
         });
-        return (StatusCode::OK, Some(jsonrpc_ok(id, res)), Some(sess.id));
+        return (
+            StatusCode::OK,
+            Some(jsonrpc_ok(id, res)),
+            Some(sess.id),
+            None,
+        );
     }
 
     let session = match req_session_id.and_then(|sid| store.touch(sid)) {
@@ -948,6 +1152,7 @@ async fn dispatch_single_rpc(
                     "Bad Request: No valid session ID provided. Call initialize first.",
                 )),
                 None,
+                None,
             );
         }
     };
@@ -957,6 +1162,7 @@ async fn dispatch_single_rpc(
             StatusCode::OK,
             Some(jsonrpc_ok(id, json!({}))),
             Some(session.id),
+            None,
         ),
         "tools/list" => {
             let tools = list_meta_tools(session.is_admin);
@@ -964,6 +1170,7 @@ async fn dispatch_single_rpc(
                 StatusCode::OK,
                 Some(jsonrpc_ok(id, json!({ "tools": tools }))),
                 Some(session.id),
+                None,
             )
         }
         "tools/call" => {
@@ -979,7 +1186,11 @@ async fn dispatch_single_rpc(
 
             let artifacts_dir = db::get_artifacts_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("omnigate-artifacts"));
-            let governor = OutputGovernor::with_limit(artifacts_dir, runtime_cfg.output_char_limit);
+            let governor = OutputGovernor::with_policy(
+                artifacts_dir,
+                runtime_cfg.output_char_limit,
+                image_policy_from_cfg(runtime_cfg),
+            );
             let ctx = McpCallContext {
                 db,
                 registry,
@@ -990,16 +1201,18 @@ async fn dispatch_single_rpc(
                 is_admin: session.is_admin,
             };
 
-            match dispatch_meta_tool(&ctx, tool_name, &args).await {
-                Ok(result) => (
+            match dispatch_meta_tool_timed(&ctx, tool_name, &args).await {
+                Ok((result, timing)) => (
                     StatusCode::OK,
                     Some(jsonrpc_ok(id, result)),
                     Some(session.id),
+                    timing,
                 ),
                 Err(msg) => (
                     StatusCode::OK,
                     Some(jsonrpc_err(id, -32602, msg)),
                     Some(session.id),
+                    None,
                 ),
             }
         }
@@ -1007,11 +1220,13 @@ async fn dispatch_single_rpc(
             StatusCode::OK,
             Some(jsonrpc_err(id, -32601, format!("Method not found: {other}"))),
             Some(session.id),
+            None,
         ),
     }
 }
 
 /// Direct admin playground execution for the Web Dashboard (respects Output Governor & audit log).
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_tool_playground(
     db: &Arc<Mutex<Connection>>,
     registry: &UpstreamRegistry,
@@ -1020,17 +1235,23 @@ pub async fn execute_tool_playground(
     server_id: &str,
     tool_name: &str,
     tool_args: &Map<String, Value>,
-    output_char_limit: usize,
+    runtime_cfg: &GatewayRuntimeConfig,
 ) -> Result<Value, String> {
     let tool_id = format!("{server_id}::{tool_name}");
+    let val_start = Instant::now();
     let tier = {
         let conn = db.lock().map_err(|_| "Database lock error.".to_string())?;
         let desc = gateway::describe_tool(&conn, &tool_id)?;
         ToolTier::from_i64(desc.tier).unwrap_or(ToolTier::Write)
     };
+    let validate_ms = val_start.elapsed().as_secs_f64() * 1000.0;
     let artifacts_dir =
         db::get_artifacts_dir().unwrap_or_else(|_| std::env::temp_dir().join("omnigate-artifacts"));
-    let governor = OutputGovernor::with_limit(artifacts_dir, output_char_limit);
+    let governor = OutputGovernor::with_policy(
+        artifacts_dir,
+        runtime_cfg.output_char_limit,
+        image_policy_from_cfg(runtime_cfg),
+    );
     let ctx = McpCallContext {
         db,
         registry,
@@ -1043,22 +1264,50 @@ pub async fn execute_tool_playground(
     let start = Instant::now();
     let exec_res = execute_target(&ctx, server_id, tool_name, tool_args).await;
     let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
-    let result_val = finish_governed_execution(
+    let (result_val, _timing) = finish_governed_execution(
         &ctx,
         tier,
         &tool_id,
         tool_args,
         exec_res,
+        validate_ms,
         latency_ms,
         None,
     )
     .await;
+
+    let mut text_parts: Vec<&str> = Vec::new();
+    let mut images: Vec<Value> = Vec::new();
+    if let Some(items) = result_val.get("content").and_then(Value::as_array) {
+        for item in items {
+            match item.get("type").and_then(Value::as_str) {
+                Some("text") => {
+                    if let Some(t) = item.get("text").and_then(Value::as_str) {
+                        text_parts.push(t);
+                    }
+                }
+                Some("image") => {
+                    if let (Some(mime), Some(data)) = (
+                        item.get("mimeType").and_then(Value::as_str),
+                        item.get("data").and_then(Value::as_str),
+                    ) {
+                        images.push(json!({ "mimeType": mime, "data": data }));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let combined_text = text_parts.join("\n");
     Ok(json!({
         "tool_id": tool_id,
         "tier": tier as u8,
         "latency_ms": latency_ms,
         "is_error": result_val.get("isError").and_then(Value::as_bool).unwrap_or(false),
-        "output": result_val.pointer("/content/0/text").and_then(Value::as_str).unwrap_or(""),
+        "output": combined_text,
+        "content": result_val.get("content").cloned().unwrap_or_else(|| json!([])),
+        "images": images,
+        "structured_content": result_val.get("structuredContent").cloned(),
     }))
 }
 
@@ -1139,7 +1388,7 @@ pub async fn handle_mcp_http(
             let sem_c = sem.clone();
             set.spawn(async move {
                 let _permit = sem_c.acquire_owned().await.ok();
-                let (_status, resp_opt, out_sid) = dispatch_single_rpc(
+                let (_status, resp_opt, out_sid, _timing) = dispatch_single_rpc(
                     &item,
                     sid_owned.as_deref(),
                     &client_c,
@@ -1177,7 +1426,7 @@ pub async fn handle_mcp_http(
         return json_http_response(StatusCode::OK, &Value::Array(ordered), resp_sid.as_deref());
     }
 
-    let (status, payload_opt, out_sid) = dispatch_single_rpc(
+    let (status, payload_opt, out_sid, timing_opt) = dispatch_single_rpc(
         &req_val,
         req_session_id,
         client,
@@ -1188,8 +1437,14 @@ pub async fn handle_mcp_http(
         runtime_cfg,
     )
     .await;
+    let timing_hdr = timing_opt.map(|t| t.to_server_timing_header());
     match payload_opt {
-        Some(payload) => json_http_response(status, &payload, out_sid.as_deref()),
+        Some(payload) => json_http_response_with_timing(
+            status,
+            &payload,
+            out_sid.as_deref(),
+            timing_hdr.as_deref(),
+        ),
         None => Response::builder()
             .status(status)
             .body(Body::empty())
@@ -1437,6 +1692,78 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("hostname"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn builtin_file_read_image_returns_validated_image_block_and_clean_audit() {
+        let db = setup_db();
+        let tmp = std::env::temp_dir().join(format!("omnigate-fimg-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let img_path = tmp.join("sample.png");
+        let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 1, 2, 3, 4, 5];
+        std::fs::write(&img_path, &png_bytes).unwrap();
+        let expected_b64 = crate::governor::encode_base64(&png_bytes);
+
+        register_tool(
+            &db.lock().unwrap(),
+            "server-ops",
+            &ToolDefinition {
+                name: "file_read_image".into(),
+                description: Some("Read image file.".into()),
+                input_schema: Some(json!({"type": "object"})),
+                annotations: Some(json!({"readOnlyHint": true})),
+            },
+            &RegisterToolOptions {
+                tier: ToolTier::Read,
+                auto_approve: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let gov = OutputGovernor::new(tmp.join("artifacts"));
+        let reg = UpstreamRegistry::new(tmp.join("servers.yaml"), tmp.join("history"));
+        let builtin = BuiltinExecutor::new();
+        let ctx = McpCallContext {
+            db: &db,
+            registry: &reg,
+            builtin: &builtin,
+            governor: &gov,
+            client_id: "admin-1",
+            session_id: Some("sess-img"),
+            is_admin: true,
+        };
+
+        let args: Map<String, Value> = serde_json::from_value(json!({
+            "server_id": "server-ops",
+            "tool_name": "file_read_image",
+            "arguments": { "path": img_path.to_string_lossy() }
+        }))
+        .unwrap();
+        let res = dispatch_meta_tool(&ctx, "invoke_read", &args).await.unwrap();
+        assert!(res.get("isError").is_none());
+        let blocks = res["content"].as_array().unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0]["type"], "text");
+        assert!(!blocks[0]["text"].as_str().unwrap().contains(&expected_b64));
+        assert_eq!(blocks[1]["type"], "image");
+        assert_eq!(blocks[1]["mimeType"], "image/png");
+        assert_eq!(blocks[1]["data"], expected_b64);
+
+        // Verify audit contains metadata but zero base64
+        let meta_json: String = db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT COALESCE(output_meta_json, '') FROM audit_logs WHERE tool_id = 'server-ops::file_read_image' ORDER BY created_at DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(meta_json.contains("image/png"));
+        assert!(!meta_json.contains(&expected_b64));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

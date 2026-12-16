@@ -1239,7 +1239,7 @@ async fn dash_tool_test_handler(
         server_id,
         tool_name,
         &tool_args,
-        cfg.output_char_limit,
+        &cfg,
     )
     .await
     {
@@ -2352,7 +2352,16 @@ async fn dash_artifact_get_handler(
         .get("limit")
         .and_then(|s| s.parse::<f64>().ok())
         .unwrap_or(12_000.0);
-    let gov = governor::OutputGovernor::new(state.omnigate_dir.join("artifacts"));
+    let cfg = state.snapshot_cfg();
+    let gov = governor::OutputGovernor::with_policy(
+        state.omnigate_dir.join("artifacts"),
+        cfg.output_char_limit,
+        governor::ImagePolicy {
+            max_bytes_per_image: cfg.image_max_bytes,
+            max_count: cfg.image_max_count,
+            max_total_bytes: cfg.image_total_max_bytes,
+        },
+    );
     let Ok(conn) = state.db.lock() else {
         return db_lock_error();
     };
@@ -2364,6 +2373,10 @@ async fn dash_artifact_get_handler(
                 "content": chunk.content,
                 "total_chars": chunk.total_chars,
                 "remaining_chars": chunk.remaining_chars,
+                "is_binary": chunk.is_binary,
+                "mime_type": chunk.mime_type,
+                "byte_size": chunk.byte_size,
+                "encoding": chunk.encoding,
             }),
         ),
         Err(msg) => {

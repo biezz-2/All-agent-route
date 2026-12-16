@@ -13,6 +13,10 @@ use serde_json::{Map, Value};
 pub const SCHEMA_VERSION: i32 = 10;
 pub const SYSTEM_CLIENT_ID: &str = "system";
 
+pub const DEFAULT_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const DEFAULT_IMAGE_MAX_COUNT: usize = 4;
+pub const DEFAULT_IMAGE_TOTAL_MAX_BYTES: usize = 4 * 1024 * 1024;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GatewayRuntimeConfig {
     pub mcp_max_sessions: usize,
@@ -22,6 +26,9 @@ pub struct GatewayRuntimeConfig {
     pub oauth_dcr_enabled: bool,
     pub enforce_client_grants: bool,
     pub output_char_limit: usize,
+    pub image_max_bytes: usize,
+    pub image_max_count: usize,
+    pub image_total_max_bytes: usize,
     pub health_probe_interval_sec: u64,
     pub sync_timeout_ms: u64,
     pub uptime_retention_days: u64,
@@ -89,6 +96,21 @@ impl GatewayRuntimeConfig {
                 .and_then(|v| v.parse::<usize>().ok())
                 .filter(|&v| v >= 1000)
                 .unwrap_or(12_000),
+            image_max_bytes: std::env::var("OMNIGATE_IMAGE_MAX_BYTES")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .map(|v| v.clamp(64 * 1024, 20 * 1024 * 1024))
+                .unwrap_or(DEFAULT_IMAGE_MAX_BYTES),
+            image_max_count: std::env::var("OMNIGATE_IMAGE_MAX_COUNT")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .map(|v| v.clamp(1, 16))
+                .unwrap_or(DEFAULT_IMAGE_MAX_COUNT),
+            image_total_max_bytes: std::env::var("OMNIGATE_IMAGE_TOTAL_MAX_BYTES")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .map(|v| v.clamp(64 * 1024, 32 * 1024 * 1024))
+                .unwrap_or(DEFAULT_IMAGE_TOTAL_MAX_BYTES),
             health_probe_interval_sec: 30,
             sync_timeout_ms: 15_000,
             uptime_retention_days: 7,
@@ -142,6 +164,27 @@ impl GatewayRuntimeConfig {
             .filter(|&n| (1_000..=500_000).contains(&n))
         {
             cfg.output_char_limit = v;
+        }
+        if let Some(v) = stored
+            .get("image_max_bytes")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (65_536..=20 * 1024 * 1024).contains(&n))
+        {
+            cfg.image_max_bytes = v;
+        }
+        if let Some(v) = stored
+            .get("image_max_count")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (1..=16).contains(&n))
+        {
+            cfg.image_max_count = v;
+        }
+        if let Some(v) = stored
+            .get("image_total_max_bytes")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| (65_536..=32 * 1024 * 1024).contains(&n))
+        {
+            cfg.image_total_max_bytes = v;
         }
         if let Some(v) = stored
             .get("health_probe_interval_sec")
@@ -256,6 +299,27 @@ impl GatewayRuntimeConfig {
             }
             writes.push(("output_char_limit", v.to_string()));
             next.output_char_limit = v as usize;
+        }
+        if let Some(v) = patch.get("image_max_bytes").and_then(Value::as_u64) {
+            if !(65_536..=20 * 1024 * 1024).contains(&v) {
+                return Err("image_max_bytes must be between 65536 and 20971520.".into());
+            }
+            writes.push(("image_max_bytes", v.to_string()));
+            next.image_max_bytes = v as usize;
+        }
+        if let Some(v) = patch.get("image_max_count").and_then(Value::as_u64) {
+            if !(1..=16).contains(&v) {
+                return Err("image_max_count must be between 1 and 16.".into());
+            }
+            writes.push(("image_max_count", v.to_string()));
+            next.image_max_count = v as usize;
+        }
+        if let Some(v) = patch.get("image_total_max_bytes").and_then(Value::as_u64) {
+            if !(65_536..=32 * 1024 * 1024).contains(&v) {
+                return Err("image_total_max_bytes must be between 65536 and 33554432.".into());
+            }
+            writes.push(("image_total_max_bytes", v.to_string()));
+            next.image_total_max_bytes = v as usize;
         }
         if let Some(v) = patch
             .get("health_probe_interval_sec")
@@ -548,6 +612,7 @@ const BASE_DDL: &str = "
     id TEXT PRIMARY KEY,
     tool_id TEXT NOT NULL,
     session_id TEXT,
+    client_id TEXT,
     content_path TEXT NOT NULL,
     byte_size INTEGER NOT NULL,
     char_size INTEGER NOT NULL,
@@ -569,6 +634,7 @@ const BASE_DDL: &str = "
     latency_ms REAL NOT NULL,
     output_chars INTEGER,
     artifact_id TEXT REFERENCES artifacts(id) ON DELETE SET NULL,
+    output_meta_json TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -686,7 +752,28 @@ const BASE_DDL: &str = "
     ON uptime_incidents(target_id) WHERE resolved_at IS NULL;
 ";
 
+fn ensure_column(conn: &Connection, table: &str, column: &str, col_def: &str) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("pragma table_info({table}) failed: {e}"))?;
+    let exists = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("read table_info({table}) failed: {e}"))?
+        .flatten()
+        .any(|name| name == column);
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {col_def}"),
+            [],
+        )
+        .map_err(|e| format!("alter table {table} add {column} failed: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
+    ensure_column(conn, "artifacts", "client_id", "TEXT")?;
+    ensure_column(conn, "audit_logs", "output_meta_json", "TEXT")?;
     let current: i32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| format!("read user_version failed: {e}"))?;

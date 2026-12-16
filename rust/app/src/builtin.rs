@@ -13,8 +13,10 @@ use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 use tokio::process::Command;
 
+use crate::config::ServerImageMode;
 use crate::gateway::{self, RegisterToolOptions};
 use crate::security::{ToolDefinition, ToolTier};
+use crate::upstream::{ContentBlock, UpstreamCallOutcome, UpstreamCallResult};
 
 pub const OPS_SERVER_ID: &str = "server-ops";
 pub const SKILLS_SERVER_ID: &str = "local-skills";
@@ -823,6 +825,65 @@ impl BuiltinExecutor {
                 }
             }
         }
+    }
+
+    pub async fn execute_outcome(
+        &self,
+        server_id: &str,
+        tool_name: &str,
+        args: &Map<String, Value>,
+        is_admin: bool,
+    ) -> Result<UpstreamCallOutcome, String> {
+        if server_id == OPS_SERVER_ID && tool_name == "file_read_image" {
+            let roots = env_roots();
+            let path_arg = args
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "path is required".to_string())?;
+            let resolved = resolve_in_roots(path_arg, &roots)?;
+            let meta = fs::metadata(&resolved)
+                .map_err(|e| format!("stat '{}' failed: {e}", resolved.display()))?;
+            if meta.len() > 5 * 1024 * 1024 {
+                return Err(format!(
+                    "E_FILE_TOO_LARGE: '{}' melebihi batas 5MB.",
+                    resolved.display()
+                ));
+            }
+            let bytes = fs::read(&resolved)
+                .map_err(|e| format!("read '{}' failed: {e}", resolved.display()))?;
+            let mime = detect_mime(&bytes);
+            if !mime.starts_with("image/") {
+                return Err(format!(
+                    "E_NOT_AN_IMAGE: '{}' terdeteksi sebagai {mime}.",
+                    resolved.display()
+                ));
+            }
+            let summary = serde_json::to_string_pretty(&json!({
+                "path": resolved.display().to_string(),
+                "mimeType": mime,
+                "size": bytes.len(),
+            }))
+            .unwrap_or_else(|_| "{}".into());
+            return Ok(UpstreamCallOutcome {
+                result: UpstreamCallResult {
+                    content: vec![
+                        ContentBlock::Text { text: summary },
+                        ContentBlock::Image {
+                            data: base64_encode(&bytes),
+                            mime_type: mime.to_string(),
+                        },
+                    ],
+                    structured_content: None,
+                    is_error: false,
+                },
+                image_mode: ServerImageMode::Passthrough,
+            });
+        }
+        let text = self.execute(server_id, tool_name, args, is_admin).await?;
+        Ok(UpstreamCallOutcome {
+            result: UpstreamCallResult::text(text),
+            image_mode: ServerImageMode::Placeholder,
+        })
     }
 
     pub async fn execute(
