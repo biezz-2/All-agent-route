@@ -790,6 +790,43 @@ pub fn register_tool(
     }
 }
 
+/// Cap stored audit args: full exec_command/file_write payloads (scripts,
+/// base64) otherwise grow omnigate.db by hundreds of MB per busy day.
+/// args_hash stays over the full canonical args, so forensics keep the
+/// fingerprint; only the human-readable preview is truncated.
+pub const AUDIT_ARGS_MAX_BYTES: usize = 8192;
+/// Audit rows older than this are pruned opportunistically on insert.
+pub const AUDIT_RETENTION_DAYS: i64 = 30;
+
+pub fn truncate_audit_args(masked_json: String) -> String {
+    if masked_json.len() <= AUDIT_ARGS_MAX_BYTES {
+        return masked_json;
+    }
+    let original_bytes = masked_json.len();
+    let mut end = AUDIT_ARGS_MAX_BYTES;
+    while !masked_json.is_char_boundary(end) {
+        end -= 1;
+    }
+    serde_json::json!({
+        "_truncated": true,
+        "_original_bytes": original_bytes,
+        "preview": &masked_json[..end],
+    })
+    .to_string()
+}
+
+fn prune_old_audit_logs(conn: &Connection) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static INSERTS: AtomicU64 = AtomicU64::new(0);
+    if INSERTS.fetch_add(1, Ordering::Relaxed) % 1000 != 999 {
+        return;
+    }
+    let _ = conn.execute(
+        "DELETE FROM audit_logs WHERE created_at < datetime('now', ?1)",
+        params![format!("-{AUDIT_RETENTION_DAYS} days")],
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn log_audit(
     conn: &Connection,
@@ -836,7 +873,9 @@ pub fn log_audit_with_meta(
     let canonical = canonicalize_json(&Value::Object(args.clone()));
     let args_hash = sha256_hex(canonical.as_bytes());
     let masked = mask_sensitive_args(args);
-    let masked_json = serde_json::to_string(&masked).unwrap_or_else(|_| "{}".into());
+    let masked_json = truncate_audit_args(
+        serde_json::to_string(&masked).unwrap_or_else(|_| "{}".into()),
+    );
 
     conn.execute(
         "INSERT INTO audit_logs (
@@ -859,6 +898,7 @@ pub fn log_audit_with_meta(
         ],
     )
     .map_err(|e| format!("audit insert failed: {e}"))?;
+    prune_old_audit_logs(conn);
     Ok(id)
 }
 
@@ -867,6 +907,18 @@ mod tests {
     use super::*;
     use crate::db::{DatabaseConfig, init_database, seed_builtin_servers};
     use serde_json::json;
+
+    #[test]
+    fn truncates_oversized_audit_args() {
+        let small = "{\"command\":\"ls\"}".to_string();
+        assert_eq!(truncate_audit_args(small.clone()), small);
+        let big = format!("{{\"command\":\"{}\"}}", "x".repeat(100_000));
+        let out = truncate_audit_args(big);
+        assert!(out.len() < AUDIT_ARGS_MAX_BYTES + 200, "{}", out.len());
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["_truncated"], true);
+        assert_eq!(v["_original_bytes"], 100_014);
+    }
 
     #[test]
     fn validates_identifiers_and_rug_pull_lock() {
