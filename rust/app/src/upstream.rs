@@ -528,6 +528,7 @@ impl HttpTransport {
     ) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
+            .pool_max_idle_per_host(0)
             .timeout(timeout)
             .build()
             .map_err(|e| format!("build http client failed: {e}"))?;
@@ -793,8 +794,9 @@ impl UpstreamConnector {
         }
 
         let started = Instant::now();
-        let timeout =
-            timeout_override.unwrap_or_else(|| Duration::from_millis(self.config.effective_timeout_ms()));
+        let timeout = timeout_override
+            .unwrap_or_else(|| Duration::from_millis(self.config.effective_timeout_ms()))
+            .min(Duration::from_secs(10));
         let active_res = match &self.config.transport {
             UpstreamTransportConfig::Stdio {
                 command,
@@ -844,8 +846,8 @@ impl UpstreamConnector {
         let tools_res = Self::fetch_all_tools(&active, &self.config.id, timeout).await;
         match tools_res {
             Ok(tools) => {
-                let count = self.register_fetched_tools(db, &tools);
                 *self.transport.write().await = Some(active);
+                let count = self.register_fetched_tools(db, &tools);
                 self.record_success(started.elapsed().as_millis() as u64);
                 Ok(count)
             }
@@ -986,11 +988,12 @@ impl UpstreamConnector {
         tool_name: &str,
         args: &Map<String, Value>,
     ) -> Result<UpstreamCallResult, String> {
-        let mut active = match self.transport.read().await.clone() {
+        let existing = { self.transport.read().await.clone() };
+        let mut active = match existing {
             Some(t) => t,
             None => {
                 self.connect(db).await?;
-                self.transport.read().await.clone().ok_or_else(|| {
+                { self.transport.read().await.clone() }.ok_or_else(|| {
                     format!(
                         "E_UPSTREAM_NOT_CONNECTED: Connector '{}' belum connect.",
                         self.config.id

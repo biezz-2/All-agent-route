@@ -942,8 +942,10 @@ async fn dispatch_meta_tool_timed(
                     Ok(json!({ "history": history }))
                 }
                 "add" => {
+                    let server_id = server_obj.get("id").and_then(Value::as_str).unwrap_or("");
+                    let effective_id = if !id_arg.is_empty() { id_arg } else { server_id };
                     ctx.registry
-                        .add(ctx.db, (!id_arg.is_empty()).then_some(id_arg), &server_obj)
+                        .add(ctx.db, (!effective_id.is_empty()).then_some(effective_id), &server_obj)
                         .await
                 }
                 "update" => ctx.registry.update(ctx.db, id_arg, &server_obj).await,

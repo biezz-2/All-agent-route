@@ -3091,6 +3091,7 @@ async fn main() {
         tokio::spawn(async move {
             let backoff_map: Mutex<HashMap<String, (u32, i64)>> = Mutex::new(HashMap::new());
             let mut last_prune = Instant::now();
+            tokio::time::sleep(Duration::from_secs(45)).await;
             loop {
                 let cfg = probe_state.snapshot_cfg();
                 let mut samples = probe_state
