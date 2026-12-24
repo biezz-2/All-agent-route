@@ -28,6 +28,8 @@ mod units;
 #[allow(dead_code)]
 mod upstream;
 #[allow(dead_code)]
+mod upstream_oauth;
+#[allow(dead_code)]
 mod uptime;
 
 use std::collections::{HashMap, HashSet};

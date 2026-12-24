@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: i32 = 10;
+pub const SCHEMA_VERSION: i32 = 11;
 pub const SYSTEM_CLIENT_ID: &str = "system";
 
 pub const DEFAULT_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -750,6 +750,30 @@ const BASE_DDL: &str = "
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_uptime_incidents_one_open
     ON uptime_incidents(target_id) WHERE resolved_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS upstream_oauth_clients (
+    server_id TEXT PRIMARY KEY, issuer TEXT NOT NULL, client_id TEXT NOT NULL,
+    client_secret_enc TEXT,
+    token_endpoint_auth_method TEXT NOT NULL DEFAULT 'none'
+      CHECK (token_endpoint_auth_method IN ('none','client_secret_basic','client_secret_post')),
+    authorization_endpoint TEXT NOT NULL, token_endpoint TEXT NOT NULL,
+    registration_endpoint TEXT, revocation_endpoint TEXT, scope TEXT, resource TEXT,
+    redirect_uri TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS upstream_oauth_tokens (
+    server_id TEXT PRIMARY KEY, access_token_enc TEXT NOT NULL, refresh_token_enc TEXT,
+    token_type TEXT NOT NULL DEFAULT 'Bearer', expires_at INTEGER, scope TEXT,
+    obtained_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    refresh_failures INTEGER NOT NULL DEFAULT 0, last_error_code TEXT, last_error_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS upstream_oauth_pending (
+    state_hash TEXT PRIMARY KEY, server_id TEXT NOT NULL, issuer TEXT NOT NULL,
+    code_verifier_enc TEXT NOT NULL, nonce_hash TEXT, redirect_uri TEXT NOT NULL,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_upstream_oauth_pending_expiry ON upstream_oauth_pending(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_upstream_oauth_pending_server ON upstream_oauth_pending(server_id);
+
 ";
 
 fn ensure_column(conn: &Connection, table: &str, column: &str, col_def: &str) -> Result<(), String> {
@@ -913,5 +937,17 @@ mod tests {
         assert_eq!(reloaded.mcp_max_parallel_calls, 48);
         assert!(reloaded.oauth_dcr_enabled);
         assert_eq!(reloaded.output_char_limit, 24000);
+    }
+
+    #[test]
+    fn schema_v11_upstream_oauth_tables_and_idempotent() {
+        let conn = init_database(&DatabaseConfig { db_path: None, in_memory: true }).unwrap();
+        let ver: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(ver, 11);
+        for t in ["upstream_oauth_clients","upstream_oauth_tokens","upstream_oauth_pending"] {
+            let n: i64 = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1", params![t], |r| r.get(0)).unwrap();
+            assert_eq!(n, 1);
+        }
+        run_migrations(&conn).unwrap();
     }
 }

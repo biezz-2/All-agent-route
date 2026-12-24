@@ -16,7 +16,10 @@ default = []
 https-upstream = ["reqwest/rustls-tls"]
 
 [dependencies]
+aes-gcm = { version = "0.10", features = ["getrandom"] }
 axum = "0.8"
+getrandom = "0.3"
+zeroize = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures-core = "0.3"
 reqwest = { version = "0.12", default-features = false }
