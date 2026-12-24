@@ -1180,9 +1180,17 @@ async fn dash_upstreams_handler(State(state): State<AppState>, headers: HeaderMa
                 None => (is_builtin, upstream::ConnectorHealth::default()),
             };
             let managed = managed_entries.contains_key(&id);
+            let auth_oauth = managed_entries.iter().any(|(k, e)| {
+                config::sanitize_server_id(e.id.as_deref().unwrap_or(k)) == id
+                    && e.auth.as_deref().map(|a| a.trim().eq_ignore_ascii_case("oauth")) == Some(true)
+            });
+            let oauth_connected = auth_oauth
+                && state.upstream_oauth.status(&id).map(|st| st.connected).unwrap_or(false);
             let from_hermes = !managed && !is_builtin && hermes_ids.contains(&id);
             obj.insert("connected".into(), Value::Bool(connected));
             obj.insert("managed".into(), Value::Bool(managed));
+            obj.insert("auth_oauth".into(), Value::Bool(auth_oauth));
+            obj.insert("oauth_connected".into(), Value::Bool(oauth_connected));
             obj.insert("builtin".into(), Value::Bool(is_builtin));
             obj.insert("from_hermes".into(), Value::Bool(from_hermes));
             obj.insert(

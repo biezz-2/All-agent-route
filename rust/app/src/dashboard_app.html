@@ -1638,6 +1638,12 @@ function renderServersTable() {
     if (!s.builtin) {
       actBtns.push('<button type="button" class="btn sm light" data-srv-act="reconnect" data-srv-id="' + esc(s.id) + '">Sync</button>');
     }
+    if (s.auth_oauth) {
+      actBtns.push('<button type="button" class="btn sm light primary" data-srv-act="oauth-connect" data-srv-id="' + esc(s.id) + '">' + (s.oauth_connected ? 'Reconnect OAuth' : 'Connect OAuth') + '</button>');
+      if (s.oauth_connected) {
+        actBtns.push('<button type="button" class="btn sm danger" data-srv-act="oauth-disconnect" data-srv-id="' + esc(s.id) + '">Disconnect OAuth</button>');
+      }
+    }
     if (s.managed) {
       actBtns.push('<button type="button" class="btn sm light" data-srv-act="edit" data-srv-id="' + esc(s.id) + '">Edit</button>');
       actBtns.push('<button type="button" class="btn sm light" data-srv-act="' + (s.status === 'DISABLED' ? 'enable' : 'disable') + '" data-srv-id="' + esc(s.id) + '">' + (s.status === 'DISABLED' ? 'Enable' : 'Disable') + '</button>');
@@ -1715,6 +1721,52 @@ async function handleServerAction(act, id, btnEl) {
       await apiJson('servers-managed/' + encodeURIComponent(id), { method: 'DELETE' });
       notify('Deleted server ' + id);
       await Promise.all([loadUpstreams(), loadHistory(), loadOverview()]);
+    } catch (e) { notify(e.message, true); }
+    return;
+  }
+  if (act === 'oauth-connect') {
+    // Open the tab synchronously inside the click gesture so popup
+    // blockers allow it; navigate it once connect returns authorize_url.
+    const win = window.open('about:blank', '_blank');
+    notify('Memulai koneksi OAuth untuk ' + id + '...');
+    try {
+      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/connect', { method: 'POST', credentials: 'same-origin' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
+      const url = data.authorize_url || data.authorization_url;
+      if (!url) throw new Error('Server tidak mengembalikan authorize_url');
+      if (win && !win.closed) { win.location.href = url; }
+      else if (!window.open(url, '_blank')) { throw new Error('Popup diblokir browser; izinkan popup untuk dashboard ini lalu coba lagi'); }
+      notify('Tab login OAuth ' + id + ' dibuka. Selesaikan login di tab baru.');
+      let tries = 0;
+      const poll = setInterval(async () => {
+        tries += 1;
+        try {
+          const sr = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/status', { credentials: 'same-origin' });
+          const st = await sr.json().catch(() => ({}));
+          if (st.connected) {
+            clearInterval(poll);
+            notify('OAuth ' + id + ' terhubung.');
+            await Promise.all([loadUpstreams(), loadOverview()]);
+          }
+        } catch (_) {}
+        if (tries >= 100) clearInterval(poll);
+      }, 3000);
+    } catch (e) {
+      if (win && !win.closed) win.close();
+      notify('Connect OAuth gagal untuk ' + id + ': ' + e.message, true);
+    }
+    return;
+  }
+  if (act === 'oauth-disconnect') {
+    const ok = await confirmDialog('Disconnect OAuth', 'Putus koneksi OAuth upstream "' + id + '" dan hapus token tersimpan? Server perlu Connect OAuth lagi untuk dipakai.', 'Disconnect OAuth');
+    if (!ok) return;
+    try {
+      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
+      notify('OAuth ' + id + ' terputus.');
+      await Promise.all([loadUpstreams(), loadOverview()]);
     } catch (e) { notify(e.message, true); }
     return;
   }
