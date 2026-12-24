@@ -86,3 +86,47 @@ mod tests{
         assert!(load_tokens(&c,"figma").unwrap().is_none());
     }
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Client {
+    pub issuer: String, pub client_id: String, pub client_secret_enc: Option<String>,
+    pub token_endpoint_auth_method: String, pub authorization_endpoint: String,
+    pub token_endpoint: String, pub registration_endpoint: Option<String>,
+    pub revocation_endpoint: Option<String>, pub scope: Option<String>,
+    pub resource: Option<String>, pub redirect_uri: String,
+}
+pub fn save_client(conn:&Connection,server_id:&str,c:&Client,now_ms:i64)->Result<(),String>{
+    conn.execute("INSERT INTO upstream_oauth_clients(server_id,issuer,client_id,client_secret_enc,token_endpoint_auth_method,authorization_endpoint,token_endpoint,registration_endpoint,revocation_endpoint,scope,resource,redirect_uri,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13)
+        ON CONFLICT(server_id) DO UPDATE SET issuer=excluded.issuer,client_id=excluded.client_id,client_secret_enc=excluded.client_secret_enc,token_endpoint_auth_method=excluded.token_endpoint_auth_method,authorization_endpoint=excluded.authorization_endpoint,token_endpoint=excluded.token_endpoint,registration_endpoint=excluded.registration_endpoint,revocation_endpoint=excluded.revocation_endpoint,scope=excluded.scope,resource=excluded.resource,redirect_uri=excluded.redirect_uri,updated_at=excluded.updated_at",
+        params![server_id,c.issuer,c.client_id,c.client_secret_enc,c.token_endpoint_auth_method,c.authorization_endpoint,c.token_endpoint,c.registration_endpoint,c.revocation_endpoint,c.scope,c.resource,c.redirect_uri,now_ms])
+        .map_err(err)?; Ok(())
+}
+pub fn load_client(conn:&Connection,server_id:&str)->Result<Option<Client>,String>{
+    conn.query_row("SELECT issuer,client_id,client_secret_enc,token_endpoint_auth_method,authorization_endpoint,token_endpoint,registration_endpoint,revocation_endpoint,scope,resource,redirect_uri FROM upstream_oauth_clients WHERE server_id=?1",
+        params![server_id],|r|Ok(Client{issuer:r.get(0)?,client_id:r.get(1)?,client_secret_enc:r.get(2)?,
+            token_endpoint_auth_method:r.get(3)?,authorization_endpoint:r.get(4)?,token_endpoint:r.get(5)?,
+            registration_endpoint:r.get(6)?,revocation_endpoint:r.get(7)?,scope:r.get(8)?,resource:r.get(9)?,redirect_uri:r.get(10)?}))
+        .optional().map_err(err)
+}
+pub fn delete_client(conn:&Connection,server_id:&str)->Result<(),String>{
+    conn.execute("DELETE FROM upstream_oauth_clients WHERE server_id=?1",params![server_id]).map_err(err)?; Ok(())
+}
+/// Any encrypted material present? Used to fail closed when the key is missing.
+pub fn has_encrypted_rows(conn:&Connection)->Result<bool,String>{
+    let n:i64=conn.query_row("SELECT (SELECT COUNT(*) FROM upstream_oauth_tokens)+(SELECT COUNT(*) FROM upstream_oauth_clients WHERE client_secret_enc IS NOT NULL)+(SELECT COUNT(*) FROM upstream_oauth_pending)",[],|r|r.get(0)).map_err(err)?;
+    Ok(n>0)
+}
+pub fn record_refresh_failure(conn:&Connection,server_id:&str,code:&str,now_ms:i64)->Result<(),String>{
+    conn.execute("UPDATE upstream_oauth_tokens SET refresh_failures=refresh_failures+1,last_error_code=?2,last_error_at=?3 WHERE server_id=?1",
+        params![server_id,code,now_ms]).map_err(err)?; Ok(())
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct TokenStatus { pub connected: bool, pub expires_at: Option<i64>, pub scope: Option<String>,
+    pub refresh_failures: i64, pub last_error_code: Option<String>, pub has_refresh_token: bool }
+pub fn token_status(conn:&Connection,server_id:&str)->Result<TokenStatus,String>{
+    let row=conn.query_row("SELECT expires_at,scope,refresh_failures,last_error_code,refresh_token_enc IS NOT NULL FROM upstream_oauth_tokens WHERE server_id=?1",
+        params![server_id],|r|Ok(TokenStatus{connected:true,expires_at:r.get(0)?,scope:r.get(1)?,
+            refresh_failures:r.get(2)?,last_error_code:r.get(3)?,has_refresh_token:r.get(4)?}))
+        .optional().map_err(err)?;
+    Ok(row.unwrap_or(TokenStatus{connected:false,expires_at:None,scope:None,refresh_failures:0,last_error_code:None,has_refresh_token:false}))
+}

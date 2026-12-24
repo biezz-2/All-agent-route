@@ -83,6 +83,7 @@ struct AppState {
     omnigate_dir: PathBuf,
     port: u16,
     issuer: String,
+    upstream_oauth: upstream_oauth::flow::OAuthManager,
     public_url: Option<String>,
     started_at: Instant,
 }
@@ -179,6 +180,110 @@ fn require_dashboard_sess(
     let conn = state.db.lock().map_err(|_| db_lock_error())?;
     dashboard::get_dashboard_session(&conn, headers)
         .ok_or_else(dashboard::dashboard_unauth_response)
+}
+
+fn require_admin_or_dashboard(state: &AppState, headers: &HeaderMap) -> Result<(), Response> {
+    if require_admin_bearer(state, headers).is_ok() {
+        return Ok(());
+    }
+    // Dashboard cookie session is accepted only with a custom header (CSRF guard).
+    if headers.contains_key("x-omnigate-dashboard") {
+        require_dashboard_sess(state, headers)?;
+        return Ok(());
+    }
+    Err(oauth::oauth_error(StatusCode::UNAUTHORIZED, "unauthorized", Some("Admin authentication required.")))
+}
+
+fn upstream_oauth_entry(state: &AppState, id: &str) -> Result<(String, Option<String>), Response> {
+    let doc = config::read_servers_doc(&state.servers_yaml_path).unwrap_or_default();
+    let env_map = config::load_expansion_env();
+    for (key, entry) in &doc {
+        let expanded = config::expand_entry_env(entry, &env_map);
+        if config::sanitize_server_id(expanded.id.as_deref().unwrap_or(key)) != id {
+            continue;
+        }
+        if expanded.auth.as_deref().map(|a| a.trim().eq_ignore_ascii_case("oauth")) != Some(true) {
+            return Err(oauth::oauth_error(StatusCode::BAD_REQUEST, "invalid_request", Some("Server tidak dikonfigurasi auth: oauth.")));
+        }
+        let url = expanded.url.clone().ok_or_else(|| oauth::oauth_error(StatusCode::BAD_REQUEST, "invalid_request", Some("Server oauth wajib punya url.")))?;
+        return Ok((url, expanded.oauth_scopes.clone()));
+    }
+    Err(oauth::oauth_error(StatusCode::NOT_FOUND, "not_found", Some("Server tidak ditemukan di servers.yaml.")))
+}
+
+async fn admin_upstream_oauth_connect_handler(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_admin_or_dashboard(&state, &headers) { return resp; }
+    let (url, scopes) = match upstream_oauth_entry(&state, &id) { Ok(v) => v, Err(r) => return r };
+    match state.upstream_oauth.begin_connect(&id, &url, scopes.as_deref()).await {
+        Ok(authorize_url) => guards::json_serialize_response(StatusCode::OK, &json!({
+            "ok": true, "server_id": id, "authorize_url": authorize_url,
+            "redirect_uri": state.upstream_oauth.redirect_uri(),
+        })),
+        Err(e) => guards::json_serialize_response(StatusCode::BAD_GATEWAY, &json!({
+            "ok": false, "error": security::sanitize_error_string(&e, 300),
+        })),
+    }
+}
+
+async fn upstream_oauth_callback_handler(State(state): State<AppState>, req: Request<Body>) -> Response {
+    // No admin session here by design: the single-use hashed state issued to
+    // an admin-gated connect is the credential (DESIGN.md langkah 4).
+    let q = parse_query_map(req.uri());
+    let html = |status: StatusCode, msg: &str| {
+        let mut resp = Response::new(Body::from(format!("<!doctype html><html lang=\"id\"><meta charset=\"utf-8\"><title>OmniGate OAuth</title><body><p>{msg}</p></body></html>")));
+        *resp.status_mut() = status;
+        resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        resp
+    };
+    if q.contains_key("error") {
+        return html(StatusCode::BAD_REQUEST, "Koneksi OAuth ditolak/dibatalkan di penyedia. Tutup tab ini dan coba lagi dari dashboard.");
+    }
+    let (Some(code), Some(st)) = (q.get("code"), q.get("state")) else {
+        return html(StatusCode::BAD_REQUEST, "Callback OAuth tidak lengkap.");
+    };
+    match state.upstream_oauth.handle_callback(code, st).await {
+        Ok(server_id) => {
+            let mut note = "Token tersimpan terenkripsi.".to_string();
+            if let Some(conn) = state.registry.get(&server_id).await {
+                match conn.reconnect(&state.db).await {
+                    Ok(n) => note = format!("Terhubung, {n} tool terdaftar."),
+                    Err(e) => note = format!("Token tersimpan, reconnect belum berhasil: {}", security::sanitize_error_string(&e, 200)),
+                }
+            }
+            html(StatusCode::OK, &format!("OAuth upstream '{server_id}' selesai. {note} Tutup tab ini."))
+        }
+        Err(e) => html(StatusCode::BAD_REQUEST, &format!("Callback OAuth gagal: {}", security::sanitize_error_string(&e, 200))),
+    }
+}
+
+async fn admin_upstream_oauth_disconnect_handler(State(state): State<AppState>, Path(id): Path<String>, req: Request<Body>) -> Response {
+    let (parts, body) = req.into_parts();
+    if let Err(resp) = require_admin_or_dashboard(&state, &parts.headers) { return resp; }
+    let bytes = match read_body_bytes(body).await { Ok(b) => b, Err(r) => return r };
+    let delete_client = parse_json_object(&bytes).get("delete_client").and_then(Value::as_bool).unwrap_or(false);
+    match state.upstream_oauth.disconnect(&id, delete_client).await {
+        Ok(revoked) => {
+            if let Some(conn) = state.registry.get(&id).await {
+                conn.disconnect().await;
+                conn.mark_degraded(&state.db, "OAuth upstream terputus, perlu reconnect");
+            }
+            guards::json_serialize_response(StatusCode::OK, &json!({"ok": true, "server_id": id, "revoked": revoked, "delete_client": delete_client}))
+        }
+        Err(e) => guards::json_serialize_response(StatusCode::INTERNAL_SERVER_ERROR, &json!({"ok": false, "error": security::sanitize_error_string(&e, 300)})),
+    }
+}
+
+async fn admin_upstream_oauth_status_handler(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_admin_or_dashboard(&state, &headers) { return resp; }
+    match state.upstream_oauth.status(&id) {
+        Ok(st) => guards::json_serialize_response(StatusCode::OK, &json!({
+            "server_id": id, "connected": st.connected, "expires_at": st.expires_at,
+            "scope": st.scope, "has_refresh_token": st.has_refresh_token,
+            "refresh_failures": st.refresh_failures, "last_error_code": st.last_error_code,
+        })),
+        Err(e) => guards::json_serialize_response(StatusCode::INTERNAL_SERVER_ERROR, &json!({"ok": false, "error": security::sanitize_error_string(&e, 300)})),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3054,6 +3159,8 @@ async fn main() {
     let uptime_tracker = uptime::UptimeTracker::default();
     let live_counts = Arc::new(RwLock::new(LiveServerCounts::default()));
 
+    let upstream_oauth = upstream_oauth::flow::OAuthManager::new(db_arc.clone(), omnigate_dir.clone(), issuer.clone());
+    registry.set_oauth_manager(upstream_oauth.clone()).await;
     let state = AppState {
         db: db_arc.clone(),
         mcp_sessions,
@@ -3070,6 +3177,7 @@ async fn main() {
         omnigate_dir,
         port,
         issuer,
+        upstream_oauth,
         public_url,
         started_at: Instant::now(),
     };
@@ -3237,6 +3345,7 @@ async fn main() {
             get(authorize_get_handler).post(authorize_post_handler),
         )
         .route("/token", post(token_handler))
+        .route("/oauth/upstream/callback", get(upstream_oauth_callback_handler))
         .route("/mcp", any(mcp_handler))
         .route("/sse", get(sse_get_handler))
         .route("/sse/messages", post(sse_messages_post_handler))
@@ -3262,6 +3371,9 @@ async fn main() {
             "/admin/servers/{id}/disable",
             post(admin_servers_disable_handler),
         )
+        .route("/admin/servers/{id}/oauth/connect", post(admin_upstream_oauth_connect_handler))
+        .route("/admin/servers/{id}/oauth/disconnect", post(admin_upstream_oauth_disconnect_handler))
+        .route("/admin/servers/{id}/oauth/status", get(admin_upstream_oauth_status_handler))
         .route("/admin/tools", get(admin_tools_list_handler))
         .route(
             "/admin/tools/{id}/approve",

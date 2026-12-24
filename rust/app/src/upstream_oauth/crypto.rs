@@ -104,6 +104,32 @@ impl SecretBox {
         Ok(Zeroizing::new(String::from_utf8(pt).map_err(|_|CryptoError)?))
     }
 }
+impl SecretBox {
+    /// Explicit creation on first connect only (DESIGN.md §4.2): load if present,
+    /// else create key file O_EXCL 0600. Caller must fail closed first when
+    /// encrypted rows exist but no key is loadable.
+    pub fn load_or_create(omnigate_dir:&Path)->R<Self>{
+        if let Some(b)=Self::load(omnigate_dir)?{ return Ok(b); }
+        if std::env::var("OMNIGATE_UPSTREAM_OAUTH_KEY").map(|v|!v.trim().is_empty()).unwrap_or(false){
+            return Err(CryptoError);
+        }
+        let path=std::env::var("OMNIGATE_UPSTREAM_OAUTH_KEY_FILE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| omnigate_dir.join("upstream-oauth.key"));
+        let key=random_bytes::<32>()?;
+        let encoded=base64url_encode(&key);
+        std::fs::create_dir_all(omnigate_dir).map_err(|_|CryptoError)?;
+        let mut opts=std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        { use std::os::unix::fs::OpenOptionsExt; opts.mode(0o600); }
+        use std::io::Write;
+        let mut f=opts.open(&path).map_err(|_|CryptoError)?;
+        f.write_all(encoded.as_bytes()).map_err(|_|CryptoError)?;
+        f.write_all(b"\n").map_err(|_|CryptoError)?;
+        Ok(Self::from_key_bytes(key))
+    }
+}
 pub fn generate_code_verifier()->R<String>{ Ok(base64url_encode(&random_bytes::<32>()?)) }
 pub fn generate_state()->R<String>{ Ok(base64url_encode(&random_bytes::<32>()?)) }
 pub fn state_hash(state:&str)->String{ sha256_hex(state.as_bytes()) }
