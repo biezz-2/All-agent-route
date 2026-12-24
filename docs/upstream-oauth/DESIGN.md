@@ -1,6 +1,6 @@
 # Desain OAuth Upstream OmniGate — Langkah 1–2
 
-Status: desain, belum implementasi kode. Branch `feat/upstream-oauth`
+Status: langkah 1-7 terimplementasi di branch ini (mock AS, cargo test hijau); langkah 8 deploy menunggu jendela restart Maringai, Figma live belum diuji. Contoh Figma: FIGMA.md + servers.example.yaml (servers.yaml produksi tidak diubah). Branch `feat/upstream-oauth`
 dari `main` `f002e3b` (ahead 8 dari `origin/main`, working tree bersih
 saat branch dibuat, 2026-12-24). Rujukan:
 `DOKUMEN-INFRASTRUKTUR-OAUTH-UPSTREAM.md` (2026-12-23) langkah 1–9.
