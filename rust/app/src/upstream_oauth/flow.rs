@@ -223,6 +223,18 @@ fn sanitized_error_code(body: &[u8]) -> &'static str {
     "server_error"
 }
 
+/// DCR failure message. A bare 403 (Figma MCP, verified live 2026-12-25)
+/// means the authorization server only registers allowlisted/catalog
+/// clients; "OmniGate" is not one, so retrying cannot succeed until the
+/// client is listed (Figma MCP Catalog / waitlist) or a supported client
+/// is used. Never echo the upstream body beyond the allowlisted code.
+fn dcr_error(status: u16, body: &[u8]) -> String {
+    if status == 403 {
+        return "E_UPSTREAM_OAUTH_DCR: registrasi klien ditolak HTTP 403; penyedia hanya menerima klien terdaftar/allowlist (mis. Figma MCP Catalog), OmniGate belum terdaftar sehingga Connect tidak akan berhasil sampai klien didaftarkan atau memakai klien yang didukung".to_string();
+    }
+    format!("E_UPSTREAM_OAUTH_DCR: HTTP {status} {}", sanitized_error_code(body))
+}
+
 fn b64_std(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
@@ -382,10 +394,7 @@ impl OAuthManager {
                 let status = resp.status().as_u16();
                 let bytes = resp.bytes().await.unwrap_or_default();
                 if !(200..300).contains(&status) {
-                    return Err(format!(
-                        "E_UPSTREAM_OAUTH_DCR: HTTP {status} {}",
-                        sanitized_error_code(&bytes)
-                    ));
+                    return Err(dcr_error(status, &bytes));
                 }
                 let doc: Value = serde_json::from_slice(&bytes)
                     .map_err(|_| "E_UPSTREAM_OAUTH_DCR: respons bukan JSON".to_string())?;
@@ -951,6 +960,13 @@ mod tests {
         let sid = mgr.handle_callback("mock-code", &state).await.unwrap();
         assert_eq!(sid, "figma-official");
         (url, state)
+    }
+
+    #[test]
+    fn dcr_403_message_explains_allowlist() {
+        let e = dcr_error(403, b"Forbidden");
+        assert!(e.contains("403") && e.contains("allowlist"), "{e}");
+        assert!(dcr_error(500, br#"{"error":"server_error"}"#).contains("HTTP 500 server_error"));
     }
 
     #[tokio::test]

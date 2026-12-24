@@ -219,9 +219,14 @@ async fn admin_upstream_oauth_connect_handler(State(state): State<AppState>, Pat
             "ok": true, "server_id": id, "authorize_url": authorize_url,
             "redirect_uri": state.upstream_oauth.redirect_uri(),
         })),
-        Err(e) => guards::json_serialize_response(StatusCode::BAD_GATEWAY, &json!({
-            "ok": false, "error": security::sanitize_error_string(&e, 300),
-        })),
+        Err(e) => {
+            // Not 502: Cloudflare replaces origin 502 bodies with its own
+            // error page, hiding the reason from the dashboard.
+            eprintln!("[omnigate:upstream-oauth] connect {id} gagal: {}", security::sanitize_error_string(&e, 300));
+            guards::json_serialize_response(StatusCode::UNPROCESSABLE_ENTITY, &json!({
+                "ok": false, "error": security::sanitize_error_string(&e, 300),
+            }))
+        }
     }
 }
 
