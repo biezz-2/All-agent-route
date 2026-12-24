@@ -1730,7 +1730,7 @@ async function handleServerAction(act, id, btnEl) {
     const win = window.open('about:blank', '_blank');
     notify('Memulai koneksi OAuth untuk ' + id + '...');
     try {
-      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/connect', { method: 'POST', credentials: 'same-origin' });
+      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/connect', { method: 'POST', credentials: 'same-origin', headers: { 'x-omnigate-dashboard': '1' } });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
       const url = data.authorize_url || data.authorization_url;
@@ -1742,7 +1742,7 @@ async function handleServerAction(act, id, btnEl) {
       const poll = setInterval(async () => {
         tries += 1;
         try {
-          const sr = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/status', { credentials: 'same-origin' });
+          const sr = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/status', { credentials: 'same-origin', headers: { 'x-omnigate-dashboard': '1' } });
           const st = await sr.json().catch(() => ({}));
           if (st.connected) {
             clearInterval(poll);
@@ -1762,7 +1762,7 @@ async function handleServerAction(act, id, btnEl) {
     const ok = await confirmDialog('Disconnect OAuth', 'Putus koneksi OAuth upstream "' + id + '" dan hapus token tersimpan? Server perlu Connect OAuth lagi untuk dipakai.', 'Disconnect OAuth');
     if (!ok) return;
     try {
-      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const r = await fetch('/admin/servers/' + encodeURIComponent(id) + '/oauth/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-omnigate-dashboard': '1' }, body: '{}' });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
       notify('OAuth ' + id + ' terputus.');
