@@ -2786,4 +2786,53 @@ for line in sys.stdin:
         assert_eq!(r_err_img.content.len(), 2);
         assert!(matches!(r_err_img.content[1], ContentBlock::Image { .. }));
     }
+
+    #[tokio::test]
+    async fn oauth_transport_bearer_injection_401_refresh_retry_once() {
+        use crate::db::{DatabaseConfig, init_database};
+        use crate::upstream_oauth::flow::mock::MockAs;
+        use std::collections::HashMap as StdHashMap;
+        let mock = MockAs::spawn().await;
+        let dir = std::env::temp_dir().join(format!("og-oauth-e2e-{}-{}", std::process::id(), now_epoch_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = init_database(&DatabaseConfig { db_path: None, in_memory: true }).unwrap();
+        let mgr = OAuthManager::new(
+            Arc::new(StdMutex::new(conn)),
+            dir.clone(),
+            "http://127.0.0.1:8640".into(),
+        );
+        let url = mgr.begin_connect("figma-official", &format!("{}/mcp", mock.base), None).await.unwrap();
+        let q: StdHashMap<String, String> = Url::parse(&url).unwrap().query_pairs().into_owned().collect();
+        mock.state.lock().unwrap().challenge = q["code_challenge"].clone();
+        mgr.handle_callback("mock-code", &q["state"]).await.unwrap();
+
+        let transport = HttpTransport::new_with_oauth(
+            format!("{}/mcp", mock.base),
+            BTreeMap::new(),
+            Duration::from_secs(5),
+            mgr.clone(),
+            "figma-official".into(),
+        ).unwrap();
+        // Bearer injected per request.
+        let ok = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ok["ok"], true);
+        assert_eq!(mock.state.lock().unwrap().mcp_auth_headers.last().unwrap(), "bearer access-1");
+        // 401 -> one refresh -> one retry succeeds with the fresh token.
+        mock.state.lock().unwrap().mcp_401_once = true;
+        let ok = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ok["ok"], true);
+        {
+            let st = mock.state.lock().unwrap();
+            assert_eq!(st.refresh_calls, 1);
+            assert_eq!(st.mcp_auth_headers.last().unwrap(), "bearer access-2");
+        }
+        // Persistent 401: exactly one more refresh+retry, then DEGRADED error
+        // that never echoes the token the upstream sent back.
+        mock.state.lock().unwrap().mcp_always_401 = true;
+        let err = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap_err();
+        assert!(err.contains("perlu reconnect"), "{err}");
+        assert!(!err.contains("access-"), "{err}");
+        assert_eq!(mock.state.lock().unwrap().refresh_calls, 2);
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

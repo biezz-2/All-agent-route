@@ -798,6 +798,7 @@ pub(crate) mod mock {
         pub valid_access: HashSet<String>,
         pub expires_in: i64,
         pub mcp_401_once: bool,
+        pub mcp_always_401: bool,
         pub mcp_auth_headers: Vec<String>,
     }
     pub struct MockAs {
@@ -905,6 +906,9 @@ pub(crate) mod mock {
                 s.mcp_calls += 1;
                 s.mcp_auth_headers.push(auth.to_string());
                 let token = auth.strip_prefix("bearer ").unwrap_or("");
+                if s.mcp_always_401 {
+                    return (401, serde_json::json!({"error": format!("bad token {token}")}).to_string());
+                }
                 if s.mcp_401_once {
                     s.mcp_401_once = false;
                     s.valid_access.remove(token);
