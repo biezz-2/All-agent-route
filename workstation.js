@@ -71,7 +71,7 @@ const screenTex = new THREE.CanvasTexture(screenCanvas);
 screenTex.anisotropy = 4;
 const termLines = [
 '$ claude mcp add --transport http omnigate',
-'✓ Connected → https://aimcp.biezz.my.id/mcp',
+'✓ Connected → https://omnigate.example.com/mcp',
 '$ search_tools "github commit"',
 '  [T0] github::get_file_contents  ACTIVE',
 '  [T1] github::push_files         GRANTED',
