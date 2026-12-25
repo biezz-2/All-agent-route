@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "omnigate": {
+      "httpUrl": "https://aimcp.biezz.my.id/mcp"
+    }
+  }
+}

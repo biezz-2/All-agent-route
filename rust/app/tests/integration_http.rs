@@ -212,7 +212,7 @@ async fn end_to_end_http_dashboard_sync_lockout_sse_and_restart_gap() {
     )
     .await;
     assert_eq!(health["status"], "ok");
-    assert_eq!(health["schema_version"], 10);
+    assert_eq!(health["schema_version"], 11);
 
     let wk_status = client
         .get(format!(

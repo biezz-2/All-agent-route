@@ -73,6 +73,8 @@ pub struct ServerYamlEntry {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth: Option<String>,
+    #[serde(rename = "oauthScopes", skip_serializing_if = "Option::is_none")]
+    pub oauth_scopes: Option<String>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub transport_type: Option<String>,
     #[serde(rename = "defaultTier", skip_serializing_if = "Option::is_none")]
@@ -106,6 +108,16 @@ pub enum UpstreamTransportConfig {
     },
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum UpstreamAuth {
+    #[default]
+    None,
+    OAuth { scopes: Option<String> },
+}
+impl UpstreamAuth {
+    pub fn is_oauth(&self) -> bool { matches!(self, UpstreamAuth::OAuth { .. }) }
+}
+
 #[derive(Debug, Clone)]
 pub struct UpstreamServerConfig {
     pub id: String,
@@ -115,6 +127,7 @@ pub struct UpstreamServerConfig {
     pub request_timeout_ms: Option<u64>,
     pub allow_image_passthrough: bool,
     pub image_mode: ServerImageMode,
+    pub auth: UpstreamAuth,
     pub transport: UpstreamTransportConfig,
 }
 
@@ -214,6 +227,7 @@ pub fn expand_entry_env(
     out.cwd = out.cwd.map(|s| expand_env_str(&s, env_map));
     out.url = out.url.map(|s| expand_env_str(&s, env_map));
     out.auth = out.auth.map(|s| expand_env_str(&s, env_map));
+    out.oauth_scopes = out.oauth_scopes.map(|s| expand_env_str(&s, env_map));
     out.transport_type = out.transport_type.map(|s| expand_env_str(&s, env_map));
     out.image_mode = out.image_mode.map(|s| expand_env_str(&s, env_map));
     out.args = out.args.map(|list| {
@@ -247,6 +261,26 @@ pub fn sanitize_server_id(raw: &str) -> String {
         }
     }
     out
+}
+
+/// `auth: oauth` (DESIGN.md §5). Static Authorization header alongside it is
+/// a config error, never silently overridden by the dynamic Bearer.
+pub fn entry_auth(entry: &ServerYamlEntry) -> Result<UpstreamAuth, String> {
+    match entry.auth.as_deref().map(|a| a.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("") | Some("none") => Ok(UpstreamAuth::None),
+        Some("oauth") => {
+            if entry.command.is_some() {
+                return Err("E_INVALID_SERVER_CONFIG: auth: oauth hanya untuk server url (streamable-http).".into());
+            }
+            if entry.headers.as_ref().map(|h| h.keys().any(|k| k.eq_ignore_ascii_case("authorization"))).unwrap_or(false) {
+                return Err("E_INVALID_SERVER_CONFIG: auth: oauth tidak boleh bersama header Authorization statis.".into());
+            }
+            Ok(UpstreamAuth::OAuth {
+                scopes: entry.oauth_scopes.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+            })
+        }
+        Some(other) => Err(format!("E_INVALID_SERVER_CONFIG: auth '{other}' tidak dikenal (pakai oauth atau kosong).")),
+    }
 }
 
 pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamServerConfig> {
@@ -292,6 +326,7 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
         }
     };
 
+    let auth = entry_auth(entry).ok()?;
     if let Some(ref cmd) = entry.command {
         return Some(UpstreamServerConfig {
             id,
@@ -301,6 +336,7 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
             request_timeout_ms,
             allow_image_passthrough,
             image_mode,
+            auth,
             transport: UpstreamTransportConfig::Stdio {
                 command: cmd.clone(),
                 args: entry.args.clone().unwrap_or_default(),
@@ -318,6 +354,7 @@ pub fn entry_to_config(key: &str, entry: &ServerYamlEntry) -> Option<UpstreamSer
             request_timeout_ms,
             allow_image_passthrough,
             image_mode,
+            auth,
             transport: UpstreamTransportConfig::StreamableHttp {
                 url: url.clone(),
                 headers: entry.headers.clone().unwrap_or_default(),
@@ -458,6 +495,7 @@ pub fn parse_servers_yaml(raw: &str, root_key: &str) -> BTreeMap<String, ServerY
                     "cwd" => entry.cwd = Some(unquote_yaml_scalar(val_trimmed)),
                     "url" => entry.url = Some(unquote_yaml_scalar(val_trimmed)),
                     "auth" => entry.auth = Some(unquote_yaml_scalar(val_trimmed)),
+                    "oauthScopes" => entry.oauth_scopes = Some(unquote_yaml_scalar(val_trimmed)),
                     "type" => entry.transport_type = Some(unquote_yaml_scalar(val_trimmed)),
                     "enabled" => entry.enabled = val_trimmed.parse::<bool>().ok(),
                     "autoApprove" => entry.auto_approve = val_trimmed.parse::<bool>().ok(),
@@ -552,6 +590,9 @@ pub fn serialize_servers_yaml(servers: &BTreeMap<String, ServerYamlEntry>) -> St
         }
         if let Some(ref v) = e.auth {
             out.push_str(&format!("    auth: {}\n", quote_yaml_scalar(v)));
+        }
+        if let Some(ref v) = e.oauth_scopes {
+            out.push_str(&format!("    oauthScopes: {}\n", quote_yaml_scalar(v)));
         }
         if let Some(v) = e.enabled {
             out.push_str(&format!("    enabled: {v}\n"));
@@ -659,6 +700,10 @@ pub fn load_upstream_configs(
                 continue;
             }
             let expanded = expand_entry_env(&entry, &env_map);
+            if let Err(e) = entry_auth(&expanded) {
+                eprintln!("[config] server '{key}' ditolak: {e}");
+                continue;
+            }
             if let Some(cfg) = entry_to_config(&key, &expanded) {
                 configs.insert(cfg.id.clone(), cfg);
             }
@@ -676,6 +721,10 @@ pub fn load_upstream_configs(
                 continue;
             }
             let expanded = expand_entry_env(&entry, &env_map);
+            if let Err(e) = entry_auth(&expanded) {
+                eprintln!("[config] server '{key}' ditolak: {e}");
+                continue;
+            }
             if let Some(cfg) = entry_to_config(&key, &expanded) {
                 configs.insert(cfg.id.clone(), cfg);
             }
@@ -967,5 +1016,24 @@ servers:
 
         let c_den = entry_to_config("denied-override", &parsed["denied-override"]).unwrap();
         assert_eq!(c_den.image_mode, ServerImageMode::Placeholder);
+    }
+
+    #[test]
+    fn oauth_auth_roundtrip_and_rejections() {
+        let yaml = "servers:\n  figma-official:\n    url: https://mcp.example.com/mcp\n    auth: oauth\n    oauthScopes: read write\n";
+        let parsed = parse_servers_yaml(yaml, "servers");
+        let cfg = entry_to_config("figma-official", &parsed["figma-official"]).unwrap();
+        assert_eq!(cfg.auth, UpstreamAuth::OAuth { scopes: Some("read write".into()) });
+        let round = serialize_servers_yaml(&parsed);
+        assert!(round.contains("auth: oauth") && round.contains("oauthScopes: read write"), "{round}");
+        // Static Authorization + oauth = rejected, not overridden.
+        let bad = parse_servers_yaml("servers:\n  x:\n    url: https://mcp.example.com/mcp\n    auth: oauth\n    headers:\n      Authorization: Bearer static\n", "servers");
+        assert!(entry_auth(&bad["x"]).is_err());
+        assert!(entry_to_config("x", &bad["x"]).is_none());
+        // Unknown auth and oauth-on-stdio rejected.
+        let unk = parse_servers_yaml("servers:\n  x:\n    url: https://mcp.example.com/mcp\n    auth: magic\n", "servers");
+        assert!(entry_auth(&unk["x"]).is_err());
+        let stdio = parse_servers_yaml("servers:\n  x:\n    command: foo\n    auth: oauth\n", "servers");
+        assert!(entry_auth(&stdio["x"]).is_err());
     }
 }

@@ -18,3 +18,6 @@ omnigate.servers.yaml
 *.pem
 *.key
 http-tokens.json
+servers.yaml
+backups/
+token.txt

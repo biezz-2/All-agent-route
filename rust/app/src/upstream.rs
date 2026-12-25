@@ -22,12 +22,13 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::config::{
-    self, ServerImageMode, ServerYamlEntry, UpstreamServerConfig, UpstreamTransportConfig,
-    entry_to_config, expand_entry_env, load_expansion_env, read_servers_doc,
+    self, ServerImageMode, ServerYamlEntry, UpstreamServerConfig,
+    UpstreamTransportConfig, entry_auth, entry_to_config, expand_entry_env, load_expansion_env, read_servers_doc,
     restore_servers_yaml_snapshot, snapshot_servers_yaml, write_servers_doc,
 };
 use crate::gateway::{self, RegisterToolOptions};
 use crate::security::{ToolDefinition, ToolTier, sanitize_error_string};
+use crate::upstream_oauth::flow::OAuthManager;
 use crate::uptime::{EventHub, ProbeSample};
 
 const MCP_CLIENT_PROTOCOL_VERSION: &str = "2025-03-26";
@@ -518,6 +519,8 @@ struct HttpTransport {
     client: reqwest::Client,
     session_id: RwLock<Option<String>>,
     next_id: AtomicU64,
+    /// (manager, server_id) when auth: oauth; Bearer is fetched per request.
+    oauth: Option<(OAuthManager, String)>,
 }
 
 impl HttpTransport {
@@ -538,15 +541,28 @@ impl HttpTransport {
             client,
             session_id: RwLock::new(None),
             next_id: AtomicU64::new(1),
+            oauth: None,
         })
     }
 
-    async fn send_raw(
-        &self,
-        payload: &Value,
+    fn new_with_oauth(
+        url: String,
+        headers: BTreeMap<String, String>,
         timeout: Duration,
+        manager: OAuthManager,
+        server_id: String,
+    ) -> Result<Self, String> {
+        let mut t = Self::new(url, headers, timeout)?;
+        t.oauth = Some((manager, server_id));
+        Ok(t)
+    }
+
+    async fn send_once(
+        &self,
+        body: &[u8],
+        timeout: Duration,
+        bearer: Option<&str>,
     ) -> Result<(u16, String, String), String> {
-        let body = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
         let current_sid = self.session_id.read().await.clone();
         let mut req = self
             .client
@@ -554,17 +570,23 @@ impl HttpTransport {
             .timeout(timeout)
             .header("content-type", "application/json")
             .header("accept", "application/json, text/event-stream")
-            .body(body);
+            .body(body.to_vec());
         for (k, v) in &self.headers {
             req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(token) = bearer {
+            req = req.header("authorization", format!("Bearer {token}"));
         }
         if let Some(ref sid) = current_sid {
             req = req.header("mcp-session-id", sid.as_str());
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| format!("http upstream '{}' request failed: {e}", self.url))?;
+        let resp = req.send().await.map_err(|e| {
+            if self.oauth.is_some() {
+                format!("http upstream '{}' request failed (oauth)", self.url)
+            } else {
+                format!("http upstream '{}' request failed: {e}", self.url)
+            }
+        })?;
         let status = resp.status().as_u16();
         if let Some(sid) = resp
             .headers()
@@ -583,7 +605,34 @@ impl HttpTransport {
         let text = resp
             .text()
             .await
-            .map_err(|e| format!("read http upstream body failed: {e}"))?;
+            .map_err(|_| "read http upstream body failed".to_string())?;
+        Ok((status, ct, text))
+    }
+
+    async fn send_raw(
+        &self,
+        payload: &Value,
+        timeout: Duration,
+    ) -> Result<(u16, String, String), String> {
+        let body = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
+        let Some((manager, server_id)) = &self.oauth else {
+            return self.send_once(&body, timeout, None).await;
+        };
+        let token = manager.bearer(server_id).await?;
+        let (status, ct, text) = self.send_once(&body, timeout, Some(&token)).await?;
+        if status != 401 {
+            return Ok((status, ct, text));
+        }
+        // One refresh + one retry, then DEGRADED/perlu reconnect (no loop).
+        let fresh = manager.refresh_after_401(server_id, &token).await?;
+        *self.session_id.write().await = None;
+        let (status, ct, text) = self.send_once(&body, timeout, Some(&fresh)).await?;
+        if status == 401 {
+            return Err(format!(
+                "E_UPSTREAM_OAUTH: upstream '{}' tetap 401 sesudah refresh, perlu reconnect (DEGRADED)",
+                self.url
+            ));
+        }
         Ok((status, ct, text))
     }
 
@@ -611,10 +660,17 @@ impl HttpTransport {
         });
         let (status, ct, text) = self.send_raw(&msg, timeout).await?;
         if !(200..300).contains(&status) {
+            if self.oauth.is_some() {
+                // Upstream may echo the bearer token; never include its body.
+                return Err(format!(
+                    "http upstream '{}' returned HTTP {status} (oauth, body disanitasi)",
+                    self.url
+                ));
+            }
             return Err(format!(
                 "http upstream '{}' returned HTTP {status}: {}",
                 self.url,
-                text.chars().take(400).collect::<String>()
+                sanitize_error_string(&text.chars().take(400).collect::<String>(), 400)
             ));
         }
         let val = parse_jsonrpc_http_body(&ct, &text)?;
@@ -637,6 +693,11 @@ impl HttpTransport {
                 .header("mcp-session-id", sid.as_str());
             for (k, v) in &self.headers {
                 req = req.header(k.as_str(), v.as_str());
+            }
+            if let Some((manager, server_id)) = &self.oauth
+                && let Ok(token) = manager.bearer(server_id).await
+            {
+                req = req.header("authorization", format!("Bearer {}", &*token));
             }
             let _ = req.send().await;
         }
@@ -697,6 +758,7 @@ pub struct UpstreamConnector {
     transport: RwLock<Option<Arc<ActiveTransport>>>,
     connect_lock: Mutex<()>,
     health: StdMutex<ConnectorHealth>,
+    oauth_manager: StdMutex<Option<OAuthManager>>,
 }
 
 impl UpstreamConnector {
@@ -706,7 +768,19 @@ impl UpstreamConnector {
             transport: RwLock::new(None),
             connect_lock: Mutex::new(()),
             health: StdMutex::new(ConnectorHealth::default()),
+            oauth_manager: StdMutex::new(None),
         }
+    }
+
+    pub fn set_oauth_manager(&self, manager: OAuthManager) {
+        if let Ok(mut m) = self.oauth_manager.lock() {
+            *m = Some(manager);
+        }
+    }
+
+    pub fn mark_degraded(&self, db: &Arc<StdMutex<Connection>>, msg: &str) {
+        self.upsert_server_row(db, "DEGRADED");
+        self.record_error(msg, None);
     }
 
     pub async fn is_connected(&self) -> bool {
@@ -807,7 +881,24 @@ impl UpstreamConnector {
                 .await
                 .map(ActiveTransport::Stdio),
             UpstreamTransportConfig::StreamableHttp { url, headers } => {
-                HttpTransport::new(url.clone(), headers.clone(), timeout).map(ActiveTransport::Http)
+                if self.config.auth.is_oauth() {
+                    match self.oauth_manager.lock().ok().and_then(|m| m.clone()) {
+                        Some(manager) => HttpTransport::new_with_oauth(
+                            url.clone(),
+                            headers.clone(),
+                            timeout,
+                            manager,
+                            self.config.id.clone(),
+                        )
+                        .map(ActiveTransport::Http),
+                        None => Err(
+                            "E_UPSTREAM_OAUTH: oauth manager belum terpasang (DEGRADED)".into(),
+                        ),
+                    }
+                } else {
+                    HttpTransport::new(url.clone(), headers.clone(), timeout)
+                        .map(ActiveTransport::Http)
+                }
             }
         };
         let active = match active_res {
@@ -1124,6 +1215,7 @@ pub struct UpstreamRegistry {
     yaml_path: PathBuf,
     history_dir: PathBuf,
     sync_job: Arc<StdMutex<SyncJob>>,
+    oauth_manager: Arc<RwLock<Option<OAuthManager>>>,
 }
 
 impl UpstreamRegistry {
@@ -1133,13 +1225,30 @@ impl UpstreamRegistry {
             yaml_path,
             history_dir,
             sync_job: Arc::new(StdMutex::new(SyncJob::default())),
+            oauth_manager: Arc::new(RwLock::new(None)),
         }
+    }
+
+    pub async fn set_oauth_manager(&self, manager: OAuthManager) {
+        *self.oauth_manager.write().await = Some(manager.clone());
+        for conn in self.connectors.read().await.values() {
+            conn.set_oauth_manager(manager.clone());
+        }
+    }
+
+    async fn make_connector(&self, cfg: UpstreamServerConfig) -> Arc<UpstreamConnector> {
+        let conn = Arc::new(UpstreamConnector::new(cfg));
+        if let Some(manager) = self.oauth_manager.read().await.clone() {
+            conn.set_oauth_manager(manager);
+        }
+        conn
     }
 
     pub async fn register_configs(&self, configs: Vec<UpstreamServerConfig>) {
         let mut map = self.connectors.write().await;
         for cfg in configs {
-            map.insert(cfg.id.clone(), Arc::new(UpstreamConnector::new(cfg)));
+            let conn = self.make_connector(cfg).await;
+            map.insert(conn.config.id.clone(), conn);
         }
     }
 
@@ -1440,9 +1549,9 @@ impl UpstreamRegistry {
         let env_map = load_expansion_env();
         let expanded = expand_entry_env(&raw_entry, &env_map);
         if let Some(cfg) = entry_to_config(&id, &expanded) {
+            let conn = self.make_connector(cfg).await;
             let mut map = self.connectors.write().await;
-            map.entry(id.clone())
-                .or_insert_with(|| Arc::new(UpstreamConnector::new(cfg)));
+            map.entry(id.clone()).or_insert(conn);
         }
 
         if let Ok(conn) = db.lock() {
@@ -2001,6 +2110,9 @@ impl UpstreamRegistry {
         if body.contains_key("auth") {
             entry.auth = pick_str("auth");
         }
+        if body.contains_key("oauthScopes") {
+            entry.oauth_scopes = pick_str("oauthScopes");
+        }
         if body.contains_key("type") {
             entry.transport_type = pick_str("type");
         }
@@ -2076,6 +2188,7 @@ impl UpstreamRegistry {
         if has_cmd == has_url {
             return Err("E_INVALID_SERVER_CONFIG: tepat satu dari `command` (stdio) atau `url` (streamable-http) wajib diisi.".into());
         }
+        entry_auth(&entry)?;
         if let Some(ref url_str) = entry.url {
             let parsed = Url::parse(url_str).map_err(|_| {
                 format!("E_INVALID_SERVER_CONFIG: url '{url_str}' bukan http(s) URL valid.")
@@ -2125,7 +2238,7 @@ impl UpstreamRegistry {
         let expanded = expand_entry_env(&entry, &env_map);
         let mut status = "DISABLED".to_string();
         if let Some(cfg) = entry_to_config(&id, &expanded) {
-            let connector = Arc::new(UpstreamConnector::new(cfg));
+            let connector = self.make_connector(cfg).await;
             self.connectors
                 .write()
                 .await
@@ -2163,7 +2276,7 @@ impl UpstreamRegistry {
         let env_map = load_expansion_env();
         let expanded = expand_entry_env(&updated, &env_map);
         let status = if let Some(cfg) = entry_to_config(&id, &expanded) {
-            let connector = Arc::new(UpstreamConnector::new(cfg));
+            let connector = self.make_connector(cfg).await;
             self.connectors
                 .write()
                 .await
@@ -2234,7 +2347,7 @@ impl UpstreamRegistry {
             let env_map = load_expansion_env();
             let expanded = expand_entry_env(&cloned, &env_map);
             let status = if let Some(cfg) = entry_to_config(&id, &expanded) {
-                let connector = Arc::new(UpstreamConnector::new(cfg));
+                let connector = self.make_connector(cfg).await;
                 self.connectors
                     .write()
                     .await
@@ -2424,6 +2537,7 @@ for line in sys.stdin:
             request_timeout_ms: Some(5000),
             allow_image_passthrough: false,
             image_mode: ServerImageMode::Placeholder,
+            auth: crate::config::UpstreamAuth::None,
             transport: UpstreamTransportConfig::StreamableHttp {
                 url: "http://127.0.0.1:1/mcp".into(),
                 headers: BTreeMap::new(),
@@ -2492,6 +2606,7 @@ for line in sys.stdin:
             request_timeout_ms: Some(60_000),
             allow_image_passthrough: false,
             image_mode: ServerImageMode::Placeholder,
+            auth: crate::config::UpstreamAuth::None,
             transport: UpstreamTransportConfig::Stdio {
                 command: "python3".into(),
                 args: vec!["-u".into(), "-c".into(), "import time; time.sleep(30)".into()],
@@ -2670,5 +2785,54 @@ for line in sys.stdin:
         assert!(r_err_img.is_error);
         assert_eq!(r_err_img.content.len(), 2);
         assert!(matches!(r_err_img.content[1], ContentBlock::Image { .. }));
+    }
+
+    #[tokio::test]
+    async fn oauth_transport_bearer_injection_401_refresh_retry_once() {
+        use crate::db::{DatabaseConfig, init_database};
+        use crate::upstream_oauth::flow::mock::MockAs;
+        use std::collections::HashMap as StdHashMap;
+        let mock = MockAs::spawn().await;
+        let dir = std::env::temp_dir().join(format!("og-oauth-e2e-{}-{}", std::process::id(), now_epoch_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = init_database(&DatabaseConfig { db_path: None, in_memory: true }).unwrap();
+        let mgr = OAuthManager::new(
+            Arc::new(StdMutex::new(conn)),
+            dir.clone(),
+            "http://127.0.0.1:8640".into(),
+        );
+        let url = mgr.begin_connect("figma-official", &format!("{}/mcp", mock.base), None).await.unwrap();
+        let q: StdHashMap<String, String> = Url::parse(&url).unwrap().query_pairs().into_owned().collect();
+        mock.state.lock().unwrap().challenge = q["code_challenge"].clone();
+        mgr.handle_callback("mock-code", &q["state"]).await.unwrap();
+
+        let transport = HttpTransport::new_with_oauth(
+            format!("{}/mcp", mock.base),
+            BTreeMap::new(),
+            Duration::from_secs(5),
+            mgr.clone(),
+            "figma-official".into(),
+        ).unwrap();
+        // Bearer injected per request.
+        let ok = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ok["ok"], true);
+        assert_eq!(mock.state.lock().unwrap().mcp_auth_headers.last().unwrap(), "bearer access-1");
+        // 401 -> one refresh -> one retry succeeds with the fresh token.
+        mock.state.lock().unwrap().mcp_401_once = true;
+        let ok = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ok["ok"], true);
+        {
+            let st = mock.state.lock().unwrap();
+            assert_eq!(st.refresh_calls, 1);
+            assert_eq!(st.mcp_auth_headers.last().unwrap(), "bearer access-2");
+        }
+        // Persistent 401: exactly one more refresh+retry, then DEGRADED error
+        // that never echoes the token the upstream sent back.
+        mock.state.lock().unwrap().mcp_always_401 = true;
+        let err = transport.request("ping", json!({}), Duration::from_secs(5)).await.unwrap_err();
+        assert!(err.contains("perlu reconnect"), "{err}");
+        assert!(!err.contains("access-"), "{err}");
+        assert_eq!(mock.state.lock().unwrap().refresh_calls, 2);
+        std::fs::remove_dir_all(dir).ok();
     }
 }

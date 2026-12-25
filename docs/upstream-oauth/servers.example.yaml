@@ -1,0 +1,15 @@
+# CONTOH SAJA — jangan salin ke ~/.omnigate/servers.yaml produksi tanpa
+# jendela deploy langkah 8 + persetujuan Maringai. Entri `figma` Composio
+# yang sudah ada dipertahankan apa adanya (tidak ditimpa); `figma-official`
+# berdampingan sebagai jalur OAuth resmi. Tidak ada token di YAML:
+# client/token tersimpan terenkripsi di DB (upstream_oauth_*).
+servers:
+  # figma:            # <- entri Composio existing, biarkan persis seperti sekarang
+  #   url: <url composio existing>
+  #   headers: { Authorization: "Bearer ${...}" }
+  figma-official:
+    displayName: Figma (official OAuth)
+    url: https://mcp.figma.com/mcp
+    auth: oauth
+    # oauthScopes: <opsional; kosong = scope dari discovery RFC 9728/8414>
+    defaultTier: 1

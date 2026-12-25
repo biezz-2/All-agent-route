@@ -1,0 +1,10 @@
+# Contoh entri upstream. Salin ke konfigurasi OmniGate Anda.
+# Ganti semua placeholder. Jangan commit nilai token asli.
+- id: my-device-tools
+  name: My Device Tools
+  transport: streamable-http
+  url: http://100.0.0.0:8765/mcp
+  headers:
+    Authorization: "Bearer ${MY_DEVICE_TOKEN}"
+  default_tier: 0
+  timeout_ms: 120000
