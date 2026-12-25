@@ -27,13 +27,13 @@ Catatan Figma: registrasi client (DCR) mengembalikan HTTP 403 selama OmniGate be
 Coba simulasi <code>search_tools</code> di bawah. Agent menemukan tool relevan lewat kata kunci tanpa memuat seluruh skema ke jendela konteks.
 </p></div><div class="search-sim-card lazy-stage"><div class="search-bar-row"><i data-lucide="search"></i><input type="text" id="tool-search-input" class="search-input" placeholder="Ketik kata kunci: github, oauth, artifact, audit, stitch..." aria-label="Cari contoh tool OmniGate" /><span class="mono-tag" id="search-count">6 hasil</span></div><div class="search-chips"><button class="chip-btn" data-query="">semua</button><button class="chip-btn" data-query="github">github</button><button class="chip-btn" data-query="oauth">oauth</button><button class="chip-btn" data-query="stitch">stitch</button><button class="chip-btn" data-query="artifact">artifact</button><button class="chip-btn" data-query="tier 2">tier 2</button></div><div class="search-results" id="search-results"></div></div><div class="mini-3col reveal"><div class="mini-feature"><i data-lucide="search"></i><h4>Lexical Retrieval Ringkas</h4><p>Query di-clamp 1–50 hasil dan hanya mengembalikan deskripsi ringkas sehingga konteks tetap hemat.</p></div><div class="mini-feature"><i data-lucide="file-json"></i><h4>On-Demand Schema</h4><p>JSON Schema penuh baru diambil melalui <code>describe_tool</code> tepat saat agent siap memanggil tool.</p></div><div class="mini-feature"><i data-lucide="archive"></i><h4>Read Artifact Bertahap</h4><p>Output besar dipotong 12.000 karakter per panggilan dengan proteksi path-traversal dan TTL 24 jam.</p></div></div></div></section><section id="connect" class="split-section"><div class="container"><div class="split-copy reveal"><h2 class="indexed-title">Connect <span class="title-index">04</span></h2><p class="split-lead" style="max-width:600px;">
 Bedakan peran sejak awal: <strong>Client MCP</strong> memakai tool lewat OmniGate, sedangkan <strong>Host upstream</strong> menyediakan tool untuk OmniGate.
-</p></div><div class="onboarding-card lazy-stage"><div class="tab-bar" role="tablist" aria-label="Pilih panduan instalasi"><button class="tab-btn active" role="tab" aria-selected="true" data-panel="claude">Claude Code</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="vscode">VS Code</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="android">Android Studio</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="build">Build dari Source (Rust)</button></div><div class="tab-panel active" id="panel-claude"><div class="code-header"><span class="code-label">Terminal (Windows / Linux / macOS)</span><button class="copy-btn" data-copy="claude mcp add --transport http omnigate https://aimcp.biezz.my.id/mcp"><i data-lucide="copy"></i> Copy</button></div>
-<pre class="code-pane">claude mcp add --transport http omnigate https://aimcp.biezz.my.id/mcp</pre>
+</p></div><div class="onboarding-card lazy-stage"><div class="tab-bar" role="tablist" aria-label="Pilih panduan instalasi"><button class="tab-btn active" role="tab" aria-selected="true" data-panel="claude">Claude Code</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="vscode">VS Code</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="android">Android Studio</button><button class="tab-btn" role="tab" aria-selected="false" data-panel="build">Build dari Source (Rust)</button></div><div class="tab-panel active" id="panel-claude"><div class="code-header"><span class="code-label">Terminal (Windows / Linux / macOS)</span><button class="copy-btn" data-copy="claude mcp add --transport http omnigate https://omnigate.example.com/mcp"><i data-lucide="copy"></i> Copy</button></div>
+<pre class="code-pane">claude mcp add --transport http omnigate https://omnigate.example.com/mcp</pre>
 <p class="panel-note">Buka Claude Code, ketik <code>/mcp</code>, pilih <code>omnigate</code>, lalu selesaikan login OAuth di browser. Verifikasi dengan <code>claude mcp get omnigate</code> dan satu panggilan tool Tier 0.</p></div><div class="tab-panel" id="panel-vscode"><div class="code-header"><span class="code-label">mcp.json (di dalam objek servers)</span><button class="copy-btn" data-copy='{
 "servers": {
 "omnigate": {
 "type": "http",
-"url": "https://aimcp.biezz.my.id/mcp"
+"url": "https://omnigate.example.com/mcp"
 }
 }
 }'><i data-lucide="copy"></i> Copy</button></div>
@@ -41,12 +41,12 @@ Bedakan peran sejak awal: <strong>Client MCP</strong> memakai tool lewat OmniGat
   <span class="c-key">"servers"</span>: {
     <span class="c-key">"omnigate"</span>: {
       <span class="c-key">"type"</span>: <span class="c-str">"http"</span>,
-      <span class="c-key">"url"</span>: <span class="c-str">"https://aimcp.biezz.my.id/mcp"</span>
+      <span class="c-key">"url"</span>: <span class="c-str">"https://omnigate.example.com/mcp"</span>
     }
   }
 }</pre>
-<p class="panel-note">Pastikan entri diletakkan di dalam objek <code>servers</code> pada file <code>mcp.json</code> pengguna. Entri di luar <code>servers</code> tidak akan dimuat.</p></div><div class="tab-panel" id="panel-android"><div class="code-header"><span class="code-label">URL Endpoint MCP</span><button class="copy-btn" data-copy="https://aimcp.biezz.my.id/mcp"><i data-lucide="copy"></i> Copy</button></div>
-<pre class="code-pane">https://aimcp.biezz.my.id/mcp</pre>
+<p class="panel-note">Pastikan entri diletakkan di dalam objek <code>servers</code> pada file <code>mcp.json</code> pengguna. Entri di luar <code>servers</code> tidak akan dimuat.</p></div><div class="tab-panel" id="panel-android"><div class="code-header"><span class="code-label">URL Endpoint MCP</span><button class="copy-btn" data-copy="https://omnigate.example.com/mcp"><i data-lucide="copy"></i> Copy</button></div>
+<pre class="code-pane">https://omnigate.example.com/mcp</pre>
 <p class="panel-note">Buka <strong>Settings → Tools → AI Assistant → Model Context Protocol</strong>, tambahkan URL di atas, lalu selesaikan OAuth saat koneksi pertama.</p></div><div class="tab-panel" id="panel-build"><div class="code-header"><span class="code-label">Shell (Prasyarat: Rust toolchain terbaru &amp; Git)</span><button class="copy-btn" data-copy="git clone https://github.com/biezz-2/All-agent-route.git
 cd All-agent-route/rust/app
 cargo build --release --features https-upstream
