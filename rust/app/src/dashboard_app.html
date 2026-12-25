@@ -282,6 +282,7 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
       <div>
         <div class="nav-group-label">Configuration</div>
         <ul class="nav-list">
+          <li><button type="button" class="nav-btn" data-view="connect"><span>Connect Device</span><span class="nav-count">Guide</span></button></li>
           <li><button type="button" class="nav-btn" data-view="settings"><span>Gateway Settings</span><span class="nav-count">Live</span></button></li>
         </ul>
       </div>
@@ -858,6 +859,30 @@ dialog::backdrop{background:rgba(17,17,17,.75);overflow:hidden;overscroll-behavi
     </section>
 
     <!-- 7. GATEWAY SETTINGS -->
+    <section class="view" id="view-connect" aria-labelledby="h-connect" hidden>
+      <h2 id="h-connect">Connect Device</h2>
+      <p>Sambungkan PC Windows, laptop Windows, atau server Linux ke OmniGate. Client MCP memakai tool lewat gateway. Host upstream menyediakan tool untuk gateway. Token dan izin keduanya dipisah.</p>
+      <h3>Client MCP</h3>
+      <p>Endpoint: <code>https://aimcp.biezz.my.id/mcp</code></p>
+      <pre>claude mcp add --transport http omnigate https://aimcp.biezz.my.id/mcp</pre>
+      <p>Claude Code: buka /mcp, pilih omnigate, login OAuth. VS Code: entri wajib di dalam objek servers, klik Start, login. Android Studio: Settings, Tools, AI Assistant, Model Context Protocol.</p>
+      <pre>{
+  "servers": {
+    "omnigate": { "type": "http", "url": "https://aimcp.biezz.my.id/mcp" }
+  }
+}</pre>
+      <h3>Host upstream</h3>
+      <ol>
+        <li>Jalankan service lokal, bind 127.0.0.1 atau IP Tailscale saja.</li>
+        <li>Autostart Scheduled Task di Windows atau systemd di Linux. Token dari file gitignored atau environment.</li>
+        <li>Menu Upstream Servers, Add Server, isi URL Tailscale dan header autentikasi.</li>
+        <li>Tetapkan tier. Baca 0, tulis 1, destruktif 2 dengan approval manusia.</li>
+        <li>Sync sampai ACTIVE, uji satu tool tier 0 end to end.</li>
+      </ol>
+      <h3>CLI interaktif dan template</h3>
+      <pre>python3 scripts/connect-device.py</pre>
+      <p>Template ada di templates/device. Panduan lengkap ada di docs/DEVICE-ONBOARDING.md. CLI tidak meminta token. Buat token khusus satu device dan satu client di menu Clients and Tokens, jangan memakai token device lain.</p>
+    </section>
     <section class="view" id="view-settings" aria-labelledby="h-settings" hidden>
       <div class="view-head">
         <div>
@@ -3001,6 +3026,7 @@ async function loadCurrentView() {
   else if (state.view === 'sessions') { await loadSessions(); }
   else if (state.view === 'access') { await Promise.allSettled([loadTokens(), loadOAuth(), loadGrants(), loadUpstreams()]); }
   else if (state.view === 'security') { await Promise.allSettled([loadApprovals(), loadAudit()]); }
+  else if (state.view === 'connect') { /* static guide */ }
   else if (state.view === 'settings') { await loadSettings(); }
 }
 

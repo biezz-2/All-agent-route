@@ -3,6 +3,18 @@
 All notable changes to **OmniGate (`All-Agent-Route`)** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Upstream OAuth client flow with discovery, dynamic client registration, PKCE, encrypted token storage, refresh, and dashboard Connect, Reconnect, and Disconnect actions.
+- Connect Device dashboard guide, interactive `scripts/connect-device.py`, device templates, and `docs/DEVICE-ONBOARDING.md` for Windows PC, Windows laptop, and Linux server.
+
+### Fixed
+- Upstream OAuth connect failures return HTTP 422 with a readable reason. Providers that only accept registered clients, including Figma MCP Catalog, now explain the allowlist rejection instead of a bare HTTP 502.
+
+### Removed
+- Temporary report hashes, distribution diff, and raw pytest output files. Historical reports and benchmark data that other documents reference were kept.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

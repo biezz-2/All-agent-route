@@ -1,0 +1,13 @@
+[Unit]
+Description=Host upstream MCP untuk OmniGate
+After=network-online.target tailscaled.service
+
+[Service]
+ExecStart=/usr/local/bin/my-mcp
+WorkingDirectory=/opt/my-mcp
+EnvironmentFile=/etc/my-mcp/env
+Restart=on-failure
+User=my-mcp
+
+[Install]
+WantedBy=multi-user.target
