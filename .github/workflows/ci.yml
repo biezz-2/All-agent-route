@@ -22,12 +22,13 @@ jobs:
           fetch-depth: 0
 
       - name: Clean stale gitleaks temp file
-        run: rm -f /tmp/gitleaks.tmp
+        run: rm -f /tmp/gitleaks.tmp "${TMPDIR:-/tmp}/gitleaks.tmp"
 
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
 
   verify:
     name: Rust Check & Test
