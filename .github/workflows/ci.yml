@@ -2,58 +2,49 @@ name: CI
 
 on:
   push:
+    branches: [ main, master ]
   pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NODE_OPTIONS: "--max-old-space-size=1536"
-
 jobs:
-  verify:
-    runs-on: [self-hosted, biezz-4]
-    timeout-minutes: 15
+  secret-scan:
+    name: Secret Scan (sg8)
+    runs-on: [self-hosted, Linux, X64, sg8, plugged-host]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          fetch-depth: 0
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck
-        run: npx tsc --noEmit
-
-      - name: Test
-        run: npm test
+      - name: Clean stale gitleaks temp file
+        run: rm -f /tmp/gitleaks.tmp
 
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Build
-        run: npm run build
-
-  deploy:
-    needs: verify
-    # Hanya push langsung ke main/master — bukan pull_request, bukan branch lain.
-    if: >-
-      github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
-      github.event.pull_request == null
+  verify:
+    name: Rust Check & Test
     runs-on: [self-hosted, biezz-4]
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: "2"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Deploy via scripts/deploy.sh
-        run: ./scripts/deploy.sh
+      - name: Cargo check & test (rust/app)
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo check --manifest-path rust/app/Cargo.toml
+          cargo test --manifest-path rust/app/Cargo.toml
+
+      - name: Cargo check (rust/retrieval-rs)
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo check --manifest-path rust/retrieval-rs/Cargo.toml
